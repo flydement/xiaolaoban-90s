@@ -19,7 +19,7 @@ function mountApp(){
             '<div class="map-grid" id="mapGrid"></div>' +
             '<div class="people-layer" id="peopleLayer"></div>' +
           '</div></div>' +
-          '<div class="map-foot">点击上方任意建筑，可查看它的客流属性、适配业态和相邻门面。紧邻适配建筑的门面会拿到额外环境加成；学校搬走后，原址先施工 60 天、再变成新写字楼，相邻门面的客群也会跟着换。9 号整栋在 4 级解锁招租，5 级可开大酒店、百货商场等整栋业态。</div>' +
+          '<div id="desk"></div>' +
         '</section>' +
       '</main>' +
       '<aside class="side-panel">' +
@@ -43,6 +43,7 @@ function render(){
   if(!renderCache || !document.getElementById('hud') || !document.getElementById('mapGrid')){
     mountApp();
   }
+  setRegionHTML('desk', deskHTML(), 'desk');
   setRegionHTML('hud', headerHTML(), 'hud');
   setRegionHTML('mapHead', mapHeadHTML(), 'mapHead');
   setRegionHTML('mapGrid', mapGridHTML(), 'mapGrid');
@@ -67,6 +68,7 @@ function render(){
    交互
    ============================================================ */
 function setSpeed(v){
+  state.waitForShop = false;
   if(v===0){
     state.paused = true;
   } else {
@@ -119,6 +121,7 @@ function handleImportFile(file){
       save();
       closeModal();
       render();
+      restoreDecision();
       toast('存档已导入并暂停，点 1× 继续营业','ok');
     }catch(e){ toast('存档解析失败，请确认文件没有损坏','warn'); }
   };
@@ -137,9 +140,10 @@ document.addEventListener('click', function(e){
     const body = document.getElementById('tabBody');
     if(body) body.scrollTop = 0;
   }
-  else if(action === 'open-build'){ openBuildModal(el.dataset.door); }
+  else if(action === 'open-build'){ openBuildModal(el.dataset.door, el.dataset.sort); }
+  else if(action === 'change' || action === 'confirm-change'){ changeBusiness(el.dataset.door, el.dataset.biz, action==='change'); }
   else if(action === 'open-shop'){ openShopModal(Number(el.dataset.id)); }
-  else if(action === 'open-building'){ openBuildingInfo(el.dataset.building); }
+  else if(action === 'open-building'){ openBuildingInfo(el.dataset.building, el.dataset.slot); }
   else if(action === 'close-modal'){ closeModal(); render(); }
   else if(action === 'build-shop'){ buildShop(el.dataset.door, el.dataset.biz); }
   else if(action === 'upgrade-hard'){ upgradeHard(Number(el.dataset.shop)); }
@@ -153,8 +157,8 @@ document.addEventListener('click', function(e){
   else if(action === 'gift'){ giftNpc(el.dataset.npc, el.dataset.kind); }
   else if(action === 'event-choice'){ resolveEvent(el.dataset.choice); }
   else if(action === 'start-game'){
-    state.paused = false; state.speed = 1; closeModal(); save(); render();
-    toast('开门营业！先点一个空铺开家小店吧','ok');
+    state.waitForShop = true; state.paused = true; state.speed = 1; closeModal(); save(); render();
+    toast('先选一家店，开张后自动计时','ok');
   }
   else if(action === 'reset-confirm'){ openResetConfirm(); }
   else if(action === 'do-reset'){
@@ -208,11 +212,11 @@ function init(){
   const saved = load();
   if(saved){
     state = saved;
-    state.paused = false;
     if(state.speed !== 2 && state.speed !== 4) state.speed = 1;
     mountApp();
     render();
-    toast('已读取上次存档，继续营业','ok');
+    restoreDecision();
+    toast(state.paused?'已读取存档，当前暂停':'已读取上次存档，继续营业','ok');
   } else {
     state = newState();
     mountApp();

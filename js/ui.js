@@ -5,11 +5,13 @@
    ============================================================ */
 function openModal(html){
   modalOpen = true;
+  document.getElementById('app').inert = true;
   document.getElementById('modal-root').innerHTML =
     '<div class="modal-backdrop"><div class="modal-card">' + html + '</div></div>';
 }
 function closeModal(){
   modalOpen = false;
+  document.getElementById('app').inert = false;
   pendingEvent = null;
   document.getElementById('modal-root').innerHTML = '';
   acc = 0;
@@ -17,7 +19,7 @@ function closeModal(){
 
 function openIntro(){
   openModal(
-    '<div class="intro-kicker">1992 · 春 · 城南</div>' +
+    '<div class="intro-card"><div class="intro-kicker">1992 · 春 · 城南</div>' +
     '<h2>小老板：一条街的 90 年代</h2>' +
     '<p>你揣着 ¥25,000 来到梧桐街。街上有学校、居民小区、写字楼和派出所，九个门面正等着新老板——从路边小铺一路做到整栋大酒店。街上的人只认实惠和热闹，开店、升级、混人情，把小生意做成整条街的招牌。</p>' +
     '<ul class="intro-list">' +
@@ -27,61 +29,78 @@ function openIntro(){
       '<li><b>注意环境</b>：学校客流养活的店，学校一搬就难受；早点知道就能少亏钱。</li>' +
     '</ul>' +
     '<div class="intro-goal"><b>阶段目标</b>：从 1 级升到 5 级——2 级开中铺，3 级开街机厅，4 级租下 9 号整栋，5 级把大酒店或百货商场开起来；同时撑过学校搬迁，找到新的赚钱门路。</div>' +
-    '<div class="modal-actions"><button class="btn green" data-action="start-game"><span>开始营业</span></button></div>' +
-    '<div class="modal-note">本地版使用简化经营模型：每天自动结算流水，月底扣房租、工资与水电；右上角可暂停或加速，快捷键：空格暂停、1/2/4 调速。</div>'
+    '<div class="modal-actions"><button class="btn green" data-action="start-game"><span>选第一间铺子</span></button></div>' +
+    '<div class="modal-note">本地版使用简化经营模型：每天自动结算流水，月底扣房租、工资与水电；右上角可暂停或加速，快捷键：空格暂停、1/2/4 调速。</div></div>'
   );
 }
 
 /* ============================================================
    建设 / 店铺弹窗
    ============================================================ */
-function previewShop(biz, size){
-  return {bizId:biz.id, size, hard:0, equip:0, prosperity:biz.basePros, repBonus:0, staff:[{role:'店员', service:70, salary:0}]};
+function signed(n){ return (n<0?'−':'+') + money(Math.abs(n)); }
+function outlook(f){
+  if(f.site===undefined) return '';
+  return `<div class="outlook">日流水试算 · 施工期 ${money(f.site)} → 新写字楼 ${money(f.office)}</div>`;
 }
-
-function openBuildModal(doorId){
+function openBuildModal(doorId, sort='profit'){
   const door = doorById(doorId);
   if(!door) return;
-  if(door.size==='medium' && state.level<2){ toast('中铺要小老板 2 级才开放租赁，先开小铺攒经验吧','warn'); return; }
-  if(door.size==='large' && state.level<4){ toast('9号整栋要小老板 4 级才开放招租','warn'); return; }
-  const list = Object.values(BIZ).filter(b=>b.size===door.size).sort((a,b)=> a.tier-b.tier || a.build-b.build);
-  const adjId = adjacentBuildingId(door.id);
-  const adj = adjId ? BUILDINGS[adjId] : null;
-  const rows = list.map(b=>{
-    const unlocked = b.tier <= state.level;
-    const afford = state.cash >= b.build;
-    const adaptNames = Object.keys(b.adapt).filter(k=>state.buildingIds.indexOf(k)!==-1)
-      .map(k=>BUILDINGS[k].name + '×' + b.adapt[k]).join('、') || '暂无适配建筑';
-    const pv = previewShop(b, door.size); pv.doorId = door.id;
-    const prev = predictedDaily(pv);
-    const adjRate = adj ? (b.adapt[adjId]||0) : 0;
-    const adjNote = adj ? (adjRate ? (' · 紧邻' + adj.name + ' +' + (0.12*adjRate).toFixed(2) + '环境') : (' · 与相邻' + adj.name + '不适配')) : ' · 相邻为空地';
-    const btn = unlocked
-      ? '<button class="btn ' + (afford?'green':'') + '" data-action="build-shop" data-door="' + door.id + '" data-biz="' + b.id + '" ' + (afford?'':'disabled') + '><span>' + (afford?'开张 ':'资金不足 ') + money(b.build) + '</span></button>'
-      : '<span class="chip">小老板 ' + b.tier + ' 级解锁</span>';
-    return '<div class="biz-option ' + (unlocked?'':'locked') + '">' +
-      '<span class="biz-icon" style="background:' + b.color + '">' + b.icon + '</span>' +
-      '<div class="biz-main">' +
-        '<div class="biz-name"><b>' + b.name + '</b><small>Lv.' + b.tier + '</small>' + (b.special?'<small>需' + b.special + '</small>':'') + '</div>' +
-        '<div class="biz-desc">' + b.desc + '</div>' +
-        '<div class="biz-stats">建店 ' + money(b.build) + ' · 基准客流 ' + b.traffic + ' · 客单价 ¥' + b.price + ' · 适配：' + adaptNames + '</div>' +
-        '<div class="biz-stats">上手日流水约 <b>¥' + fmt(prev) + '</b>' + adjNote + '（基础繁荣度、单人看店；升级和满员后更高）</div>' +
-      '</div>' +
-      '<div class="biz-action">' + btn + '</div>' +
-    '</div>';
+  const old = shopByDoor(doorId);
+  if(!old && state.level < ({small:1,medium:2,large:4})[door.size]){
+    toast(door.size==='medium'?'中铺在 2 级开放':'整栋在 4 级开放','warn');
+    return;
+  }
+  const baseline = old ? forecast(old).profit : 0;
+  const plans = Object.values(BIZ).filter(b=>b.size===door.size && b.id!==old?.bizId)
+    .map(b=>businessPlan(door,b,old));
+  const payback = p=>p.profit>baseline ? Math.ceil(30*p.biz.build/(p.profit-baseline)) : Infinity;
+  const order = p=>p.biz.tier>state.level ? 2 : p.biz.build>state.cash ? 1 : 0;
+  plans.sort((a,b)=>order(a)-order(b) || (sort==='days' ? payback(a)-payback(b) : 0) || b.profit-a.profit);
+  const rows = plans.map(p=>{
+    const b = p.biz;
+    const adj = adjacentBuildingId(doorId);
+    const sources = Object.keys(b.adapt).filter(k=>state.buildingIds.includes(k))
+      .map(k=>BUILDINGS[k].name+(k===adj?'（紧邻）':'')).join('、');
+    const action = order(p)===2 ? `<span class="chip">${b.tier} 级解锁</span>` :
+      `<button class="btn green" data-action="${old?'confirm-change':'build-shop'}" data-door="${door.id}" data-biz="${b.id}" ${order(p)?'disabled':''}>
+      ${order(p)?'资金不足':old?'转行试算':'开张'} ${money(b.build)}</button>`;
+    return `<div class="biz-option ${order(p)===2?'locked':''}">
+      <span class="biz-icon" style="background:${b.color}">${b.icon}</span>
+      <div class="biz-main">
+        <div class="biz-name"><b>${b.name}</b><small>Lv.${b.tier}</small>${b.special?'<small>需'+b.special+'</small>':''}</div>
+        <div class="biz-desc">${b.desc}</div>
+        <div class="biz-stats">客源 · ${sources||'仅过路客'}　客单 ¥${b.price}　日流水 ${money(p.daily)}　月支出 ${money(p.cost)}</div>
+        <strong class="estimate">月利 ${signed(p.profit)} · ${old?'比原店 '+signed(p.profit-baseline)+' · ':''}${Number.isFinite(payback(p))?payback(p)+' 天回本':'暂难回本'}</strong>
+        ${outlook(p)}
+      </div><div class="biz-action">${action}</div></div>`;
   }).join('');
-  openModal(
-    '<div class="modal-head">' +
-      '<div class="modal-icon" style="background:#d9c49c">' + (door.size==='large'?'🏨':(door.size==='medium'?'🏬':'🏪')) + '</div>' +
-      '<div class="modal-title"><h2>' + door.name + ' · ' + SIZE_TYPES[door.size].name + '</h2>' +
-      '<div class="muted">月租 ' + money(SIZE_TYPES[door.size].rent) + ' · 自有可买 ' + money(SIZE_TYPES[door.size].buy) + ' · 手头资金 ' + money(state.cash) + ' · 相邻：' + (adj ? (adj.icon + ' ' + adj.name + '（紧邻适配业态额外加成）') : '空地／施工中') + '</div></div>' +
-      '<button class="btn ghost close-x" data-action="close-modal"><span>✕</span></button>' +
-    '</div>' +
-    '<div class="info-banner">选一个业态开张。地图上这间门面紧邻的建筑会带来“紧邻加成”：适配的业态环境指数更高。每月还要付房租、工资和水电。</div>' +
-    '<div class="biz-list">' + rows + '</div>'
-  );
+  openModal(`<div class="modal-head"><div class="modal-title"><h2>${door.name} · ${old?bizOf(old).name+'转行':SIZE_TYPES[door.size].name+'招租'}</h2>
+    <div class="muted">资金 ${money(state.cash)} · 月租 ${money(rentOf(old||{size:door.size,rented:true}))} · 相邻 ${BUILDINGS[adjacentBuildingId(doorId)]?.name||'空地'}</div></div>
+    <button class="btn ghost close-x" data-action="${old?'open-shop':'close-modal'}" data-id="${old?.id}">✕</button></div>
+    <div class="info-banner">${old?'保留产权或租约、硬装和员工，设备与口碑清零，繁荣度回到新店基础值。按比原店多赚的利润估算回本。':'开张自带一名店员，月薪 ¥600。'} 按当前客流和风潮不变估算 30 天，已扣月支出。</div>
+    <div class="sort-row">${[['profit','月利优先'],['days','回本优先']].map(([key,label])=>`<button class="btn tiny ${sort===key?'teal':'cream'}" data-action="open-build" data-door="${door.id}" data-sort="${key}">${label}</button>`).join('')}</div>
+    <div class="biz-list">${rows}</div>`);
 }
 
+function changeBusiness(doorId, bizId, commit){
+  const old = shopByDoor(doorId), b = BIZ[bizId];
+  if(!old || !b || old.bizId===bizId || old.size!==b.size || state.level<b.tier || state.cash<b.build) return;
+  const door = doorById(doorId), p = businessPlan(door,b,old);
+  const from = bizOf(old).name, delta = p.profit-forecast(old).profit;
+  if(!commit){
+    openModal(`<h2>${door.name} · ${from} → ${b.name}</h2>
+      <p>投入 ${money(b.build)}，剩余 ${money(state.cash-b.build)}。预计每月利润变化 <b>${signed(delta)}</b>。</p>
+      <div class="warn-banner">保留${old.rented?'租约':'产权'}、硬装和员工。旧设备不折现，设备与口碑归零，繁荣度从 ${Math.round(old.prosperity)} 变为 ${b.basePros}。本月流水合并，月底按新店结算费用。</div>
+      ${outlook(p)}
+      <div class="confirm-actions"><button class="btn green" data-action="change" data-door="${door.id}" data-biz="${b.id}">确认转行</button>
+      <button class="btn cream" data-action="open-build" data-door="${door.id}">返回比较</button></div>`);
+    return;
+  }
+  state.cash -= b.build;
+  Object.assign(old,p.shop);
+  logEvent('转行',door.name+'从'+from+'改成'+b.name+'，投入 '+money(b.build)+'，预计月利润变化 '+signed(delta)+'。');
+  checkLevel(); save(); render(); openShopModal(old.id);
+}
 function buildShop(doorId, bizId){
   const door = doorById(doorId);
   const b = BIZ[bizId];
@@ -93,12 +112,12 @@ function buildShop(doorId, bizId){
   if(b.tier>state.level){ toast('这个业态还没解锁','warn'); return; }
   if(state.cash < b.build){ toast('资金不足','warn'); return; }
   state.cash -= b.build;
-  const shop = {
-    id: state.nextShopId++, doorId, bizId, size:door.size, rented:true,
-    hard:0, equip:0, staff:[{name:randName(), role:'店员', service:70, salary:600}],
-    prosperity:b.basePros, repBonus:0, monthRevenue:0, builtDay:state.day
-  };
+  const shop = businessPlan(door,b).shop;
+  shop.id = state.nextShopId++;
+  shop.builtDay = state.day;
+  shop.staff[0].name = randName();
   state.shops.push(shop);
+  if(state.waitForShop){ state.waitForShop = false; state.paused = false; }
   state.selectedShopId = shop.id;
   logEvent('开业', '在' + door.name + '开了一家' + b.name + '，建店投入 ' + money(b.build) + '；先招了一名店员看店。');
   toast('🎉 ' + door.name + '的' + b.name + '开张了！','ok');
@@ -160,7 +179,7 @@ function openShopModal(shopId){
     '<div class="modal-head">' +
       '<div class="modal-icon" style="background:' + b.color + '">' + b.icon + '</div>' +
       '<div class="modal-title"><h2>' + b.name + '</h2>' +
-        '<div class="muted">' + door.name + ' · ' + SIZE_TYPES[shop.size].name + ' · ' + (shop.rented?('租铺 ' + money(rentOf(shop)) + '/月'):'自有铺面') + ' · 业态 Lv.' + b.tier + (b.special?(' · 需' + b.special):'') + ' · 相邻：' + adjText + '</div>' +
+        '<div class="muted">' + door.name + ' · ' + SIZE_TYPES[shop.size].name + ' · ' + (shop.rented?('租铺 ' + money(rentOf(shop)) + '/月 · 买下免租且繁荣目标 +2'):'自有铺面') + ' · 业态 Lv.' + b.tier + (b.special?(' · 需' + b.special):'') + ' · 相邻：' + adjText + '</div>' +
       '</div>' +
       '<button class="btn ghost close-x" data-action="close-modal"><span>✕</span></button>' +
     '</div>' +
@@ -170,6 +189,7 @@ function openShopModal(shopId){
       '<div class="stat"><span>员工</span><b>' + si.count + '<em>/' + si.slots + '</em></b><small>' + (si.full?'人手齐了':('还缺 ' + (si.slots-si.count) + ' 人')) + (b.special ? (si.specialOk?' · '+b.special+'在岗':(' · 缺' + b.special)) : '') + '</small></div>' +
       '<div class="stat"><span>预计月支出</span><b>' + money(monthlyCostEstimate(shop)) + '</b><small>房租 + 工资 + 水电维护</small></div>' +
     '</div>' +
+    shopLedgerHTML(shop) +
     (needsHire ? '<div class="warn-banner">⚠️ ' + (!si.full ? '人手不足，效率打折扣。' : '') + (b.special && !si.specialOk ? ('缺少' + b.special + '，营收 ×0.72。') : '') + ' 点下方“' + hireLabel + '”补上。</div>' : '') +
     '<div class="section-title"><span>🏷️ 繁荣度构成</span></div>' +
     '<div class="breakdown">' +
@@ -177,6 +197,7 @@ function openShopModal(shopId){
       '<span>硬装 +' + HARD[shop.hard||0].bonus + '</span>' +
       '<span>设备 +' + EQUIP[shop.equip||0].bonus + '</span>' +
       '<span>服务 +' + serviceBonus + '</span>' +
+      (shop.rented?'':'<span>自有 +2</span>') +
       '<span>人气 +' + (shop.repBonus||0) + '</span>' +
       '<span>紧邻 ' + (adj ? (adj.name + (adjBonus ? ' +' + adjBonus.toFixed(2) : '')) : '无') + '</span>' +
       '<span>目标 ' + Math.round(target) + ' / 当前 ' + Math.round(shop.prosperity) + '</span>' +
@@ -202,9 +223,10 @@ function openShopModal(shopId){
       (needsHire ? '<button class="btn gold" data-action="quick-hire" data-shop="' + shop.id + '"><span>' + hireLabel + ' · ' + hireRole + ' ¥' + fmt(hireSalary) + '/月</span></button>' : '') +
       buyBtn +
       '<span class="spacer"></span>' +
+      '<button class="btn teal" data-action="open-build" data-door="' + door.id + '">原址转行</button>' +
       '<button class="btn tiny red" data-action="open-demolish" data-shop="' + shop.id + '"><span>拆除改建</span></button>' +
     '</div>' +
-    '<div class="modal-note">快速补员会按需生成一名普通员工：' + hireRole + '，服务 72，月薪约 ' + money(hireSalary) + '。拆改会损失装修投入，只返还少量设备残值。</div>'
+    '<div class="modal-note">快速补员会按需生成一名普通员工：' + hireRole + '，服务 72，月薪约 ' + money(hireSalary) + '。原址转行可以保留硬装和产权。</div>'
   );
 }
 
@@ -240,8 +262,8 @@ function buyDoor(shopId){
   if(state.cash < price){ toast('资金不足','warn'); return; }
   state.cash -= price; shop.rented = false;
   const b = bizOf(shop);
-  logEvent('置业', '买下了' + doorById(shop.doorId).name + '（' + b.name + '），花了 ' + money(price) + '，以后不用再交房租。');
-  toast('🏠 买下铺面，从此不用交租','ok');
+  logEvent('置业', '买下了' + doorById(shop.doorId).name + '（' + b.name + '），花了 ' + money(price) + '，免租且繁荣目标 +2。');
+  toast('🏠 买下铺面，免租且繁荣目标 +2','ok');
   save(); render(); openShopModal(shop.id);
 }
 function quickHire(shopId){
@@ -281,7 +303,7 @@ function openDemolishConfirm(shopId){
   openModal(
     '<div class="confirm-card">' +
       '<h2>拆掉' + b.name + '？</h2>' +
-      '<p style="font-size:13px;line-height:1.7">' + door.name + '会重新变成空铺。装修投入不退，只返还约 20% 的设备残值：<b>' + money(refund) + '</b>。店内员工会一并离开。</p>' +
+      '<p style="font-size:13px;line-height:1.7">' + door.name + '会重新变成空铺。放弃产权或租约，月底仍扣本月费用，返还建店、装修与设备投入的 20%：<b>' + money(refund) + '</b>。店内员工会一并离开。</p>' +
       '<div class="confirm-actions">' +
         '<button class="btn red" data-action="do-demolish" data-shop="' + shop.id + '" data-refund="' + refund + '"><span>确认拆除（返还 ' + money(refund) + '）</span></button>' +
         '<button class="btn cream" data-action="open-shop" data-id="' + shop.id + '"><span>再想想</span></button>' +
@@ -294,6 +316,7 @@ function demolishShop(shopId, refund){
   if(idx<0) return;
   const shop = state.shops[idx];
   const b = bizOf(shop);
+  if(shop.builtDay < state.day || shop.monthRevenue) state.closedCosts += monthlyCostEstimate(shop);
   state.shops.splice(idx,1);
   state.cash += Number(refund)||0;
   if(state.selectedShopId === shopId) state.selectedShopId = null;
@@ -367,77 +390,6 @@ function headerHTML(){
     '</div>' +
     '<div class="time-box">' + speedBtn(0,'⏸') + speedBtn(1,'1×') + speedBtn(2,'2×') + speedBtn(4,'4×') + '</div>' +
   '</header>';
-}
-
-function buildingsHTML(){
-  let cards = state.buildingIds.map((id,idx)=>{
-    const b = BUILDINGS[id];
-    const dup = state.buildingIds.indexOf(id) !== idx;
-    const chips = b.safe
-      ? '<span>治安覆盖 +25</span><span>建筑繁荣 ' + b.bpros + '</span>'
-      : '<span>人流 ' + b.traffic + '</span><span>消费 ' + b.consume + '</span><span>治安 ' + b.police + '</span><span>繁荣 ' + b.bpros + '</span>';
-    return '<div class="bcard" style="--tone:' + b.tone + '">' +
-      '<div class="bcard-top"><span class="bicon">' + b.icon + '</span><div class="bname"><b>' + b.name + (dup?'（新）':'') + '</b><span>' + b.group + '</span></div></div>' +
-      '<div class="bchips">' + chips + '</div>' +
-      '<div class="bdesc">' + b.desc + '</div>' +
-    '</div>';
-  }).join('');
-  if(state.plot){
-    cards += '<div class="bcard plot"><div class="bcard-top"><span class="bicon">🏗️</span><div class="bname"><b>' + state.plot.name + '</b><span>施工中 · ' + state.plot.daysLeft + ' 天后新写字楼落成</span></div></div>' +
-      '<div class="bchips"><span>暂时空置</span></div><div class="bdesc">围挡里面叮叮当当，新的客流正在路上。</div></div>';
-  }
-  return '<section class="sky-band">' +
-    '<span class="sun"></span><span class="cloud c1"></span><span class="cloud c2"></span>' +
-    '<div class="street-title"><span class="street-name">' + STREET + '</span><span class="street-sub">城南 · 1992</span></div>' +
-    '<div class="buildings">' + cards + '</div>' +
-  '</section>';
-}
-
-function shopCardHTML(shop){
-  const b = bizOf(shop), door = doorById(shop.doorId), si = staffInfo(shop), rev = predictedDaily(shop);
-  const pros = Math.round(shop.prosperity);
-  const issues = [];
-  if(si.count===0) issues.push('<span class="mini-tag issue">缺员工</span>');
-  else if(!si.full) issues.push('<span class="mini-tag issue">缺员 ' + (si.slots-si.count) + '</span>');
-  if(b.special && !si.specialOk) issues.push('<span class="mini-tag issue">缺' + b.special + '</span>');
-  return '<article class="shop-card" data-action="open-shop" data-id="' + shop.id + '" style="--shop:' + b.color + '">' +
-    '<div class="awning"></div>' +
-    '<div class="signboard"><span class="sign-left">' + b.icon + ' ' + b.name + '</span><span class="tier-badge">Lv.' + b.tier + '</span></div>' +
-    '<div class="facade"><i class="win"></i><i class="door"></i><i class="win"></i></div>' +
-    '<div class="shop-meta">' +
-      '<div class="rev-row"><span>日流水</span><b>' + money(rev) + '</b></div>' +
-      '<div class="pros-row"><span>繁荣 ' + pros + '</span><div class="bar"><i style="width:' + Math.min(100,pros) + '%"></i></div></div>' +
-      '<div class="tag-row"><span class="mini-tag">' + door.name + '</span><span class="mini-tag">' + SIZE_TYPES[shop.size].name + '</span><span class="mini-tag">' + (shop.rented?'租':'自有') + '</span>' + issues.join('') + '</div>' +
-    '</div>' +
-  '</article>';
-}
-
-function emptyCardHTML(door){
-  const locked = door.size==='medium' && state.level<2;
-  const info = SIZE_TYPES[door.size];
-  return '<article class="shop-card empty ' + (locked?'locked':'') + '" data-action="open-build" data-door="' + door.id + '">' +
-    '<div class="awning" style="--shop:#b3a083"></div>' +
-    '<div class="signboard" style="--shop:#83715a"><span class="sign-left">' + (locked?'🔒':'＋') + ' 空铺招租</span><span class="tier-badge">' + info.name + '</span></div>' +
-    '<div class="facade empty-face"><div class="stamp">' + (locked?'2级解锁':'招租') + '</div></div>' +
-    '<div class="shop-meta">' +
-      '<div class="rev-row"><span>月租</span><b>' + money(info.rent) + '</b></div>' +
-      '<div class="tag-row"><span class="mini-tag">' + door.name + '</span><span class="mini-tag">' + (locked?'小老板2级开放':'点我开店') + '</span></div>' +
-    '</div>' +
-  '</article>';
-}
-
-function streetHTML(){
-  const cards = DOORS.map(door=>{
-    const shop = shopByDoor(door.id);
-    return shop ? shopCardHTML(shop) : emptyCardHTML(door);
-  }).join('');
-  return buildingsHTML() +
-    '<section class="street-panel">' +
-      '<div class="street-head"><h2><span>街道门面</span><span class="count-pill">' + state.shops.length + ' / 8 在营</span></h2>' +
-      '<div class="today-box"><span>今日流水</span><b>' + money(state.todayRevenue) + '</b></div></div>' +
-      '<div class="shops-grid">' + cards + '</div>' +
-      '<div class="street-tip">点空铺开店；点店铺看详情、升级、雇人、买铺或拆改。每天结算流水，月底扣房租、工资和水电。右上角可暂停或加速。</div>' +
-    '</section>';
 }
 
 function npcCardHTML(key, icon, name, role, cls, effects){
@@ -535,6 +487,7 @@ function tabReportHTML(){
       '<div class="sum-cell"><span>手头资金</span><b>' + money(state.cash) + '</b></div>' +
       '<div class="sum-cell"><span>在营店铺</span><b>' + state.shops.length + ' / ' + DOORS.length + '</b></div>' +
     '</div>' +
+    storeReportHTML() +
     '<h4>月度结算（近 8 月）</h4>' +
     (rows ? '<table class="month-table"><thead><tr><th>月份</th><th>营收</th><th>支出</th><th>利润</th></tr></thead><tbody>' + rows + '</tbody></table>' : '<div class="empty-note">月底结算后，这里会生成第一张报表。</div>') +
     '<p class="tab-lead" style="margin-top:10px">累计利润决定小老板等级：2 级 ¥20,000、3 级 ¥80,000、4 级 ¥250,000、5 级 ¥800,000。月底记得看报表，别只看流水——房租和工资是月底一次性扣的。</p>';
@@ -556,15 +509,15 @@ function tabHelpHTML(){
   return '<h3><span>📖 怎么玩</span></h3>' +
     '<div class="goal-box"><b>当前目标</b><br>' + goal + '</div>' +
     '<ol class="help-list">' +
-      '<li><b>看地图</b>：街道是一张格子地图。点上方任意固定建筑可看它的客流、适配业态和相邻门面；点下方空地开店。街上走动的小人数量，直观对应周边建筑的总人流。</li>' +
-      '<li><b>看相邻</b>：店铺和正上方那栋建筑是“紧邻”关系。紧邻适配建筑的门面能额外获得环境加成（+0.12 × 适配倍率）；学校搬走后原址先变工地、再变新写字楼，紧邻门面的客群也会跟着换。</li>' +
+      '<li><b>看地图</b>：街道是一张格子地图。点任意固定建筑可看它的客流、适配业态和相邻门面；点空铺开店。街上走动的小人数量，直观对应周边建筑的总人流。</li>' +
+      '<li><b>看相邻</b>：建筑标注了紧邻的门牌号。紧邻适配建筑的门面能额外获得环境加成（+0.12 × 适配倍率）；学校搬走后原址先变工地、再变新写字楼，紧邻门面的客群也会跟着换。</li>' +
       '<li><b>看环境</b>：店铺的“环境指数”来自周边建筑。靠学校养活的店，学校一搬收入会大幅下滑；新写字楼落成后，办公客的店会涨。</li>' +
       '<li><b>升级</b>：点店铺升级硬装和设备，提高繁荣度和流水。繁荣度每月向目标值靠拢 25%。</li>' +
       '<li><b>雇人</b>：新店先配了 1 名店员；中铺需要 2 人，整栋 3 人；缺员或缺特殊岗位会让效率下降。右侧“人才”可录用候选人。</li>' +
       '<li><b>人情</b>：给校长、主任送礼涨好感，换消息和实惠；每月只能送一次。</li>' +
-      '<li><b>买入</b>：2 级可买小铺，3 级可买中铺，5 级可买整栋；买下后不再交月租。</li>' +
+      '<li><b>买入</b>：2 级可买小铺，3 级可买中铺，5 级可买整栋；买下后免租，繁荣目标 +2。</li>' +
       '<li><b>整栋</b>：4 级开放 9 号整栋招租，可开 4 级业态；5 级解锁大酒店、百货商场、影城、大饭店。</li>' +
-      '<li><b>拆改</b>：环境变了不要死守。拆掉旧店换新业态，只损失装修、拿回少量残值。</li>' +
+      '<li><b>拆改</b>：环境变了不要死守。原址转行可保留硬装、员工和产权。拆除返还建店与升级投入的 20%，放弃铺面和员工。</li>' +
     '</ol>' +
     '<h4>操作</h4>' +
     '<p class="tab-lead">右上角 ⏸ 暂停，1× / 2× / 4× 调速；每天约 1.25 秒（1×），每月 30 天。快捷键：空格暂停/继续，1 / 2 / 4 调速。每天自动存档。</p>' +
@@ -605,12 +558,12 @@ function walkersHTML(){
   const capped = list.slice(0,26);
   let html = '';
   capped.forEach((w,i)=>{
-    const lane = i % 3;
-    const top = lane===0 ? 40.5 : (lane===1 ? 47.8 : 54.2);
+    const lane = i % 4;
+    const top = lane<2 ? 46.5 : 53.5;
     const dur = 14 + ((i*5)%9) + (lane===0 ? 2 : 0);
     const phase = ((now + i*2.31) % dur).toFixed(2);
     const rev = (i % 2 === 1);
-    html += '<span class="walker ' + w.cls + (rev?' rev':'') + '" style="top:' + top + '%;--dur:' + dur + 's;animation-delay:-' + phase + 's;--pc:' + w.color + '">' +
+    html += '<span class="walker ' + w.cls + (i%4===1 || i%4===2?' north':'') + (rev?' rev':'') + '" style="--lane:' + top + '%;--dur:' + dur + 's;animation-delay:-' + phase + 's;--pc:' + w.color + '">' +
       '<i class="w-head"></i><i class="w-torso"></i><i class="w-legs"></i></span>';
   });
   return html;
@@ -620,105 +573,68 @@ function walkersSignature(){
   return state.buildingIds.join('|');
 }
 
-function mapBuildingHTML(b, extraLabel, areaStyle){
-  const chips = b.safe
-    ? '<span>治安覆盖 +25</span><span>繁荣 ' + b.bpros + '</span>'
-    : '<span>👣 ' + b.traffic + ' 人/日</span><span>消费 ' + b.consume + '</span><span>治安 ' + b.police + '</span><span>繁荣 ' + b.bpros + '</span>';
-  return '<div class="map-building" style="' + areaStyle + ';--tone:' + b.tone + '" data-action="open-building" data-building="' + b.id + '">' +
-    '<div class="mb-head"><span class="mb-icon">' + b.icon + '</span><div class="mb-title"><b>' + b.name + (extraLabel||'') + '</b><span>' + b.group + '</span></div></div>' +
-    '<div class="mb-chips">' + chips + '</div>' +
-    '<div class="mb-desc">' + b.desc + '</div>' +
-    '<div class="mb-more">看相邻与适配 ›</div>' +
-  '</div>';
+// 九宫街区。第五行、第五列为主路，两侧按 2×2 的地块合并点击区。
+const BLOCKS = {
+  slotA:[1,1,4,2], home:[8,1], office:[1,8,4,2], police:[8,8],
+  d1:[1,3], d2:[3,3], d3:[6,1], d4:[6,3], d5:[8,3],
+  d6:[1,6], d7:[3,6], d8:[8,6], d9:[6,6,2,4]
+};
+function blockPosition([x,y,w=2,h=2]){
+  return `grid-column:${x}/span ${w};grid-row:${y}/span ${h}`;
 }
-
-function plotBlockHTML(areaStyle){
-  return '<div class="map-building plot" style="' + areaStyle + ';--tone:#8a7b68" data-action="open-building" data-building="plot">' +
-    '<div class="mb-head"><span class="mb-icon">🏗️</span><div class="mb-title"><b>' + state.plot.name + '</b><span>施工中 · 还有 ' + state.plot.daysLeft + ' 天</span></div></div>' +
-    '<div class="mb-chips"><span>新写字楼落位中</span><span>暂时没有客流</span></div>' +
-    '<div class="mb-desc">学校搬走了，原址正在盖新写字楼。落成后这一侧的门面会紧邻新的办公楼。</div>' +
-    '<div class="mb-more">看施工信息 ›</div>' +
-  '</div>';
-}
-
-function plotShopHTML(shop, areaStyle){
-  const b = bizOf(shop), door = doorById(shop.doorId), si = staffInfo(shop), rev = predictedDaily(shop);
-  const pros = Math.round(shop.prosperity);
-  const isLarge = shop.size==='large';
-  let tag = '';
-  if(si.count===0) tag = '<span class="mini-tag issue">缺员工</span>';
-  else if(!si.full) tag = '<span class="mini-tag issue">缺员' + (si.slots-si.count) + '</span>';
-  else if(b.special && !si.specialOk) tag = '<span class="mini-tag issue">缺' + b.special + '</span>';
-  else tag = '<span class="mini-tag">' + (shop.rented?'租':'自有') + '</span>';
-  const facade = isLarge
-    ? '<div class="plot-facade"><i></i><i></i><i class="pd"></i><i></i><i></i></div>'
-    : '<div class="plot-facade"><i></i><i class="pd"></i><i></i></div>';
-  return '<article class="plot-card' + (isLarge?' large':'') + '" data-action="open-shop" data-id="' + shop.id + '" style="' + areaStyle + ';--shop:' + b.color + '">' +
-    '<div class="plot-awning"></div>' +
-    '<div class="plot-sign"><span>' + b.icon + '</span><span class="plot-name">' + b.name + '</span><span class="plot-tier">Lv.' + b.tier + '</span></div>' +
-    facade +
-    '<div class="plot-info">' +
-      '<div class="plot-rev"><span>日流水</span><b>' + money(rev) + '</b></div>' +
-      '<div class="plot-pros"><span>繁荣 ' + pros + '</span><div class="bar"><i style="width:' + Math.min(100,pros) + '%"></i></div></div>' +
-      '<div class="plot-tags"><span class="mini-tag">' + door.name + '</span>' + tag + '</div>' +
-    '</div>' +
-  '</article>';
-}
-
-function plotEmptyHTML(door, areaStyle){
-  let lockLevel = 0;
-  if(door.size==='medium' && state.level<2) lockLevel = 2;
-  if(door.size==='large' && state.level<4) lockLevel = 4;
-  const locked = lockLevel > 0;
-  const info = SIZE_TYPES[door.size];
-  return '<article class="plot-card empty' + (locked?' locked':'') + (door.size==='large'?' large':'') + '" data-action="open-build" data-door="' + door.id + '" style="' + areaStyle + '">' +
-    '<div class="plot-awning"></div>' +
-    '<div class="plot-sign"><span>' + (locked?'🔒':'＋') + '</span><span class="plot-name">' + (locked?'未开放':'空地') + '</span><span class="plot-tier">' + info.name + '</span></div>' +
-    '<div class="empty-plot-body"><div class="stamp">' + (locked ? (lockLevel + '级解锁') : '点我开店') + '</div><div class="plot-rent">' + door.name + ' · 租 ' + money(info.rent) + '/月</div></div>' +
-  '</article>';
-}
-
-function mapHeadHTML(){
-  const totalTraffic = totalFootTraffic();
-  const ft = fameTierFor(famePoints());
-  return '<div class="map-title-wrap"><h2><span>梧桐街</span><span class="count-pill">' + state.shops.length + ' / ' + DOORS.length + ' 在营</span><span class="chip">' + ft.name + '</span></h2>' +
-    '<span class="map-sub">街区格子地图 · 城南 · 1992 · 点击建筑看详情，点击空地开店 · 9号整栋 4 级解锁</span></div>' +
-    '<div class="map-legend">' +
-      '<div class="today-box"><span>今日流水</span><b>' + money(state.todayRevenue) + '</b></div>' +
-      '<div class="crowd-box"><span class="num">🚶 日客流约 ' + fmt(totalTraffic) + ' 人</span><span class="sub">街上小人数量 = 周边建筑总人流</span></div>' +
-    '</div>';
-}
-
-function mapGridHTML(){
-  const a = schoolSlotState();
-  let slotA;
-  if(a==='school') slotA = mapBuildingHTML(BUILDINGS.school, '', 'grid-column:1 / span 2;grid-row:1 / span 2');
-  else if(a==='plot') slotA = plotBlockHTML('grid-column:1 / span 2;grid-row:1 / span 2');
-  else if(a==='office') slotA = mapBuildingHTML(BUILDINGS.office, '（新）', 'grid-column:1 / span 2;grid-row:1 / span 2');
-  else slotA = '<div class="map-building empty-slot" style="grid-column:1 / span 2;grid-row:1 / span 2"><span class="mb-icon">🌱</span><b>待开发地块</b></div>';
-  const home = mapBuildingHTML(BUILDINGS.home, '', 'grid-column:3 / span 3;grid-row:1 / span 2');
-  const office = mapBuildingHTML(BUILDINGS.office, '', 'grid-column:6 / span 2;grid-row:1 / span 2');
-  const police = mapBuildingHTML(BUILDINGS.police, '', 'grid-column:8 / span 2;grid-row:1 / span 2');
-  const corner = '<div class="map-building corner" aria-hidden="true"><span class="mb-icon">🌳</span><b>街口大树</b><span>街坊纳凉点</span></div>';
-  const treeCols = [0,4,7];
-  let rows34 = '';
-  for(let i=0;i<10;i++){
-    rows34 += '<div class="cell cell-side" style="grid-column:' + (i+1) + ';grid-row:3">' + (treeCols.indexOf(i)!==-1 ? '<span class="tree-icon">🌳</span>' : '') + '</div>';
-    rows34 += '<div class="cell cell-road' + ((i===4||i===5)?' cross':'') + '" style="grid-column:' + (i+1) + ';grid-row:4"></div>';
+function mapBuildingHTML(slot){
+  const key = slot==='slotA' ? schoolSlotState() : slot;
+  const b = BUILDINGS[key];
+  const pos = blockPosition(BLOCKS[slot]);
+  const numbers = DOORS.filter(d=>DOOR_SLOT[d.id]===slot).map(d=>d.name[0]).join('·');
+  if(!b){
+    return key==='plot'
+      ? `<button class="district construction" style="${pos}" data-action="open-building" data-building="plot"><b>🏗 学校旧址</b><span>施工剩 ${state.plot.daysLeft} 天</span></button>`
+      : `<div class="district" style="${pos}">待开发</div>`;
   }
-  let plots = '';
-  DOORS.forEach((door,idx)=>{
-    const style = door.size==='large'
-      ? 'grid-column:9 / span 2;grid-row:5'
-      : 'grid-column:' + (idx+1) + ';grid-row:5';
-    const shop = shopByDoor(door.id);
-    plots += shop ? plotShopHTML(shop, style) : plotEmptyHTML(door, style);
-  });
-  const bottom = '<div class="cell cell-bottom" style="grid-column:1 / span 10;grid-row:6">后巷 · 梧桐里</div>';
-  return slotA + home + office + police + corner + rows34 + plots + bottom;
+  const label = slot==='slotA' && key==='office' ? '新写字楼' : b.name;
+  return `<button class="district ${key}" style="${pos};--tone:${b.tone}" data-action="open-building" data-slot="${slot}" data-building="${key}">
+    <span class="district-art" aria-hidden="true"><i></i><i></i><i></i></span>
+    <b>${label}</b><span>${b.safe?'治安 +25':b.traffic+' 人/日'}</span><small>邻 ${numbers} 号</small>
+  </button>`;
 }
-
-function openBuildingInfo(id){
+function doorHTML(door){
+  const shop = shopByDoor(door.id);
+  const pos = blockPosition(BLOCKS[door.id]);
+  const info = SIZE_TYPES[door.size];
+  const name = door.name[0]+'号'+info.name;
+  const level = {small:1,medium:2,large:4}[door.size];
+  if(!shop){
+    const locked = state.level<level;
+    return `<button class="lot vacant ${locked?'locked':''}" style="${pos}" data-action="open-build" data-door="${door.id}">
+      <span class="lot-id">${name}</span><b>${locked?level+' 级解锁':'＋ 开店'}</b>
+      <small>租 ${money(info.rent)}/月</small></button>`;
+  }
+  const b = bizOf(shop), si = staffInfo(shop);
+  const issue = !si.specialOk?'缺'+b.special:!si.full?'缺'+(si.slots-si.count)+'人':'';
+  return `<button class="lot trading" data-action="open-shop" data-id="${shop.id}" style="${pos};--tone:${b.color}">
+    <span class="lot-id">${door.name[0]}号 · ${b.name}</span>
+    <span class="shopfront" aria-hidden="true">${b.icon}</span>
+    <b>${money(predictedDaily(shop))}/日</b>
+    <small class="${issue?'attention':''}">${issue||'繁荣 '+Math.round(shop.prosperity)}</small>
+  </button>`;
+}
+function mapHeadHTML(){
+  return `<div class="map-title-wrap"><h2>梧桐街 <span class="count-pill">${state.shops.length} / 9 在营</span></h2>
+    <span class="map-sub">点建筑看客源 · 点门面经营</span></div>
+    <div class="map-legend"><div class="today-box"><span>上日流水</span><b>${money(state.todayRevenue)}</b></div>
+    <div class="crowd-box"><span class="num">约 ${fmt(totalFootTraffic())} 人/日</span></div></div>`;
+}
+function mapGridHTML(){
+  const roads = Array.from({length:81},(_,n)=>{
+    const x = n%9+1, y = Math.floor(n/9)+1;
+    if(x!==5 && y!==5) return '';
+    const cls = x===y?'junction':x===5?'vertical':'horizontal';
+    return `<div aria-hidden="true" class="road ${cls}" style="${blockPosition([x,y,1,1])}"></div>`;
+  }).join('');
+  return roads + ['slotA','home','office','police'].map(mapBuildingHTML).join('') + DOORS.map(doorHTML).join('');
+}
+function openBuildingInfo(id,slot){
   if(id==='plot'){
     if(!state.plot) return;
     openModal(
@@ -735,14 +651,15 @@ function openBuildingInfo(id){
   if(!b) return;
   const fitList = Object.values(BIZ).filter(x=>x.adapt[id]).sort((a,c)=>c.adapt[id]-a.adapt[id]);
   const fitHTML = fitList.length ? fitList.map(x=>'<span class="chip">' + x.icon + ' ' + x.name + ' ×' + x.adapt[id] + '</span>').join(' ') : '<span class="muted">暂时没有完全适配的业态</span>';
-  const doorsAdj = DOORS.filter(d=>adjacentBuildingId(d.id)===id);
+  const doorsAdj = DOORS.filter(d=>slot ? DOOR_SLOT[d.id]===slot : adjacentBuildingId(d.id)===id);
   const adjHTML = doorsAdj.length ? doorsAdj.map(d=>{
     const shop = shopByDoor(d.id);
-    return '<div class="log-item"><div class="log-head"><span class="log-type">' + d.name + '</span><span class="log-day">' + SIZE_TYPES[d.size].name + '</span></div>' +
-      '<p>' + (shop ? ('当前：' + bizOf(shop).name + '（繁荣 ' + Math.round(shop.prosperity) + '）') : '空置中，点击地图上的空铺可开店') + '</p></div>';
+    const action = shop ? 'data-action="open-shop" data-id="'+shop.id+'"' : 'data-action="open-build" data-door="'+d.id+'"';
+    return `<button class="store-line" ${action}><b>${d.name} · ${SIZE_TYPES[d.size].name}</b>
+      <span>${shop?bizOf(shop).name+' · 繁荣 '+Math.round(shop.prosperity):'空铺'} ›</span></button>`;
   }).join('') : '<div class="empty-note">暂无紧邻门面</div>';
   openModal(
-    '<div class="modal-head"><div class="modal-icon" style="background:' + b.tone + '">' + b.icon + '</div><div class="modal-title"><h2>' + b.name + '</h2>' +
+    '<div class="modal-head"><div class="modal-icon" style="background:' + b.tone + '">' + b.icon + '</div><div class="modal-title"><h2>' + (slot==='slotA' && id==='office'?'新写字楼':b.name) + '</h2>' +
     '<div class="muted">' + b.group + ' · 固定建筑组 · 不可购买</div></div>' +
     '<button class="btn ghost close-x" data-action="close-modal"><span>✕</span></button></div>' +
     '<div class="stat-grid">' +
@@ -754,6 +671,43 @@ function openBuildingInfo(id){
     '<div class="info-banner">' + b.desc + '</div>' +
     '<div class="section-title"><span>🏪 适配业态与倍率</span></div><div class="breakdown">' + fitHTML + '</div>' +
     '<div class="section-title"><span>📍 相邻门面</span></div>' + adjHTML +
-    '<div class="modal-note">紧邻该建筑的门面，如果经营适配业态，会额外获得“紧邻加成”：环境指数 +0.12 × 适配倍率。把合适的店开在合适的建筑下面，是选址的关键。9号整栋不紧邻固定建筑，靠全街环境吃饭。</div>'
+    '<div class="modal-note">紧邻该建筑的门面，如果经营适配业态，会额外获得“紧邻加成”：环境指数 +0.12 × 适配倍率。9号整栋不紧邻固定建筑，靠全街环境吃饭。</div>'
   );
+}
+
+function shopLedgerHTML(shop){
+  const p = forecast(shop);
+  return `<div class="info-banner">${shop.partialLedger?'旧档迁移后本月已收':'本月已收'} <b>${money(shop.monthRevenue)}</b> · 按当前日流水估算 30 天利润 <b>${signed(p.profit)}</b>
+    ${shop.lastProfit==null?'':' · 上月实结 '+signed(shop.lastProfit)}
+    ${outlook(p)}</div>`;
+}
+
+function storeReportHTML(){
+  const costs = state.closedCosts + state.shops.reduce((sum,s)=>sum+monthlyCostEstimate(s),0);
+  const stores = state.shops.map(shop=>({shop,...forecast(shop)})).sort((a,b)=>b.profit-a.profit);
+  return `<h4>本月账本 · 还剩 ${30-state.day%30-(state.dayBooked?1:0)} 天</h4>
+    <div class="receipt">已收流水 <b>${money(state.monthRevenue)}</b><br>月底待扣 <b>${money(costs)}</b> ${state.closedCosts?'（含已拆店）':''}</div>
+    <h4>单店月利 · 按当前流水折算 30 天</h4>
+    ${stores.map(({shop,profit})=>`<button class="store-line" data-action="open-shop" data-id="${shop.id}">
+      <span>${doorById(shop.doorId).name} · ${bizOf(shop).name}</span><b class="${profit<0?'loss':''}">${signed(profit)}</b></button>`).join('')||'<div class="empty-note">点击空铺，比较第一家店的回本天数。</div>'}`;
+}
+
+function deskHTML(){
+  const goal = GOALS[state.level+1];
+  const pts = famePoints();
+  const items = goal ? [['在营',state.shops.length,goal.shops],['知名度',pts,goal.fame],['累计利润',state.cumProfit,goal.profit]]
+    : [['城市地标',pts,FAME_TIERS.at(-1).min]];
+  let news = '';
+  if(state.flags.rumor && !state.flags.schoolMoved){
+    const loss = state.shops.reduce((sum,s)=>{
+      const f = forecast(s);
+      return sum+f.daily-f.site;
+    },0);
+    news = `学校可能搬迁 · ${MOVE_DAY-state.day} 天后见分晓。若搬迁，预计全街每日少收 ${money(loss)}。点店铺比较转行方案。`;
+  } else if(state.plot){
+    news = `旧校址施工中 · 新写字楼还有 ${state.plot.daysLeft} 天落成。点店铺查看新客流带来的收入变化。`;
+  }
+  return `<div class="targets"><strong>${goal?'冲刺 '+(state.level+1)+' 级':pts>=items[0][2]?'地标达成':'冲刺地标'}</strong>
+    ${items.map(([label,n,target])=>`<div>${label} <b>${fmt(n)} / ${fmt(target)}</b><div class="bar"><i style="width:${Math.max(0,Math.min(100,n*100/target))}%"></i></div></div>`).join('')}</div>
+    ${news?'<div class="bulletin">'+news+'</div>':''}`;
 }

@@ -54,7 +54,7 @@ function newState(){
     candidates:makeCandidates(4),
     effects:[], flags:{}, eventLog:[], monthly:[],
     nextRandomDay:45, fameBuff:0, selectedShopId:null,
-    ui:{tab:'npcs'}
+    closedCosts:0, ledgerVersion:1, ui:{tab:'report'}
   };
 }
 function save(){
@@ -65,6 +65,17 @@ function normalizeState(s){
   if(!s || typeof s !== 'object' || !Array.isArray(s.shops)) return null;
   const fresh = newState();
   s.version = 2;
+  s.closedCosts = Number(s.closedCosts) || 0;
+  // 旧版已在进入当天时记账，跳过一次以避免重复入账。
+  if(!s.ledgerVersion){
+    s.ledgerVersion = 1;
+    s.dayBooked = s.day > 0;
+    if(s.day >= 30) s.shops.forEach(sh=>{
+      if(!sh) return;
+      sh.monthRevenue = 0;
+      sh.partialLedger = true;
+    });
+  }
   s.day = Number.isFinite(s.day) ? s.day : 0;
   s.cash = Number.isFinite(s.cash) ? s.cash : fresh.cash;
   s.speed = (s.speed===2 || s.speed===4) ? s.speed : 1;
@@ -145,24 +156,26 @@ function fameTierFor(pts){
   const next = FAME_TIERS[idx+1] ? FAME_TIERS[idx+1].min : null;
   return {idx, name:t.name, bonus:t.bonus, min:t.min, next};
 }
-function famePoints(){
+function famePoints(buildings=state.buildingIds, shops=state.shops){
   let pts = state.fameBuff || 0;
-  for(const s of state.shops){
+  for(const s of shops){
     const w = s.size==='small' ? 1 : (s.size==='medium' ? 1.5 : 2.5);
     pts += Math.max(0, s.prosperity) * w;
   }
-  for(const id of state.buildingIds){ pts += BUILDINGS[id].bpros * 0.5; }
+  for(const id of buildings){ pts += BUILDINGS[id].bpros * 0.5; }
   return Math.max(0, Math.round(pts));
 }
+const GOALS = [
+  null, null,
+  {shops:2, fame:100, profit:20000},
+  {shops:3, fame:400, profit:80000},
+  {shops:5, fame:800, profit:250000},
+  {shops:6, fame:1200, profit:800000}
+];
 function eligibleLevel(){
-  const n = state.shops.length;
   const f = famePoints();
-  let lv = 1;
-  if(n>=2 && f>=100 && state.cumProfit>=20000) lv = 2;
-  if(n>=3 && f>=400 && state.cumProfit>=80000) lv = 3;
-  if(n>=5 && f>=800 && state.cumProfit>=250000) lv = 4;
-  if(n>=6 && f>=1200 && state.cumProfit>=800000) lv = 5;
-  return lv;
+  return GOALS.reduce((lv,g,i)=>g && state.shops.length>=g.shops &&
+    f>=g.fame && state.cumProfit>=g.profit ? i : lv, 1);
 }
 function npcFavorName(v){
   if(v>=80) return '盟友';
@@ -192,40 +205,32 @@ function schoolSlotState(){
   if(state.flags.officeBuilt) return 'office';
   return 'empty';
 }
-function adjacentBuildingId(doorId){
+function adjacentBuildingId(doorId, buildings=state.buildingIds){
   const slot = DOOR_SLOT[doorId];
-  if(!slot) return null;
   if(slot==='slotA'){
-    const st = schoolSlotState();
-    if(st==='school') return 'school';
-    if(st==='office') return 'office';
-    return null;
+    if(buildings.includes('school')) return 'school';
+    return buildings.filter(id=>id==='office').length>1 ? 'office' : null;
   }
-  if(slot==='home') return state.buildingIds.indexOf('home')!==-1 ? 'home' : null;
-  if(slot==='office') return state.buildingIds.indexOf('office')!==-1 ? 'office' : null;
-  if(slot==='police') return state.buildingIds.indexOf('police')!==-1 ? 'police' : null;
-  return null;
+  return buildings.includes(slot) ? slot : null;
 }
-function adjacencyBonus(shop){
-  const b = bizOf(shop);
-  const adjId = adjacentBuildingId(shop.doorId);
-  if(adjId && b.adapt[adjId]) return 0.12 * b.adapt[adjId];
-  return 0;
+function adjacencyBonus(shop, buildings){
+  const rate = bizOf(shop).adapt[adjacentBuildingId(shop.doorId, buildings)];
+  return rate ? 0.12 * rate : 0;
 }
 function totalFootTraffic(){
   let t = 150;
   for(const id of state.buildingIds) t += BUILDINGS[id].traffic;
   return t;
 }
-function envIndex(shop){
+function envIndex(shop, buildings=state.buildingIds){
   const b = bizOf(shop);
   let total = 0;
-  for(const id of state.buildingIds){
+  for(const id of buildings){
     const bd = BUILDINGS[id];
     const ad = b.adapt[id];
     if(ad) total += bd.traffic * ad * bd.consume;
   }
-  return Math.max(0.15, total/1000 + adjacencyBonus(shop));
+  return Math.max(0.15, total/1000 + adjacencyBonus(shop, buildings));
 }
 function activeEffects(){
   return (state.effects||[]).filter(e=>e.untilDay > state.day);
@@ -245,17 +250,17 @@ function serviceBonusOf(shop){
 function prosperityTarget(shop){
   const b = bizOf(shop);
   const base = b.basePros + HARD[shop.hard||0].bonus + EQUIP[shop.equip||0].bonus;
-  return Math.max(0, Math.min(100, base + serviceBonusOf(shop) + (shop.repBonus||0)));
+  return Math.max(0, Math.min(100, base + (shop.rented ? 0 : 2) + serviceBonusOf(shop) + (shop.repBonus||0)));
 }
-function predictedDaily(shop){
+function predictedDaily(shop, buildings=state.buildingIds, shops=state.shops){
   const b = bizOf(shop);
-  const env = envIndex(shop);
+  const env = envIndex(shop, buildings);
   const prosF = 0.5 + Math.max(0, Math.min(100, shop.prosperity))/100;
-  const fameF = 1 + fameTierFor(famePoints()).bonus;
+  const fameF = 1 + fameTierFor(famePoints(buildings, shops)).bonus;
   const hardF = HARD[shop.hard||0].price;
   const equipF = 1 + EQUIP[shop.equip||0].conv;
   const si = staffInfo(shop);
-  const schoolBonus = (b.adapt.school && state.buildingIds.indexOf('school')!==-1 && state.npcs.principal.favor>=50) ? 1.08 : 1;
+  const schoolBonus = (b.adapt.school && buildings.indexOf('school')!==-1 && state.npcs.principal.favor>=50) ? 1.08 : 1;
   const ev = eventMult(shop);
   const raw = b.traffic * b.conv * b.price * env * prosF * fameF * hardF * equipF * ev * si.f * ((b.special && si.specialOk)?1.1:1) * schoolBonus;
   return Math.max(0, Math.round(raw));
@@ -266,6 +271,26 @@ function monthlyCostEstimate(shop){
   const util = Math.round(b.build*0.01);
   const maint = Math.round(b.build*EQUIP[shop.equip||0].maint);
   return rentOf(shop) + wages + util + maint;
+}
+// 试算时同时替换门面与周边建筑，避免遗漏跨档加成，不写入存档。
+function forecast(shop){
+  const shops = state.shops.filter(s=>s.doorId!==shop.doorId).concat(shop);
+  const daily = predictedDaily(shop, state.buildingIds, shops);
+  const cost = monthlyCostEstimate(shop);
+  const result = {daily, cost, profit:daily*30-cost};
+  if((state.flags.rumor && !state.flags.schoolMoved) || state.plot){
+    const site = state.buildingIds.filter(id=>id!=='school');
+    result.site = predictedDaily(shop, site, shops);
+    result.office = predictedDaily(shop, [...site,'office'], shops);
+  }
+  return result;
+}
+function businessPlan(door, biz, old){
+  const shop = old
+    ? {...old, bizId:biz.id, equip:0, repBonus:0, prosperity:biz.basePros}
+    : {doorId:door.id, size:door.size, bizId:biz.id, rented:true, hard:0, equip:0,
+       prosperity:biz.basePros, repBonus:0, staff:[{role:'店员',service:70,salary:600}], monthRevenue:0};
+  return {biz, shop, ...forecast(shop)};
 }
 function logEvent(type, text){
   state.eventLog.push({day:state.day, date:getDate(state.day).str, type, text});
@@ -325,11 +350,14 @@ function settleMonth(){
   const endedDay = state.day - 1;
   const mIdx = Math.floor(endedDay/30);
   const ml = monthLabelFromIndex(mIdx);
-  let exp = 0;
+  let exp = state.closedCosts;
+  state.closedCosts = 0;
   for(const s of state.shops){
-    const b = bizOf(s);
-    const wages = s.staff.reduce((a,x)=>a+x.salary,0);
-    exp += rentOf(s) + wages + Math.round(b.build*0.01) + Math.round(b.build*EQUIP[s.equip||0].maint);
+    const cost = monthlyCostEstimate(s);
+    exp += cost;
+    s.lastProfit = s.partialLedger ? null : s.monthRevenue - cost;
+    delete s.partialLedger;
+    s.monthRevenue = 0;
     const tgt = prosperityTarget(s);
     s.prosperity = Math.max(0, Math.min(100, s.prosperity + (tgt - s.prosperity)*0.25));
     const si = staffInfo(s);
@@ -358,9 +386,10 @@ function settleMonth(){
 }
 
 function advanceDay(){
+  if(!state.dayBooked) processDay();
+  state.dayBooked = false;
   state.day++;
   if(state.day % 30 === 0) settleMonth();
-  processDay();
   checkScheduled();
   if(!modalOpen) maybeRandomEvent();
   checkLevel();
@@ -392,12 +421,7 @@ function checkScheduled(){
     state.plot = {name:'学校旧址', daysLeft:OFFICE_DELAY, next:'office'};
     state.flags.schoolMoved = true;
     logEvent('环境', '学校搬迁：学校建筑组移出梧桐街，原址进入施工期，依赖学校的店铺客流明显下滑。');
-    presentEvent({
-      id:'school_move', icon:'🏫', kicker:'街坊消息 · 环境变迁',
-      title:'学校搬走了',
-      body:'新校区落成，梧桐街的学校正式搬迁。校门口一下子安静下来，小卖部和文具店的生意肉眼可见地冷清。旧址围起了施工挡板，听说两个月后要盖一座新写字楼。依赖学校的店铺，是时候考虑拆改转型了。',
-      choices:[{choice:'ok', label:'去街上看看', note:'点店铺可升级、拆改；点空铺可开新店'}]
-    });
+    presentStreetChange('school_move');
     return;
   }
   if(state.plot){
@@ -407,12 +431,7 @@ function checkScheduled(){
       state.buildingIds.push('office');
       state.flags.officeBuilt = true;
       logEvent('环境', '新写字楼落成：学校旧址上立起一栋新写字楼，写字楼客流增加。');
-      presentEvent({
-        id:'office_open', icon:'🏢', kicker:'街坊消息 · 环境变迁',
-        title:'新写字楼落成',
-        body:'学校旧址上立起了一栋新写字楼。白领们涌进梧桐街，午饭和下班两波人流让临街的店铺重新热闹起来。报刊亭、照相馆、面包房这类做办公客的生意，机会来了。',
-        choices:[{choice:'ok', label:'抓住新客流', note:'写字楼适配的业态收入会明显上涨'}]
-      });
+      presentStreetChange('office_open');
       return;
     }
   }
@@ -473,8 +492,8 @@ function presentTyphoon(){
   });
 }
 
-function presentFad(){
-  pendingFad = RANDOM_FADS[randInt(0,RANDOM_FADS.length-1)];
+function presentFad(saved){
+  pendingFad = saved || RANDOM_FADS[randInt(0,RANDOM_FADS.length-1)];
   const f = pendingFad;
   const canStock = state.cash>=300;
   presentEvent({
@@ -503,6 +522,7 @@ function presentDispute(){
 
 function presentEvent(evt){
   pendingEvent = evt;
+  state.decision = {id:evt.id, fad:RANDOM_FADS.indexOf(pendingFad)};
   const choices = evt.choices.map(c=>{
     return '<button class="choice-btn" data-action="event-choice" data-choice="' + c.choice + '" ' + (c.disabled?'disabled':'') + '>' +
       '<span class="choice-label">' + c.label + '</span>' +
@@ -520,6 +540,7 @@ function resolveEvent(choice){
   const evt = pendingEvent;
   if(!evt) return;
   pendingEvent = null;
+  delete state.decision;
   if(evt.id === 'inspection'){
     if(choice === 'fix'){
       if(state.cash>=300){ state.cash-=300; logEvent('事件','消防整改通过，花了 ¥300 换灭火器、理电线。'); toast('整改完成，检查通过','ok'); }
@@ -583,4 +604,33 @@ function resolveEvent(choice){
   closeModal();
   save();
   render();
+}
+
+function restoreDecision(){
+  const d = state.decision;
+  if(!d) return;
+  switch(d.id){
+    case 'inspection': return presentInspection();
+    case 'typhoon': return presentTyphoon();
+    case 'dispute': return presentDispute();
+    case 'fad': return presentFad(RANDOM_FADS[d.fad]);
+    case 'rumor': return presentRumor();
+    case 'school_move':
+    case 'office_open': return presentStreetChange(d.id);
+  }
+}
+
+function presentStreetChange(id){
+  if(id==='school_move') return presentEvent({
+      id:'school_move', icon:'🏫', kicker:'街坊消息 · 环境变迁',
+      title:'学校搬走了',
+      body:'新校区落成，梧桐街的学校正式搬迁。校门口一下子安静下来，小卖部和文具店的生意肉眼可见地冷清。旧址围起了施工挡板，听说两个月后要盖一座新写字楼。依赖学校的店铺，是时候考虑拆改转型了。',
+      choices:[{choice:'ok', label:'去街上看看', note:'点店铺可升级、拆改；点空铺可开新店'}]
+    });
+  presentEvent({
+        id:'office_open', icon:'🏢', kicker:'街坊消息 · 环境变迁',
+        title:'新写字楼落成',
+        body:'学校旧址上立起了一栋新写字楼。白领们涌进梧桐街，午饭和下班两波人流让临街的店铺重新热闹起来。报刊亭、照相馆、面包房这类做办公客的生意，机会来了。',
+        choices:[{choice:'ok', label:'抓住新客流', note:'写字楼适配的业态收入会明显上涨'}]
+      });
 }

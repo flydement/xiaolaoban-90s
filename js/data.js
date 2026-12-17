@@ -95,7 +95,7 @@ const DOORS = [
   {id:'d8', name:'8号铺', size:'medium'},
   {id:'d9', name:'9号整栋', size:'large'}
 ];
-/* 门面在地图第 5 行，从左到右对应 1 至 9 号铺；上方相邻的固定建筑分组（9号整栋不紧邻固定建筑） */
+/* 门面按街区划分的相邻建筑（9号整栋不紧邻固定建筑） */
 const DOOR_SLOT = {d1:'slotA', d2:'slotA', d3:'home', d4:'home', d5:'home', d6:'office', d7:'office', d8:'police'};
 
 const RANDOM_FADS = [
