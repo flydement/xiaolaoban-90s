@@ -51,8 +51,8 @@ function openIntro(){
     <h2>小老板<span>一条街的 90 年代</span></h2>
     ${streetPanorama()}
     <p>收音机在播早间新闻，第一班客车刚进站。你把攒下的 <b>¥25,000</b> 揣进上衣口袋，梧桐街有四间小铺正在招租。</p>
-    <div class="intro-goal"><b>第一笔生意</b>　点「＋ 开店」挑间小铺，再选一条专线。三天后记得看 BP 机，沈校长有事找你。</div>
-    <div class="intro-badges">5 条街　·　128 个门面　·　50 种生意　·　12 位街坊</div>
+    <div class="intro-goal"><b>第一笔生意</b>　点「＋ 开店」挑间小铺，两条专线都能升。三天后看 BP 机，沈校长有事找你。</div>
+    <div class="intro-badges">5 条街　·　128 个门面　·　50 种生意　·　双线 12 点　·　年度翻新</div>
     <div class="modal-actions"><button class="btn green" data-action="start-game">选第一间铺子 ›</button>
       <button class="btn" data-action="tour" data-origin="intro">试玩 1998 · 五街全开</button>
       <button class="btn cream" data-action="import-save">导入存档</button><span class="spacer"></span>
@@ -96,7 +96,7 @@ function headerHTML(){
   }
   const preview=tourReturn?'<div class="tour-strip"><b>1998 夏日试玩 · 不存档</b><button class="btn cream tiny" data-action="exit-tour">退出试玩</button></div>':'';
   return preview+'<header class="topbar">' +
-    '<div class="brand"><div class="logo-badge">小</div><div class="brand-text"><span class="brand-title">小老板</span><span class="brand-sub">一条街的 90 年代</span></div></div>' +
+    '<div class="brand"><div class="logo-badge">'+counterIcon('brand')+'</div><div class="brand-text"><span class="brand-title">小老板</span><span class="brand-sub">一条街的 90 年代</span></div></div>' +
     '<div class="hud">' +
       '<button class="hud-cell date-key" data-action="calendar" aria-label="查看店主挂历"><span class="k">挂历 · '+weekday(state.day)+' ›</span><span class="v">' + d.str + '</span></button>' +
       '<div class="hud-cell cash ' + (state.cash<0?'negative':'') + '"><span class="k">资金</span><span class="v">' + shortMoney(state.cash) + '</span></div>' +
@@ -195,7 +195,9 @@ function deskHTML(){
     const loss=streetShops().reduce((sum,s)=>sum+predictedDaily(s)-predictedDaily(s,site),0);
     news='学校搬迁传闻 · 还剩 '+(MOVE_DAY-state.day)+' 天。若搬迁，今日客流下预计每天少收 '+money(loss)+'。';
   }else if(id===FIRST_STREET && state.plot) news='旧址施工中 · 新写字楼还有 '+state.plot.daysLeft+' 天落成。';
-  return `<nav class="street-tabs" aria-label="选择街道">${streets}</nav>${news?'<div class="bulletin">'+news+'</div>':''}`;
+  const closing=contestDeadline();
+  const deadline=closing?`<button class="due-banner" data-action="compare-street" data-street="${closing.id}">今天截稿 · ${STREETS[closing.id].name}${contestStatus(closing)} ›</button>`:'';
+  return `${mapNavigator()}${deadline}<nav class="street-tabs" aria-label="选择街道">${streets}</nav>${news?'<div class="bulletin">'+news+'</div>':''}`;
 }
 function tipHTML(){
   const stores=streetShops(),s=stores.find(s=>craftRank(s)===0);
@@ -230,14 +232,16 @@ function tabHomeHTML(){
   const stamp=Object.keys(MEMORIES).find(y=>stampStatus(y)==='可盖章');
   const next=STREET_IDS.find(k=>!state.streets[k] && STREETS[k].level<=state.level);
   const pending=pendingLetters(),p=pending.find(k=>state.mail[k].status==='active')||pending[0];
+  const contest=streetContest();
   return `${pagerFace()}
     ${p?storyRow(p):''}
     <div class="action-grid shortcuts">
-      <button class="btn cream" data-action="city">全城图</button>
-      <button class="btn cream" data-action="radio">听广播</button>
-      <button class="btn cream" data-action="album">纪念册</button>
-      <button class="btn cream" data-action="paper">看晚报</button>
+      <button class="btn cream" data-action="city">${counterIcon('city')}全城图</button>
+      <button class="btn cream" data-action="radio">${counterIcon('radio')}听广播</button>
+      <button class="btn cream" data-action="album">${counterIcon('album')}纪念册</button>
+      <button class="btn cream" data-action="paper">${counterIcon('paper')}看晚报</button>
     </div>
+    <button class="year-headline" data-action="contest"><span>${d.year} 街景评选</span><b>${contest.theme[0]}</b><small>${contestStatus(contest)} ›</small></button>
     ${state.order?orderShortcut():''}
     ${stamp?`<button class="stamp-tip" data-action="year" data-year="${stamp}">◎ ${stamp} · ${MEMORIES[stamp][0]} 可以盖章了 ›</button>`:''}
     ${next?`<button data-action="city" data-street="${next}" class="arrived">★ ${STREETS[next].name}开放招租 · ${money(STREETS[next].cost)} ›</button>`:''}
@@ -267,7 +271,7 @@ function tabReportHTML(){
       <div class="sum-cell"><span>在营店铺</span><b>${state.shops.length} / ${Object.keys(state.streets).reduce((sum,id)=>sum+streetLayout(id).doors.length,0)}</b></div>
     </div>
     <div class="receipt">本月已收 <b>${money(state.monthRevenue)}</b><br>固定费用和已记进货 <b>${money(costs)}</b></div>
-    <h4>按街查看 · 本月已收 / 上月利润</h4>
+    ${masterLink()}<h4>按街查看 · 本月已收 / 上月利润</h4>
     ${streetKeys().map(k=>`<button class="store-line" data-action="go-street" data-street="${k}"><b>${STREETS[k].name}</b><span>${shortMoney(state.streets[k].monthRevenue)} / ${state.streets[k].lastProfit==null?'—':shortMoney(state.streets[k].lastProfit)} ›</span></button>`).join('')}
     <h4>${STREETS[activeStreet()].name} · 预计未来 30 天利润</h4>
     ${stores.map(({shop,profit})=>`<button class="store-line" data-action="open-shop" data-id="${shop.id}">
@@ -285,13 +289,15 @@ function tabHelpHTML(){
       <li>打开晚报夹页签 14 天供销合同。全城每月可签一份，签后本街符合条件的店铺按实际流水累计。达标退押金、拿奖金，未达标扣押金。</li>
       <li>从经营页打开广播，为本街做 14 天广告。纪念册里有九件年代物品，每年开启新挑战，错过可补办。</li>
       <li>点绿色空铺开店。看建筑上的邻铺编号，紧邻适配建筑有额外客流。点建筑可参与共建。</li>
-      <li>每家店有两条专线，共享 6 点。走到第 5 级成为招牌店，给本街指定业态带客 +12%，收到的加成最多 +24%。撤回一级返还 35%。店面页改定价，培训可以提高服务。</li>
+      <li>每店专线 12 点，两条各 6 级，开业当天就能连升。3、4 级需对应硬装或设备达到 1、2 级，4 级起需满员，5 级起需专业岗位。两条线都能带客，每条给本街搭档 +12%，收到的加成最多 +24%。双 6 级专线月费八折，撤回一级返还 35%。</li>
+      <li>店面页可定价，硬装、设备各 5 级。前店与后场各选 1 件行业改装，随硬装、设备在 1、3、5 级升档，买过可以免费换回。</li>
+      <li>地图点「翻新」或直接进店、点固定建筑。1992 至 2000 年每年上新，每栋每年首次翻新七五折。店铺与紧邻建筑外观同款可多收 4%，原装不参与。12 月 30 日截稿，有奖可领时会暂停一次。</li>
       <li>每月 30 天。月末支付房租、工资、进货和维护费，繁荣向目标靠拢 25%。价格、季节、周末、同行、街坊关系都会影响生意。</li>
-      <li>转行保留产权、员工和硬装，专线、设备、口碑和定价重置。拆店放弃产权、员工和专线，返还建店和硬装设备投入的 20%。</li>
-      <li>同一街多开一家同业店会分流 16%，最多 55%。外街同业每街加 4%。批发部能帮外街零售与餐饮店节省进货成本。</li>
+      <li>转行保留产权、员工、外观和硬装，专线、设备、改装件、口碑和定价重置。拆店放弃产权、员工和专线，返还建店和硬装设备投入的 20%。</li>
+      <li>本街同业店分流 16%，相近业态 6%，紧邻再加 4%，最多 65%。专线方向不同可减轻分流。外街同业每街加 4%。批发部能帮外街零售与餐饮店节省进货成本。</li>
       <li>入驻费用一次付清。每条街单独计算知名度，老板升级按全城营业街合计。切换地图时所有店继续经营。</li>
       <li>传呼接单后要在 75 天内回电。好感 20 开后续，送礼间隔 30 天。超过 30 天没送礼，月底好感 −1。</li>
-      <li>空格暂停或继续，1、2、4 调速，M 打开城市地图，P 查看传呼，C 翻挂历，Esc 关闭普通窗口。选择事件时暂停。</li>
+      <li>空格暂停或继续，1、2、4 调速，M 打开城市地图，P 查看传呼，C 翻挂历，R 翻新，G 看名店录，Esc 关闭普通窗口。选择事件时暂停。</li>
     </ol>
     <div class="modal-actions"><button class="btn cream" data-action="sound">${state.ui.sound?'关闭提示音':'开启提示音'}</button>
       ${tourReturn?'<button class="btn green" data-action="exit-tour">退出试玩</button>':`

@@ -2,7 +2,7 @@
 
 /* 模拟永远读取门牌所属街道。切换视图只改 ui.street。 */
 function newStreet(){
-  return {expanded:false,facilities:{},works:{},todayRevenue:0,monthRevenue:0,closedCosts:0,lastProfit:null,openedDay:0};
+  return {expanded:false,facilities:{},works:{},looks:{},todayRevenue:0,monthRevenue:0,closedCosts:0,lastProfit:null,openedDay:0};
 }
 function activeStreet(){ return state.ui.street||FIRST_STREET; }
 function streetKeys(){ return STREET_IDS.filter(id=>state.streets[id]); }
@@ -83,7 +83,7 @@ function cityProgress(){
     profit:state.cumProfit,
     streets:trading.length,
     types:new Set(state.shops.map(s=>s.bizId)).size,
-    flagships:state.shops.filter(s=>s.tracks?.includes(5)).length
+    flagships:state.shops.filter(isFlagship).length
   };
 }
 function businessLock(b){
@@ -215,12 +215,12 @@ function workBreakdown(id,buildings=streetBuildings(id)){
   }
   return powers;
 }
-function dailyTraffic(id,slot,day=state.day,buildings=streetBuildings(id)){
+function dailyTraffic(id,slot,day=state.day,buildings=streetBuildings(id),looks=state.streets[id]?.looks){
   const key=slotBuilding(id,slot,buildings);
   if(!key) return 0;
   const work=state.streets[id]?.works[slot];
   const flow=work?.building===key && WORKS[key][work.index][1]==='flow' ? work.level*.15 : 0;
-  return Math.round(BUILDINGS[key].traffic*sourceFactor(key,day)*(1+flow+facilityLevel(id,slot,key)*.09));
+  return Math.round(BUILDINGS[key].traffic*sourceFactor(key,day)*(1+flow+facilityLevel(id,slot,key)*.09+facadeRate(publicStyle(id,slot,key,looks),day)/100));
 }
 function workRate(s,day,buildings){
   const w=workBreakdown(shopStreet(s),buildings);
@@ -249,7 +249,8 @@ function competitionNearby(a,b){
 }
 function competitionPosition(s){
   const tracks=s.tracks||[];
-  if(Math.max(...tracks,0)<2 || tracks[0]===tracks[1]) return '';
+  if(tracks[0]===tracks[1]) return isFlagship(s)?'dual-'+s.bizId:'';
+  if(Math.max(...tracks,0)<2) return '';
   return RECIPES[s.bizId][tracks[1]>tracks[0]?1:0].mode.split(':')[0];
 }
 function streetNetwork(shop,shops){
@@ -262,7 +263,7 @@ function streetNetwork(shop,shops){
     if(!local && s.bizId==='pifabu'){
       suppliers=Math.max(suppliers,5+hasMode(s,'supply')*4+(shopStreet(s)==='mill'?5:0));
     }
-    if(local && referralTarget(s)===shop.bizId) referrers.push(s);
+    if(local && isFlagship(s) && referralTargets(s).includes(shop.bizId)) referrers.push(s);
     if(!local){ if(s.bizId===shop.bizId) elsewhere.add(shopStreet(s)); continue; }
     const overlap=marketOverlap(shop.bizId,s.bizId);
     if(!overlap) continue;

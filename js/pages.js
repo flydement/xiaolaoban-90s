@@ -120,7 +120,7 @@ function openAlbum(){
       <small>${met?getDate(m.doneDay).str:story.title}</small></button>`;
   }).join('');
   openModal(panelHead('铁皮饼干盒','收藏 '+count+' / '+(STORY_KEYS.length+years.length)+' · 点纪念品查看往事')+
-    `<div class="section-title">年代纪念 · 点击查看挑战</div>
+    `${masterLink()}<div class="section-title">年代纪念 · 点击查看挑战</div>
     <div class="collection">${years.map(y=>{
       const status=stampStatus(y);
       return `<button class="souvenir year ${status==='已盖章'?'':status==='可盖章'?'claim':'missing'}" data-action="year" data-year="${y}">

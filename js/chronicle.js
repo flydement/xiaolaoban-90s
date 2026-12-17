@@ -130,7 +130,7 @@ function goalProgress([kind,target,need]){
       now=Math.max(0,...Array.from(ids,b=>new Set(shops.filter(s=>s.bizId===b).map(shopStreet)).size));break;
     }
     case 'bus': label='运营中的联营巴士'; now=Number(state.link?.until>state.day); break;
-    case 'flag': label='有 5 级专线的招牌店'; now=shops.filter(s=>s.tracks?.includes(5)).length; break;
+    case 'flag': label='专线达到 5 级的招牌店'; now=shops.filter(isFlagship).length; break;
   }
   return {now,need,label,met:now>=need};
 }
@@ -251,6 +251,10 @@ function publishNews(){
   if(day!==1) return;
   const issue=SEASONS[month];
   logEvent('晚报',issue[0]+' · '+issue[1]+' 本月相关店铺流水 +'+issue[3]+'%。');
+  if(month===1){
+    logEvent('街景',annualNews(year)+'，今年首次翻新享七五折。');
+    toast(annualNews(year),'ok');
+  }
   if(month===1 && YEARS[year]){
     logEvent('年代',YEARS[year][0]+' · '+YEARS[year][1]);
     toast('📰 '+year+' · '+YEARS[year][0],'ok');

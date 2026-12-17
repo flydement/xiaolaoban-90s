@@ -34,9 +34,9 @@ function mapBuildingHTML(slot){
   const numbers=st.neighbors[slot].join('·');
   const work=state.streets[id].works[slot], level=facilityLevel(id,slot);
   if(!b) return `<button class="district construction" style="${pos}" data-action="open-building" data-building="plot"><b>学校旧址</b><span>施工剩 ${state.plot?.daysLeft||0} 天</span></button>`;
-  return `<button class="district ${key} ${slot==='X'||slot==='Y'?'annex-plot':''}" style="${pos};--tone:${b.tone}" data-action="open-building" data-slot="${slot}" data-building="${key}">
-    ${SCENES[key]}<b>${buildingName(id,slot)}${level?' · Lv.'+level:''}${work?' ✦':''}</b>
-    <span>${b.safe?'巡逻 '+(40+level*10)+'%':dailyTraffic(id,slot)+' 人/日'}</span><small>邻 ${numbers} 号</small>
+  return `<button class="district ${key}${st.blocks[slot][2]===2?' slim-site':''} ${slot==='X'||slot==='Y'?'annex-plot':''}" style="${pos};--tone:${b.tone}" data-style="${publicStyle(id,slot,key)}" data-action="open-building" data-slot="${slot}" data-building="${key}">
+    ${sitePortrait(id,slot)}<b>${buildingName(id,slot)}${level?'<i class="facility-stars" aria-label="'+level+' 级">'+'★'.repeat(level)+'</i>':''}${work?' ✦':''}</b>
+    <span>${b.safe?'巡逻 '+patrolChance(id,slot)+'%':dailyTraffic(id,slot)+' 人/日'}</span><small>邻 ${numbers} 号</small>
   </button>`;
 }
 function doorHTML(door){
@@ -48,7 +48,7 @@ function doorHTML(door){
   if(!shop){
     const locked=state.level<level;
     return `<button aria-label="${name} ${locked?level+'级解锁':'开店'}" class="lot vacant ${annex?'annex-plot ':''}${locked?'locked':''}" style="${pos}" data-action="open-build" data-door="${door.id}">
-      <span class="lot-id">${name}</span><b>${locked?level+' 级解锁':'＋ 开店'}</b>
+      <span class="lot-id">${name}</span>${locked?lockIcon():''}<b>${locked?level+' 级解锁':'＋ 开店'}</b>
       <small>租 ${money(rentOf({doorId:door.id,size:door.size,rented:true}))}/月</small></button>`;
   }
   const b=bizOf(shop),si=staffInfo(shop);
@@ -59,7 +59,7 @@ function doorHTML(door){
   const daily=predictedDaily(shop);
   const short=daily<10000?'¥'+daily:'¥'+(daily/10000).toFixed(1)+'万';
   const title=door.number+'号 · '+b.name;
-  return `<button class="lot trading${annex?' annex-plot':''}${door.size==='large'?' large':''}${shop.tracks?.includes(5)?' flagship':''}" data-action="open-shop" data-id="${shop.id}" style="${pos};--tone:${b.color}" aria-label="${title} 每天 ${money(daily)} ${signal}">
+  return `<button class="lot trading${annex?' annex-plot':''}${door.size==='large'?' large':''}${isFlagship(shop)?' flagship':''}${dualMaster(shop)?' master':''}" data-style="${storeStyle(shop)}" data-action="open-shop" data-id="${shop.id}" style="${pos};--tone:${b.color};--trim:${FACADES[storeStyle(shop)].trim};--wall:${FACADES[storeStyle(shop)].wall}" aria-label="${title} 每天 ${money(daily)} ${signal} ${FACADES[storeStyle(shop)].name} 专线 ${rank} 点">
     <span class="lot-id"><span>${door.number}号 · </span>${b.name}</span>
     <span class="shopfront">${storefront(shop)}</span>
     <b><span class="long-take">${shortMoney(daily)}/日</span><span class="short-take">${short}</span></b>
@@ -73,7 +73,8 @@ function mapHeadHTML(){
     <span class="map-sub">${st.size}×${st.size} · ${f.name} · 客流 ${fmt(totalFootTraffic())} 人</span></div>
     <div class="map-legend"><div class="today-box"><span>本街上日</span><b>${shortMoney(state.streets[id].todayRevenue)}</b></div>
     <button class="btn tiny cream" data-action="zoom" aria-label="切换地图大小">${state.ui.zoom?'缩小':'放大'}</button>
-    <button class="btn tiny ${state.streets[id].expanded?'cream':'gold'}" data-action="street-expansion" data-street="${id}">${state.streets[id].expanded?'扩建区':'拓展街区'}</button>
+    <button class="btn tiny teal" data-action="renewals">翻新</button>
+    <button class="btn tiny ${state.streets[id].expanded?'cream':'gold'}" data-action="street-expansion" data-street="${id}">${state.streets[id].expanded?'扩建区':'扩建'}</button>
     <button class="btn tiny" data-action="city">城市地图</button></div>`;
 }
 function mapGridHTML(){
@@ -112,8 +113,9 @@ function openBuildingInfo(key,slot){
       <span>${shop?bizOf(shop).name+' · 繁荣 '+Math.round(shop.prosperity):'空铺'} ›</span></button>`;
   }).join('');
   openModal(panelHead(name,st.name+' · '+b.group+' · 资金 '+money(state.cash))+
-    `<div class="source-view">${SCENES[key]}<div><b>${b.safe?'联防巡逻 · '+(40+10*f.now)+'% 概率提前化解纠纷':'今日客流 '+dailyTraffic(id,slot)+' 人 · 消费力 ×'+b.consume}</b>
-      <p>${b.desc}</p>基础人流 ${b.traffic} · 建筑繁荣 ${b.bpros}</div></div>
+    `<div class="source-view">${sitePortrait(id,slot)}<div><b>${b.safe?'联防巡逻 · '+patrolChance(id,slot)+'% 概率提前化解纠纷':'今日客流 '+dailyTraffic(id,slot)+' 人 · 消费力 ×'+b.consume}</b>
+      <p>${b.safe?'巡逻队有机会在纠纷发生前赶到。巡逻概率最高 98%。':b.desc}</p>基础人流 ${b.traffic} · 建筑繁荣 ${b.bpros}</div></div>
+      ${lookShortcut(renewalTarget(id,slot))}
       <div class="section-title">设施升级 · 独立于共建</div>
       <div class="upgrade-row"><div class="upgrade-info"><b>${FACILITY_STAGES[f.now]} · Lv.${f.now}/3</b><span>${facilityBenefit(key)}${key==='school'?'。学校搬迁返还一半设施投入':''}</span></div>
       <button class="btn teal" data-action="facility" data-slot="${slot}" ${f.reason?'disabled':''}>${f.reason||('升至 '+FACILITY_STAGES[f.next]+' · '+money(f.cost))}</button></div>
@@ -142,7 +144,7 @@ function openCity(id=activeStreet()){
   const pins=STREET_IDS.map(k=>{
     const [x,y,landmark]=CITY_PINS[k],st=streetLayout(k);
     const source=k===FIRST_STREET?(slotBuilding(k,'A')||'home'):landmark;
-    return `<button data-action="city" data-street="${k}" class="city-pin ${k===id?'picked':''}" style="left:${x}%;top:${y}%">${SCENES[source]}
+    return `<button data-action="city" data-street="${k}" class="city-pin ${k===id?'picked':''}" style="left:${x}%;top:${y}%">${state.streets[k] && slotBuilding(k,'A')?sitePortrait(k,'A'):SCENES[source]}
       <b>${st.name}</b><small>${state.streets[k]?streetShops(k).length+'/'+st.doors.length+' 店':st.level+' 级'}</small></button>`;
   }).join('');
   let routes='';
@@ -180,7 +182,7 @@ function openExpansion(id=activeStreet()){
   const sources=p.sources.map(k=>BUILDINGS[k]);
   openModal(panelHead(p.name,street.name+' · '+(done?'扩建完成':'街区开发计划'))+
     `<div class="info-banner">地图 ${street.size}×${street.size} → ${p.size}×${p.size}。向东、向南增设 ${p.doors.length} 间可经营门面，不移动旧铺；新增 2 处可升级的固定设施。</div>
-    <div class="path-grid">${sources.map(b=>`<div class="path-card"><h4>${b.icon} ${b.name}</h4><p>${b.group} · 基础客流 ${b.traffic} 人/日</p><p>${b.desc}</p></div>`).join('')}</div>
+    <div class="path-grid">${sources.map(b=>`<div class="path-card"><h4>${b.icon} ${b.name}</h4><p>${b.group} · 基础客流 ${b.traffic} 人/日</p><p>${b.safe?'巡逻队有机会在纠纷发生前赶到。巡逻概率最高 98%。':b.desc}</p></div>`).join('')}</div>
     <p class="muted">条件：老板 ${p.level} 级、本街至少 ${p.shops} 家在营店。开发费 ${money(p.fee)}；当前资金 ${money(state.cash)}。开发后可能触发该街区独有的突发事件。</p>
     <div class="confirm-actions">${done?`<button class="btn green" data-action="focus-expansion" data-street="${id}">定位新地块</button>`:
       `<button class="btn green" data-action="do-expand" data-street="${id}" ${p.reason?'disabled':''}>${p.reason||('确认开发 · '+money(p.fee))}</button>`}
@@ -197,4 +199,17 @@ function confirmFacility(slot){
     `<div class="info-banner">${facilityBenefit(p.building)}。投入 ${money(p.cost)}，余 ${money(state.cash-p.cost)}。</div>
     <div class="confirm-actions"><button class="btn green" data-action="do-facility" data-slot="${slot}">确认升级</button>
     <button class="btn cream" data-action="open-building" data-building="${p.building}" data-slot="${slot}">返回</button></div>`);
+}
+
+// 大图只在确实需要滑动时显示定位条。可视框跟随真实滚动区域。
+function mapNavigator(){
+  if(!state.ui.zoom && !state.streets[activeStreet()].expanded) return '';
+  const st=streetLayout();
+  const x=(st.roadX-.5)*100/st.size,y=(st.roadY-.5)*100/st.size;
+  const corners=[['0','0','↖ 西北'],['1','0','东北 ↗'],['0','1','↙ 西南'],['1','1','东南 ↘']];
+  return `<nav id="map-nav" data-scale="${state.ui.zoom?2:1}" aria-label="街区快速定位" hidden>
+    <button class="pan-view" data-action="pan" data-x=".5" data-y=".5" aria-label="回到街区中心" style="--rx:${x}%;--ry:${y}%">
+      <i id="view-window"></i></button>
+    ${corners.map(([x,y,label])=>`<button class="pan-go" data-action="pan" data-x="${x}" data-y="${y}">${label}</button>`).join('')}
+  </nav>`;
 }

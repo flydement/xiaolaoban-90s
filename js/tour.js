@@ -21,6 +21,17 @@ function startTour(intro=false){
   });
   for(const [n,id] of STREET_IDS.entries()){
     state.streets[id]={...newStreet(),openedDay:n*300};
+    // 暑期巡街时就能看到不同年份的实景，保留原装铺面和扩建区供试改。
+    const styles=['jade','stripe','arcade','lightbox','alloy','neon','glass'];
+    const looks=state.streets[id].looks;
+    for(const [i,slot] of Object.keys(STREETS[id].slots).entries()){
+      if(i===2 || i===4) continue;
+      const building=slotBuilding(id,slot);
+      const style=styles[(i+n*2)%styles.length],day=style==='glass'?2160:2040;
+      looks[slot]={building,style,day,paid:3500};
+      const level=i===0?3:i===1?2:1;
+      state.streets[id].facilities[slot]={building,level,paid:5000};
+    }
     for(const door of STREETS[id].doors){
       const b=BIZ[TOUR_SHOPS[id][door.number]];
       if(!b) continue;
@@ -30,6 +41,15 @@ function startTour(intro=false){
       s.hard=2;s.equip=2;s.repBonus=7;
       s.tracks=door.number%4===0?[1,5]:door.number%4===1?[5,1]:[2,2];
       if(s.bizId==='pifabu') s.tracks=[1,5];
+      if(door.number%5===0){s.tracks=[6,6];s.hard=5;s.equip=5;}
+      if(door.number%3===1){
+        s.hard=Math.max(3,s.hard);s.equip=Math.max(3,s.equip);
+        s.fitouts=[{active:1,owned:[1]},{active:0,owned:[0]}];
+      }
+      if(door.number%4!==3){
+        const style=door.number%3===0 && looks[DOOR_SLOT[door.id]]?.style || styles[(door.number+n)%styles.length];
+        s.facade={style,day:style==='glass'?2180:2060,paid:3000,building:null};
+      }
       s.staff=Array.from({length:SIZE_TYPES[door.size].slots},(_,i)=>({
         ...makeGenericStaff(i===0 && b.special?b.special:'店员'),service:84
       }));
@@ -37,6 +57,7 @@ function startTour(intro=false){
       state.shops.push(s);
     }
   }
+  state.masters=readMasters(state);
   for(const [i,id] of Object.keys(PEOPLE).entries()){
     const npc=state.npcs[id];
     npc.favor=i%2?54:68;

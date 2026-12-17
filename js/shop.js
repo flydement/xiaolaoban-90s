@@ -1,6 +1,6 @@
 'use strict';
 
-function openBuildModal(doorId, sort='profit', filter='all'){
+function openBuildModal(doorId, sort='profit', filter='all', focus=''){
   const door = doorById(doorId);
   if(!hasOpenDoor(door) || door.street!==activeStreet()) return;
   const old = shopByDoor(doorId);
@@ -13,7 +13,7 @@ function openBuildModal(doorId, sort='profit', filter='all'){
     .map(b=>businessPlan(door,b,old));
   const payback = p=>p.profit>baseline ? Math.ceil(30*p.biz.build/(p.profit-baseline)) : Infinity;
   const order = p=>businessLock(p.biz) ? 2 : p.biz.build>state.cash ? 1 : 0;
-  plans.sort((a,b)=>order(a)-order(b) || (sort==='days' ? payback(a)-payback(b) : 0) || b.profit-a.profit);
+  plans.sort((a,b)=>Number(b.biz.id===focus)-Number(a.biz.id===focus)||order(a)-order(b) || (sort==='days' ? payback(a)-payback(b) : 0) || b.profit-a.profit);
   const groups=[['all','全部生意'],['can','现在可开'],...Object.entries(SECTORS).map(([k,v])=>[k,v.name])];
   const match=(p,key)=>key==='all' || (key==='can'?order(p)===0:p.biz.sector===key);
   const filters=groups.map(([key,label])=>{
@@ -32,7 +32,7 @@ function openBuildModal(doorId, sort='profit', filter='all'){
     return `<div class="biz-option ${order(p)===2?'locked':''}">
       <span class="window-icon" style="--window-trim:${b.color}">${pixelSVG(45,19,DISPLAYS[b.id])}</span>
       <div class="biz-main">
-        <div class="biz-name"><b>${b.name}</b><small>Lv.${b.tier}</small>${b.special?'<small>需'+b.special+'</small>':''}</div>
+        <div class="biz-name"><b>${b.name}</b>${b.id===focus?'<small>名录选址</small>':''}<small>Lv.${b.tier}</small>${b.special?'<small>需'+b.special+'</small>':''}</div>
         <div class="biz-desc">${b.desc}</div>
         <div class="biz-stats">客源 · ${sources||'仅过路客'}　客单 ¥${b.price}　日流水 ${money(p.daily)}　月支出 ${money(p.cost)}</div>
         <strong class="estimate">月利 ${signed(p.profit)} · ${old?'比原店 '+signed(p.profit-baseline)+' · ':''}${Number.isFinite(payback(p))?payback(p)+' 天回本':'暂难回本'}</strong>
@@ -43,7 +43,7 @@ function openBuildModal(doorId, sort='profit', filter='all'){
   openModal(`<div class="modal-head"><div class="modal-title"><h2>${STREETS[door.street].name} ${door.name} · ${old?bizOf(old).name+'转行':SIZE_TYPES[door.size].name+'招租'}</h2>
     <div class="muted">资金 ${money(state.cash)} · 月租 ${money(rentOf(old||{size:door.size,rented:true}))} · 相邻 ${BUILDINGS[adjacentBuildingId(doorId)]?.name||'空地'}</div></div>
     <button class="btn ghost close-x" aria-label="关闭" data-action="${old?'open-shop':'close-modal'}" data-id="${old?.id}">✕</button></div>
-    <div class="info-banner">${old?'保留产权或租约、硬装和员工，设备、专线与口碑清零，繁荣度回到新店基础值。按比原店多赚的利润估算回本。':'开张自带一名店员，月薪 ¥600。'} 按未来 30 天日历估算，已扣进货与固定成本，保持人手、竞争与街景不变。</div>
+    <div class="info-banner">${old?'保留产权或租约、硬装、外观和员工，设备、改装件、专线与口碑清零，繁荣度回到新店基础值。按比原店多赚的利润估算回本。':'开张自带一名店员，月薪 ¥600。'} 按未来 30 天日历估算，已扣进货与固定成本，保持人手、竞争与街景不变。</div>
     <div class="sort-row">${[['profit','月利优先'],['days','回本优先']].map(([key,label])=>`<button class="btn tiny ${sort===key?'teal':'cream'}" data-action="open-build" data-door="${door.id}" data-sort="${key}" data-filter="${filter}">${label}</button>`).join('')}
       <select id="businessFilter" data-sort="${sort}" data-door="${door.id}" aria-label="按行业或开店条件筛选">${filters}</select></div>
     <div class="biz-list">${rows||'<p class="empty-note">当前可用资金或等级不足，选择「全部生意」查看条件。</p>'}</div>`);
@@ -57,7 +57,7 @@ function changeBusiness(doorId, bizId, commit){
   if(!commit){
     openModal(`<h2>${STREETS[door.street].name} ${door.name} · ${from} → ${b.name}</h2>
       <p>投入 ${money(b.build)}，剩余 ${money(state.cash-b.build)}。预计每月利润变化 <b>${signed(delta)}</b>。</p>
-      <div class="warn-banner">保留${old.rented?'租约':'产权'}、硬装和员工。旧设备和专线不折现，设备、专线与口碑归零，繁荣度从 ${Math.round(old.prosperity)} 变为 ${b.basePros}。本月流水与进货合并，月底按新店结算固定费用。</div>
+      <div class="warn-banner">保留${old.rented?'租约':'产权'}、硬装、外观和员工。旧设备、改装件和专线不折现，设备、改装件、专线与口碑归零，繁荣度从 ${Math.round(old.prosperity)} 变为 ${b.basePros}。本月流水与进货合并，月底按新店结算固定费用。</div>
       ${outlook(p)}
       <div class="confirm-actions"><button class="btn green" data-action="change" data-door="${door.id}" data-biz="${b.id}">确认转行</button>
       <button class="btn cream" data-action="open-build" data-door="${door.id}">返回比较</button></div>`);
@@ -98,7 +98,7 @@ function buildShop(doorId, bizId){
 function upgradeHard(shopId){
   const shop = findShop(shopId); if(!shop) return;
   const next = shop.hard+1;
-  if(next>3){ toast('硬装已满级','warn'); return; }
+  if(!HARD[next]){ toast('硬装已满级','warn'); return; }
   const cost = hardCostOf(shop, next);
   if(state.cash < cost){ toast('资金不足','warn'); return; }
   state.cash -= cost; shop.hard = next;
@@ -110,7 +110,7 @@ function upgradeHard(shopId){
 function upgradeEquip(shopId){
   const shop = findShop(shopId); if(!shop) return;
   const next = shop.equip+1;
-  if(next>2){ toast('设备已满级','warn'); return; }
+  if(!EQUIP[next]){ toast('设备已满级','warn'); return; }
   const cost = equipCostOf(shop, next);
   if(state.cash < cost){ toast('资金不足','warn'); return; }
   state.cash -= cost; shop.equip = next;
@@ -172,7 +172,7 @@ function openDemolishConfirm(shopId){
   openModal(
     '<div class="confirm-card">' +
       '<h2>拆掉' + b.name + '？</h2>' +
-      '<p style="font-size:13px;line-height:1.7">' + door.name + '会重新变成空铺。放弃产权或租约，本月已营业的店仍扣本月费用，店铺专线不折现，返还建店、装修与设备投入的 20%：<b>' + money(refund) + '</b>。店内员工会一并离开。</p>' +
+      '<p style="font-size:13px;line-height:1.7">' + door.name + '会重新变成空铺。放弃产权或租约，本月已营业的店仍扣本月费用，专线、外观与改装件不折现，返还建店、装修与设备投入的 20%：<b>' + money(refund) + '</b>。店内员工会一并离开。</p>' +
       '<div class="confirm-actions">' +
         '<button class="btn red" data-action="do-demolish" data-shop="' + shop.id + '" data-refund="' + refund + '"><span>确认拆除（返还 ' + money(refund) + '）</span></button>' +
         '<button class="btn cream" data-action="open-shop" data-id="' + shop.id + '"><span>再想想</span></button>' +
@@ -200,34 +200,76 @@ function demolishShop(shopId){
 }
 
 
+function levelRail(n,count){
+  return `<span class="level-rail" aria-hidden="true">${series(count,i=>'<i class="'+(i<n?'lit':'')+'"></i>')}</span>`;
+}
 function shopRoutesHTML(shop,f){
+  const total=routeTotals(shop);
   const cards=RECIPES[shop.bizId].map((route,i)=>{
     const p=routePlan(shop,i),info=p.info;
     const clients=streetShops(shopStreet(shop)).filter(s=>s.bizId===route.partner);
-    const pairing=info.rank===5
-      ?(clients.length?'已带客给本街 '+clients.length+' 家'+BIZ[route.partner].name:'再开一家'+BIZ[route.partner].name+'可接客')
-      :'5 级带动本街'+BIZ[route.partner].name+(clients.length?' · 有 '+clients.length+' 家':'');
-    const next=p.projected && forecast(p.projected);
-    const delta=next?next.profit-f.profit:0;
+    const pairing=info.rank>=5
+      ?(clients.length?'正带客给 '+clients.length+' 家'+BIZ[route.partner].name:'开一家'+BIZ[route.partner].name+'可接客')
+      :'5 级带动'+BIZ[route.partner].name;
     const steps=route.nodes.map((name,j)=>`<li class="${j<info.rank?'done':j===info.rank?'next':''}">
       <span>${j<info.rank?'✓':j+1}</span>${name}
       <small>${j<info.rank?'已建':money(routeCost(shop,i,j+1))}</small></li>`).join('');
-    const footer=p.projected?`<div class="route-forecast">
-      <span>下一级 · ${p.name}</span><b>30 天利润 ${signed(delta)}</b>
-      <small>繁荣目标 +${p.nextInfo.bonus-info.bonus}　月费 +${money(p.nextInfo.fee-info.fee)}</small>
-      </div><button class="btn wide ${i?'teal':'green'}" data-action="route" data-shop="${shop.id}" data-index="${i}" ${p.reason?'disabled':''}>
-      ${p.reason||'升级'} · ${money(p.cost)}</button>`:'<b class="stamp-award">★ 招牌已成</b>';
-    return `<div class="path-card route-card ${info.rank?'picked':''}">
-      <h4>${route.title}<small>${info.rank} / 5</small></h4>
-      <p>${info.detail}。进阶靠${info.gate==='equip'?'设备':'硬装'}。</p>
-      <div class="path-live">${info.status} · 今日 +${info.rate}%</div>
+    const args=`data-shop="${shop.id}" data-index="${i}"`;
+    let footer=`<div class="master-banner"><small>★ 六级绝活</small> ${route.nodes[5]}</div>`;
+    if(p.projected){
+      const delta=forecast(p.projected).profit-f.profit;
+      const extra=routeTotals(p.projected).fee-total.fee;
+      const batch=routeBundle(shop,i);
+      const gate=p.reason.startsWith('需') && (p.reason.startsWith('需硬装')||p.reason.startsWith('需设备')?'base':'staff');
+      const button=gate?`data-action="shop-pane" data-shop="${shop.id}" data-pane="${gate}"`:
+        `data-action="route" ${args} ${p.reason?'disabled':''}`;
+      footer=`<div class="route-forecast">
+        <b class="${delta<0?'negative':''}">月利变化 ${signed(delta)}</b><small>繁荣 +${p.nextInfo.bonus-info.bonus} · 月费 ${signed(extra)}</small>
+        </div><div class="route-buy"><button class="btn ${i?'teal':'green'}" ${button}>
+        ${gate?p.reason+' ›':p.reason||'升级 '+money(p.cost)}</button>
+        ${batch.names.length>1?`<button class="btn cream" data-action="bundle" ${args}>连升至 ${batch.rank} 级</button>`:''}</div>`;
+    }
+    return `<section class="path-card route-card ${info.rank?'picked':''}">
+      <h4>${route.title}<small>${info.rank} / ${TRACK_MAX}</small></h4>
+      ${levelRail(info.rank,TRACK_MAX)}
+      <p>${info.detail}。进阶需${info.gate==='equip'?'设备':'硬装'}。</p>
+      <div class="path-live">${info.rank?info.status:'待投入'} · 今日 +${info.rate}%</div>
       <ol>${steps}</ol><div class="pairing">★ ${pairing} +${REFERRAL_RATE}%</div>${footer}
-      ${info.rank?`<button class="undo" data-action="undo-route" data-shop="${shop.id}" data-index="${i}">撤回最后一级 · 返 35%</button>`:''}
-    </div>`;
+      ${info.rank?`<button class="undo" data-action="undo-route" ${args}>撤回一级 · 返 35%</button>`:''}
+    </section>`;
   }).join('');
   return `<div class="route-intro"><strong>专线 ${craftRank(shop)} / ${TRACK_LIMIT} 点</strong>
-    <span>每升一级占 1 点。可做 5+1 招牌，也能两线兼顾。5 级需满员、对口岗位和开业满 30 天。</span></div>
-    <div class="path-grid">${cards}</div>`;
+    <span>${dualMaster(shop)?'两线满级，专线月费已打八折。两块招牌同时带客。':'两线可同时升满。5 级为同街生意带客，双 6 级专线月费打八折。'}</span>${masterLink()}</div>
+    <div class="path-grid route-grid">${cards}</div>`;
+}
+function confirmBundle(id,index){
+  const s=findShop(id),p=routeBundle(s,index);
+  if(p.names.length<2) return;
+  const before=forecast(s),after=forecast(p.projected);
+  openModal(panelHead(RECIPES[s.bizId][index].title+' · 连升至 '+p.rank+' 级',shopLabel(s))+
+    `<div class="receipt">${p.names.join(' → ')}<br>投入 ${money(p.cost)} · 余 ${money(state.cash-p.cost)}<br>
+      预计 30 天利润 ${signed(before.profit)} → ${signed(after.profit)}　<b>${signed(after.profit-before.profit)}</b></div>
+      <p class="muted">连续购买以上 ${p.names.length} 个节点，与逐级购买同价。另一条专线保留。</p>
+      <div class="confirm-actions"><button class="btn green" data-action="do-bundle" data-shop="${id}" data-index="${index}" data-rank="${p.rank}" data-price="${p.cost}">确认连升 · ${money(p.cost)}</button>
+      <button class="btn cream" data-action="open-shop" data-id="${s.id}">返回专线</button></div>`);
+}
+function shopFitoutsHTML(shop,f){
+  const sections=FIT_SLOTS.map((where,slot)=>{
+    const lv=fitLevel(shop,slot),key=slot?'设备':'硬装';
+    const cards=FITOUTS[shop.bizId][slot].map((_,i)=>{
+      const p=fitPlan(shop,slot,i),active=shop.fitouts?.[slot]?.active===i;
+      const gain=forecast(p.projected).profit-f.profit;
+      const attr=`data-action="install-fit" data-shop="${shop.id}" data-slot="${slot}" data-index="${i}"`;
+      return `<div class="fit-card ${active?'current':''}"><b>${p.item.name}</b>
+        <span>${p.item.detail}</span>
+        <strong class="${gain<0?'negative':''}">${active?'✓ 使用中':lv?'月利变化 '+signed(gain):'需要'+key+' 1 级'}</strong>
+        ${lv?`<button class="btn ${p.cost?'green':'teal'}" ${attr} ${p.reason?'disabled':''}>${p.reason||(p.cost?'购入 '+money(p.cost):'免费切换')}</button>`:
+          `<button class="btn cream" data-action="shop-pane" data-shop="${shop.id}" data-pane="base">去升${key} ›</button>`}</div>`;
+    }).join('');
+    return `<div class="section-title">${where} · ${key} ${lv} 级 <small>${!lv?'等待解锁':'改装效果 '+Math.ceil(lv/2)+' 档'}</small></div><div class="fit-options">${cards}</div>`;
+  });
+  return `<div class="info-banner">${bizOf(shop).name}前店和后场各选 1 件，买下即启用，换回已购件免费。硬装和设备达到 1、3、5 级时，对应改装效果升档。${masterDiscount(bizOf(shop).sector)?'本行名店优惠 '+masterDiscount(bizOf(shop).sector)+'% 已计入标价。':''}</div>
+    ${sections.join('')}<div class="modal-note">月利变化对比未来 30 天的净利润，不含购入费。原址转行会移除全部改装件。</div>`;
 }
 function shopBaseHTML(shop,f){
   const door=doorById(shop.doorId);
@@ -237,8 +279,8 @@ function shopBaseHTML(shop,f){
     const hard=kind==='hard', table=hard?HARD:EQUIP;
     const cost=table[next]?(hard?hardCostOf(shop,next):equipCostOf(shop,next)):0;
     const p=cost?forecast({...shop,[kind]:next}):null;
-    const detail=cost?`下一级 · ${facilityName(shop,kind,next)}　目标 +${table[next].bonus-table[now].bonus} · 30 天利润 ${signed(p.profit-f.profit)}`:'已达到最高级';
-    return `<div class="upgrade-row"><div class="upgrade-info"><b>${hard?'硬装':'设备'} ${now}/${table.length-1} · ${facilityName(shop,kind,now)}</b>
+    const detail=cost?`下一级 · ${facilityName(shop,kind,next)}　繁荣 +${table[next].bonus-table[now].bonus} · 月利变化 ${signed(p.profit-f.profit)}${[1,3,5].includes(next)?' · '+(hard?'前店':'后场')+(next===1?'解锁':'增强'):''}`:'已达到最高级';
+    return `<div class="upgrade-row"><div class="upgrade-info"><b>${hard?'硬装':'设备'} ${now}/${table.length-1} · ${facilityName(shop,kind,now)}</b>${levelRail(now,table.length-1)}
       <span>${detail}</span></div>${cost?`<button class="btn teal" data-action="upgrade-${kind}" data-shop="${shop.id}" ${state.cash<cost?'disabled':''}>升级 ${money(cost)}</button>`:''}</div>`;
   }).join('');
   const buyBtn=shop.rented?`<button class="btn cream" data-action="buy-door" data-shop="${shop.id}" ${state.level<level||state.cash<buy?'disabled':''}>
@@ -252,6 +294,8 @@ function shopBaseHTML(shop,f){
   return `<div class="section-title">定价 · 点击切换</div><div class="price-list">${prices}</div>
     <p class="muted">薄利让繁荣目标 +5，但进货更频繁。精品让目标 −3，需要硬装 2 级、服务加成 12 且专业岗位到岗才能留住客人。</p>
     <div class="section-title">店面升级</div>${rows}
+    ${lookShortcut(renewalTarget(shopStreet(shop),shop.id))}
+    <button class="btn cream wide" data-action="shop-pane" data-shop="${shop.id}" data-pane="fit">挑选前店与后场改装件 ›</button>
     <div class="modal-actions">${buyBtn} <span class="muted">买下后免租，繁荣目标 +2</span></div>`;
 }
 function trainPrice(p){ return round50(300+Math.max(0,p.service-65)*23); }
@@ -283,12 +327,13 @@ function shopStaffHTML(shop){
 function shopLedgerHTML(shop,f){
   const ctx=quoteContext(shop), q=dayQuote(shop,state.day,ctx);
   const sourceNames=ctx.buildings.filter(k=>ctx.b.adapt[k]).map(k=>BUILDINGS[k].name).join('、');
-  const items=[['专线',q.craft],['共建',q.work],['人情',ctx.social],['分流',-ctx.network.competition],['连锁',ctx.network.chain],['招牌带客',ctx.network.referral],['巴士',q.link],['年代',q.era],['月度风潮',q.season],
+  const items=[['专线',q.craft],['店铺外观',q.facade],['邻铺同款',ctx.match],['改装',q.fit],['共建',q.work],['人情',ctx.social],['分流',-ctx.network.competition],['连锁',ctx.network.chain],['招牌带客',ctx.network.referral],['巴士',q.link],['年代',q.era],['月度风潮',q.season],
     ['事件',Math.round(100*(q.event-1))],['外街供货省进货费',ctx.network.supply]];
   const effects=items.filter(([,v])=>v).map(([label,n])=>`<span>${label} ${n>0?'+':''}${Number(n.toFixed(1))}%</span>`).join('');
   return `<div class="receipt">${shop.partialLedger?'迁移后本月已收':'本月已收'} ${money(shop.monthRevenue)} · 已记进货 ${money(shop.monthStock)}
     ${shop.lastProfit==null?'':' · 上月实结 '+signed(shop.lastProfit)}<br>
     未来 30 天预估　流水 ${money(f.revenue)} − 进货 ${money(f.stock)} − 固定费用 ${money(f.fixed)} ＝ <b>${signed(f.profit)}</b></div>
+    <p class="muted">专线月费 ${money(routeTotals(shop).fee)}${dualMaster(shop)?'（双线满级，已享八折）':''} · 进货占流水 ${(stockRate(shop,ctx.network)*100).toFixed(1)}%</p>
     <div class="section-title">今天谁来光顾</div><p class="muted">${sourceNames||'零散过路客'} · 环境指数 ${q.env.toFixed(2)} · 知名度 ×${(1+ctx.fame).toFixed(2)}</p>
     <div class="breakdown">${effects||'暂无额外加成'}</div>
     ${ctx.network.competition?`<p class="warn-banner">本街 ${ctx.network.same} 家同业、${ctx.network.substitutes} 家相近业态，其中 ${ctx.network.nearby} 家紧邻。分流按流水扣减，房租工资不会跟着降。可做出不同专线，或换街开分店。</p>`:''}
@@ -306,15 +351,16 @@ function openShopModal(shopId,pane='routes'){
   state.selectedShopId=s.id;
   const b=bizOf(s), door=doorById(s.doorId), si=staffInfo(s), f=forecast(s);
   const near=BUILDINGS[adjacentBuildingId(s.doorId)];
-  const tabs={routes:'招牌专线',base:'店面定价',staff:'店员 '+si.count+'/'+si.slots,ledger:'查账'};
+  const tabs={routes:'专线',base:'店面',fit:'改装',staff:'店员 '+si.count+'/'+si.slots,ledger:'查账'};
   const tabHTML=Object.entries(tabs).map(([key,name])=>`<button class="tab ${key===pane?'active':''}" data-action="shop-pane" data-shop="${s.id}" data-pane="${key}">${name}</button>`).join('');
-  const content=pane==='staff'?shopStaffHTML(s):pane==='base'?shopBaseHTML(s,f):pane==='ledger'?shopLedgerHTML(s,f):shopRoutesHTML(s,f);
+  const content=pane==='fit'?shopFitoutsHTML(s,f):pane==='staff'?shopStaffHTML(s):pane==='base'?shopBaseHTML(s,f):pane==='ledger'?shopLedgerHTML(s,f):shopRoutesHTML(s,f);
   openModal(panelHead(b.name+' · '+STREETS[door.street].name+door.name,
     '资金 '+money(state.cash)+' · '+(s.rented?'租金 '+money(rentOf(s))+'/月':'自有铺面')+' · '+(near?'紧邻'+near.name:'无紧邻建筑'))+
-    `<div class="stat-grid">
+    `<div class="shop-summary"><button class="shop-sample" data-action="look" data-target="${s.id}" aria-label="翻新店铺外观">${storefront(s)}<span>${FACADES[storeStyle(s)].name} · 翻新 ›</span></button>
+     <div class="stat-grid">
       <div class="stat"><span>日流水</span><b>${money(f.daily)}</b></div><div class="stat"><span>预计 30 天利润</span><b>${signed(f.profit)}</b></div>
       <div class="stat"><span>繁荣 → 目标</span><b>${Math.round(s.prosperity)} → ${Math.round(prosperityTarget(s))}</b></div>
-      <div class="stat"><span>预计 30 天支出</span><b>${money(f.cost)}</b></div></div>
+      <div class="stat"><span>预计 30 天支出</span><b>${money(f.cost)}</b></div></div></div>
       ${outlook(f)}
       ${!si.full||!si.specialOk?`<button class="warn-banner wide-action" data-action="shop-pane" data-shop="${s.id}" data-pane="staff">${si.full?'':'人手不足 '}${si.specialOk?'':'缺'+b.special+'，流水 ×0.72'} · 去补员 ›</button>`:''}
       <div class="tabs shop-tabs">${tabHTML}</div>${content}

@@ -88,8 +88,9 @@ test(function campaign(){
         const theatre=shopByDoor('d5');
         assert(selectStreet('wutong'));
         const old=eraRate(theatre);
-        while(craftRank(theatre)>3) assert(dropRoute(theatre.id,0));
-        for(let i=0;i<3;i++) assert(investRoute(theatre.id,1));
+        for(const index of [0,1]){
+          while(theatre.tracks[index]<6) assert(investRoute(theatre.id,index));
+        }
         assert(eraRate(theatre)>old);
         assert.equal(stampStatus(1999),'可盖章');
       }
@@ -106,7 +107,7 @@ test(function campaign(){
   assert.equal(state.flags.endingDay,ending);
   assert.equal(state.monthly.length,24);
   assert.deepEqual(Object.keys(state.stamps),Object.keys(MEMORIES));
-  assert.deepEqual(shopByDoor('d5').tracks,[3,3]);
+  assert.deepEqual(shopByDoor('d5').tracks,[6,6]);
   assert.equal(state.cash>=0,true);
   console.log('PASS 1992 年创业到千禧，老店转型、招聘技术员并收齐 9 件年代纪念品');
 });

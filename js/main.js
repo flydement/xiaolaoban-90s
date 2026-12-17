@@ -27,6 +27,7 @@ function mountApp(){
         '<div class="tab-body" id="tabBody"></div>' +
       '</aside>' +
     '</div>';
+  app.querySelector('.map-scroll').addEventListener('scroll',syncViewport,{passive:true});
   renderCache = {hud:null, mapHead:null, mapGrid:null, walkersSig:null, tabs:null, tabBody:null};
 }
 
@@ -49,7 +50,7 @@ function render(){
   stage.dataset.size=st.size;
   stage.classList.toggle('expanded',!!state.streets[activeStreet()].expanded);
   stage.classList.toggle('zoom',!!state.ui.zoom);
-  setRegionHTML('desk', deskHTML(), 'desk');
+  const deskChanged=setRegionHTML('desk', deskHTML(), 'desk');
   setRegionHTML('hud', headerHTML(), 'hud');
   setRegionHTML('mapHead', mapHeadHTML(), 'mapHead');
   setRegionHTML('mapGrid', mapGridHTML(), 'mapGrid');
@@ -68,6 +69,7 @@ function render(){
     tabEl.scrollTop = st;
     renderCache.tabBody = tabHtml;
   }
+  if(deskChanged) syncViewport();
 }
 
 /* ============================================================
@@ -155,6 +157,37 @@ function moveToStreet(id){
   if(state.ui.tab!=='report' && pane.getBoundingClientRect().top<0)
     document.getElementById('mainCol').scrollIntoView({block:'start'});
 }
+function syncViewport(){
+  const nav=document.getElementById('map-nav');
+  if(!nav) return;
+  const pane=document.querySelector('.map-scroll');
+  const w=pane.scrollWidth,h=pane.scrollHeight;
+  nav.hidden=w<=pane.clientWidth+1 && h<=pane.clientHeight+1;
+  if(nav.hidden) return;
+  const frame=document.getElementById('view-window');
+  Object.assign(frame.style,{
+    width:pane.clientWidth*100/w+'%',height:pane.clientHeight*100/h+'%',
+    left:pane.scrollLeft*100/w+'%',top:pane.scrollTop*100/h+'%'
+  });
+}
+function panTo(x,y){
+  const pane=document.querySelector('.map-scroll');
+  pane.scrollTo((pane.scrollWidth-pane.clientWidth)*x,(pane.scrollHeight-pane.clientHeight)*y);
+  syncViewport();
+}
+function focusProperty(slot){
+  const item=renewalTarget(activeStreet(),slot);
+  closeModal();render();
+  if(!item) return;
+  const selector=item.shop?'[data-id="'+item.shop.id+'"]':'[data-slot="'+item.slot+'"]';
+  const target=document.querySelector('#mapGrid '+selector),pane=document.querySelector('.map-scroll');
+  if(!target) return;
+  const a=target.getBoundingClientRect(),b=pane.getBoundingClientRect();
+  pane.scrollBy(a.left+a.width/2-b.left-b.width/2,a.top+a.height/2-b.top-b.height/2);
+  if(b.bottom>window.innerHeight || b.top<0) pane.scrollIntoView({block:'center'});
+  target.focus({preventScroll:true});
+  target.classList.add('just-renewed');
+}
 function focusExpansion(id){
   if(!state.streets[id]?.expanded) return;
   moveToStreet(id);
@@ -162,6 +195,7 @@ function focusExpansion(id){
   if(target){
     const pane=document.querySelector('.map-scroll');
     pane.scrollLeft=Math.max(0,pane.scrollWidth-pane.clientWidth);
+    syncViewport();
     target.focus({preventScroll:true});
   }
 }
@@ -183,7 +217,7 @@ function fastForward(month=false,target=null){
     advanceDay();
     const letters=pendingLetters();
     due=letters.find(k=>state.mail[k].until===state.day+1);
-    if(modalOpen || due || (target==null && (state.day%30===0 || (!month && letters.some(k=>state.mail[k].from>start))))) break;
+    if(modalOpen || due || contestDeadline() || (target==null && (state.day%30===0 || (!month && letters.some(k=>state.mail[k].from>start))))) break;
   }
   if(due) toast(storyInfo(due).person.name+'的委托今天截止，别忘了回电。','warn');
   save();
@@ -203,6 +237,29 @@ function handleCityAction(action,d){
     case 'do-expand':
       afterAction(()=>expandStreet(d.street),()=>{playCue('coin');focusExpansion(d.street);toast('扩建完成，新铺面已开放','ok');});
       break;
+    case 'masters': openMasters(d.group);break;
+    case 'master-card': openMasterCard(d.biz);break;
+    case 'site-plan':
+      moveToStreet(doorById(d.door).street);
+      openBuildModal(d.door,'profit',BIZ[d.biz].sector,d.biz);
+      break;
+    case 'look': openLook(d.target,d.style);break;
+    case 'do-look':
+      afterAction(()=>renovate(activeStreet(),d.target,d.style),()=>showFinishedLook(d.target));break;
+    case 'renewals': openRenewals();break;
+    case 'look-batch': openLookBatch(d.group,d.style);break;
+    case 'batch-confirm': confirmLookBatch(d.group,d.style);break;
+    case 'do-batch':
+      afterAction(()=>renovateGroup(activeStreet(),d.group,d.style,Number(d.price)),()=>{
+        playCue('coin');closeModal();toast('本街翻新完工 · '+FACADES[d.style].name,'ok');
+      });break;
+    case 'contest': openContest();break;
+    case 'compare-street':
+      if(d.street!==activeStreet()) moveToStreet(d.street);
+      openContest();break;
+    case 'entry': confirmEntry();break;
+    case 'award':
+      afterAction(()=>enterContest(activeStreet(),Number(d.year),Number(d.grade),d.reward),()=>{playCue('tune');openContest();});break;
     case 'facility': confirmFacility(d.slot);break;
     case 'do-facility':
       afterAction(()=>upgradeFacility(activeStreet(),d.slot),()=>{playCue('coin');openBuildingInfo(slotBuilding(activeStreet(),d.slot),d.slot);});
@@ -213,6 +270,8 @@ function handleCityAction(action,d){
     case 'bus':
       afterAction(()=>connectStreets(d.a,d.b),()=>openCity(d.a));
       break;
+    case 'pan': panTo(Number(d.x),Number(d.y));break;
+    case 'focus-property': focusProperty(d.target);break;
     case 'zoom': state.ui.zoom=!state.ui.zoom; render(); break;
     case 'goals': openGoals(); break;
     case 'pager': openPager(); break;
@@ -239,13 +298,20 @@ function handleCityAction(action,d){
       break;
     }
     case 'shop-pane': openShopModal(id,d.pane); break;
+    case 'install-fit':
+      afterAction(()=>installFit(id,Number(d.slot),i),()=>{playCue('coin');openShopModal(id,'fit');});
+      break;
+    case 'bundle': confirmBundle(id,i);break;
+    case 'do-bundle':
+      afterAction(()=>investBundle(id,i,Number(d.rank),Number(d.price)),()=>{playCue('coin');openShopModal(id);});
+      break;
     case 'route':
       afterAction(()=>investRoute(id,i),()=>{playCue('coin');openShopModal(id);});
       break;
     case 'undo-route': {
       const s=findShop(id),rank=s.tracks[i],name=RECIPES[s.bizId][i].nodes[rank-1];
       openModal(panelHead('撤回「'+name+'」？',shopLabel(s))+
-        `<div class="info-banner">释放 1 点，收回 ${money(Math.round(routeCost(s,i,rank)*.35))}。本级效果立刻失效。</div>
+        `<div class="info-banner">释放 1 点，收回 ${money(Math.round(routeCost(s,i,rank)*.35))}。本级效果立刻失效。${dualMaster(s)?'撤回后不再享受专线月费八折。':''}${rank===5?'不再为'+BIZ[RECIPES[s.bizId][i].partner].name+'带客。':''}</div>
         <div class="confirm-actions"><button class="btn red" data-action="drop-route" data-shop="${id}" data-index="${i}">确认撤回</button>
         <button class="btn cream" data-action="open-shop" data-id="${id}">取消</button></div>`);
       break;
@@ -349,6 +415,8 @@ document.addEventListener('keydown', function(e){
   if(e.key.toLowerCase()==='m') openCity();
   else if(e.key.toLowerCase()==='p') openPager();
   else if(e.key.toLowerCase()==='c') openCalendar();
+  else if(e.key.toLowerCase()==='r') openRenewals();
+  else if(e.key.toLowerCase()==='g') openMasters();
   else if(e.code === 'Space'){
     e.preventDefault();
     if(state.paused) setSpeed(state.speed || 1); else setSpeed(0);
@@ -396,6 +464,7 @@ function init(){
     render();
     openIntro();
   }
+  window.addEventListener('resize',syncViewport);
   const fileInput = document.getElementById('importFile');
   if(fileInput){
     fileInput.addEventListener('change', function(){

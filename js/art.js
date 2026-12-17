@@ -33,11 +33,12 @@ function coach(x,y,train=false){
     series(8,i=>rect(4+7*i,2,5,6,train?'#fada92':'#25515d')+rect(4+7*i,2,5,2,'#82a8ab'))+
     rect(8,15,8,5,'#31282b')+rect(47,15,8,5,'#31282b')+rect(10,16,4,2,'#ada8a3')+rect(49,16,4,2,'#ada8a3')+'</g>';
 }
-function buildingScene(id){
-  const b=BUILDINGS[id], tone=b.tone;
-  const wall='#f1d194', tile='#ac482d', blue='#356076', dark='#473633', cream='#fff1c3';
+function buildingScene(id,style='original'){
+  const b=BUILDINGS[id], f=style==='original'?null:FACADES[style],tone=f?.trim||b.tone;
+  const wall=f?.wall||'#f1d194',tile=f?.trim||'#ac482d',blue=f?.trim||'#356076',dark='#473633',cream=f?.light||'#fff1c3';
+  if(b.art) return annexScene(id,f);
   let a=rect(0,44,120,8,'#8e9a5a')+rect(0,49,120,3,'#765b46');
-  switch(BUILDINGS[id].art||id){
+  switch(id){
     case 'school':
     case 'college':
       a+=towerArt(10,21,100,25,wall,tone,12,2)+towerArt(43,11,34,35,'#ffe6b0',tile,3,3)+
@@ -109,7 +110,6 @@ function buildingScene(id){
         rect(20,26,80,18,blue)+series(8,i=>rect(21+i*11,26,3,20,cream))+pixelSign('城 南 展 览 馆',60,25,'#aa3825');
       break;
   }
-  if(b.art) a+=rect(18,34,84,13,b.tone)+rect(18,34,84,2,cream)+pixelSign(b.name,60,44,cream,8);
   return a+tree(9,47)+tree(112,48);
 }
 const SCENES=Object.fromEntries(Object.keys(BUILDINGS).map(id=>[id,pixelSVG(120,52,buildingScene(id),'block-scene')]));
@@ -242,18 +242,16 @@ function displayWindow(b){
 }
 const DISPLAYS=Object.fromEntries(Object.values(BIZ).map(b=>[b.id,displayWindow(b)]));
 
-function storefront(shop){
+function storefront(shop,style=storeStyle(shop),day=state.day){
   const b=bizOf(shop), t=b.color;
   const dark='#413330', cream='#ffefbc', rank=craftRank(shop);
-  const windowColor=rank>=3?'#ffdc75':'#9fbdb2';
-  let art=rect(0,0,100,40,'#dcb686')+rect(0,37,100,3,'#ad8964')+rect(6,10,49,23,dark)+
-    rect(8,12,45,19,windowColor)+rect(60,9,24,28,dark)+rect(62,11,20,26,'#826448')+rect(64,12,16,14,windowColor)+
+  const f=FACADES[style],windowColor=rank>=3?'#ffdc75':style==='glass'?'#75ccde':'#9fbdb2';
+  let art=rect(0,0,100,40,f.wall)+rect(0,37,100,3,'#ad8964')+shopCanopy(style,t,rank)+rect(6,10,49,23,dark)+
+    rect(8,12,45,19,windowColor)+rect(60,9,24,28,dark)+rect(62,11,20,26,style==='original'?'#826448':f.trim)+rect(64,12,16,14,windowColor)+
     rect(77,28,3,2,cream)+rect(88,13,7,18,'#ad3c28')+pixelSign('开',91.5,20,cream,6)+pixelSign('张',91.5,27,cream,6);
   art+='<g transform="translate(8 12)">'+DISPLAYS[b.id]+'</g>';
-  art+=series(10,i=>rect(i*10,0,10,7+(i%2),i%2?cream:t))+rect(0,8,100,2,'#6b3a2955');
-  if(rank>=3) art+=series(10,i=>rect(i*10+3,7,3,3,'#fff998'));
-  if(shop.tracks?.includes(5)) art+=rect(0,11,8,20,'#9b2b22')+pixelSign('★',4,24,'#ffd448',7);
-  const month=getDate(state.day).month;
+  art+=frontDetails(shop,style);
+  const month=getDate(day).month;
   if(month===1 || month===2){
     art+=rect(87,11,10,20,'#b03422')+rect(92,6,1,6,'#77402c')+
       '<ellipse cx="92" cy="19" rx="7" ry="8" fill="#ce3724"/>'+rect(88,11,8,2,'#ffdc64')+

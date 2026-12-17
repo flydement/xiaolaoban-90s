@@ -1,0 +1,290 @@
+'use strict';
+
+// 每种样式单独画檐口、门廊和立柱。窗内保留对应生意的商品，固定建筑保留原有轮廓。
+function artPath(d,color){return '<path fill="'+color+'" d="'+d+'"/>';}
+function artLine(d,color,width=1){return '<path fill="none" stroke="'+color+'" stroke-width="'+width+'" d="'+d+'"/>';}
+function artDisc(x,y,r,color){return '<circle cx="'+x+'" cy="'+y+'" r="'+r+'" fill="'+color+'"/>';}
+function shopCanopy(key,brand,rank){
+  const {trim:t,light:l,wall:w}=FACADES[key];
+  const dark='#342d32',cream='#fff1c6';
+  let art=rect(0,0,100,11,'#45292740');
+  switch(key){
+    case 'brick':
+      art+=series(4,i=>rect(0,11+7*i,100,1,'#944832')+series(8,j=>rect(4+13*j+6*(i%2),12+7*i,1,6,'#994732')))+
+        artPath('M0 8h4V5h8V2h8V0h60v2h8v3h8v3h4v2H0Z','#2b5352')+
+        series(12,i=>rect(3+i*8,7,5,3,'#77a290'))+rect(0,10,100,1,dark)+rect(0,33,100,4,t);
+      break;
+    case 'jade':
+      art+=series(6,i=>rect(i*18,9,1,29,'#acc0ad'))+series(3,i=>rect(0,13+i*9,100,1,'#c4c8b7'))+
+        rect(0,0,100,3,'#174537')+series(10,i=>rect(i*10,3,10,5,i%2?t:'#308a69')+rect(i*10+1,8,8,3,t))+
+        rect(0,5,100,1,l)+rect(0,34,100,3,t);
+      break;
+    case 'stripe':
+      art+=series(10,i=>artPath(`M${i*10+3} 0h10l-3 8h-10Z`,i%2?l:t)+rect(i*10,8,10,2,i%2?'#dec98e':'#273d61'))+
+        rect(0,33,100,4,t)+rect(0,34,100,1,l)+rect(56,9,2,27,'#fffcea');
+      break;
+    case 'lightbox':
+      art+=rect(0,0,100,10,t)+rect(2,2,96,6,l)+series(8,i=>rect(4+i*12,3,8,4,i%2?'#d33759':'#f39244'))+
+        rect(0,10,5,27,t)+rect(85,10,15,27,t)+rect(87,12,11,21,l)+rect(0,34,100,3,t);
+      break;
+    case 'arcade':
+      art+=rect(0,0,100,5,t)+rect(0,5,100,3,l)+
+        series(3,i=>artLine(`M${i*33+1} 16q16 -20 32 0`,t,3))+
+        series(4,i=>rect([0,55,84,96][i],10,4,27,l)+rect([0,55,84,96][i],11,4,3,t))+
+        rect(0,34,100,3,l);
+      break;
+    case 'alloy':
+      art+=rect(0,0,100,11,t)+series(4,i=>rect(0,i*2+1,100,1,i===2?brand:l))+
+        series(3,i=>rect([1,56,84][i],9,3,28,t)+rect([2,57,85][i],9,1,28,l))+
+        rect(0,33,100,4,t);
+      break;
+    case 'neon':
+      art+=rect(0,0,100,11,t)+rect(0,1,100,2,'#69f9f6')+rect(0,8,100,2,l)+
+        series(7,i=>artPath(`M${i*14+2} 4h6v-1h2v2h2v1h-2v2h-2V7h-6Z`,'#fff1a1'))+
+        artLine('M2 10v24h54V10M58 36V10h28v26','#93ffed',2)+rect(88,11,10,23,l)+rect(0,37,100,2,l);
+      break;
+    case 'glass':
+      art+=rect(0,0,100,10,t)+series(5,i=>rect(i*20,2,18,6,'#288db5')+artPath(`M${i*20+8} 2h6l-5 6h-6Z`,l))+
+        rect(2,9,2,28,l)+rect(56,9,3,28,t)+rect(85,9,2,28,l)+rect(0,34,100,3,t);
+      break;
+    case 'vcd':
+      art+=rect(0,0,100,10,t)+rect(0,1,100,1,l)+rect(0,8,100,1,l)+
+        series(6,i=>artDisc(8+16*i,5,4,l)+artDisc(8+16*i,5,2,w)+artDisc(8+16*i,5,1,t))+
+        rect(1,8,4,28,t)+rect(84,9,16,28,t)+rect(0,33,100,4,t)+rect(0,34,100,1,l);
+      break;
+    case 'arch':
+      art+=rect(0,0,100,11,t)+artPath('M3 10V5H8V3H18V1H82V3H92V5H97V10Z',l)+
+        rect(0,9,100,2,t)+rect(1,10,3,27,t)+rect(85,10,3,27,t)+pixelSign('2 0 0 0',48,8,t,8);
+      break;
+    default:
+      art+=series(10,i=>rect(i*10,0,10,7+(i%2),i%2?cream:brand))+rect(0,8,100,2,'#6b3a2955');
+  }
+  if(rank>=3) art+=series(10,i=>rect(i*10+3,9,3,2,'#fff998'));
+  return art;
+}
+function potPlant(x,y){
+  return rect(x,y,6,4,'#ab4933')+rect(x-1,y,8,1,'#f2944b')+
+    rect(x+1,y-6,4,6,'#285a43')+rect(x-1,y-4,7,3,'#589856')+rect(x+2,y-7,2,6,'#a1c24b');
+}
+function frontDetails(shop,style){
+  let art='';
+  if(shop.hard>=1) art+=rect(57,37,30,2,'#f0d796')+rect(60,37,24,2,'#a23123');
+  if(shop.hard>=2) art+=potPlant(90,34);
+  if(shop.hard>=3) art+=rect(5,32,51,2,'#fff1b2')+rect(8,34,45,2,'#754531');
+  if(shop.hard>=4) art+=rect(56,9,3,27,'#a17c39')+rect(84,9,3,27,'#a17c39')+rect(56,11,31,2,'#ffde77');
+  if(shop.hard>=5) art+=rect(59,10,25,5,'#693b2d')+series(5,i=>rect(61+i*5,11,2,3,'#ffdc6e'));
+  if(shop.equip>=1) art+=rect(64,28,6,4,'#2b3634')+rect(65,29,3,1,'#9fe079');
+  if(shop.equip>=2) art+=rect(8,12,45,1,'#fff2b5');
+  if(shop.equip>=3) art+=rect(86,9,14,7,'#413b39')+rect(87,10,12,5,'#f1dfbb')+series(3,i=>rect(88,11+i,7,1,i%2?'#fff1c4':'#78827d'))+rect(96,11,2,3,'#617772');
+  if(shop.equip>=4) art+=rect(66,16,12,8,'#36414c')+rect(67,17,10,5,'#9abddd')+rect(68,18,4,1,'#fff7e6');
+  if(shop.equip>=5) art+=rect(8,30,45,2,'#ffeb87')+series(4,i=>rect(12+i*12,30,3,2,'#d63626'));
+  if(shop.fitouts?.[0]?.active>=0) art+=rect(41,25,12,7,'#8c382d')+pixelSign(['惠','新','优'][shop.fitouts[0].active],47,31,'#ffeeb2',6);
+  if(shop.fitouts?.[1]?.active>=0) art+=rect(71,30,6,4,'#fff0cb')+rect(72,31,4,1,'#d46a35');
+  if(isFlagship(shop)) art+=rect(0,11,8,20,'#992b22')+pixelSign('★',4,dualMaster(shop)?19:24,'#ffdb53',7);
+  if(dualMaster(shop)) art+=pixelSign('★',4,27,'#ffdb53',7)+rect(0,31,8,2,'#ffdb53');
+  if(style==='glass') art+=artPath('M24 13h9L19 31h-9ZM36 13h4L26 31h-4Z','#fff7da70');
+  return art;
+}
+
+function streetLamp(x,y,lamp){
+  return rect(x-1,y-21,2,22,'#493a35')+rect(x-3,y-2,6,3,'#664e39')+rect(x-4,y-23,8,4,'#392d2b')+
+    rect(x-3,y-24,6,5,lamp)+rect(x-2,y-25,4,1,'#4d4142');
+}
+function publicFrame(style,level,key){
+  const {trim:t,wall:w,light:l}=FACADES[style];
+  let art='';
+  switch(style){
+    case 'brick':
+      art+=series(2,i=>{
+        const x=8+i*68;
+        return rect(x,38,36,9,w)+series(4,j=>rect(x+9*j+2,38,2,5,t)+rect(x+9*j+6,43,2,4,t))+
+          rect(x-2,36,40,3,'#285451')+rect(x-1,34,38,2,'#62837c');
+      });
+      break;
+    case 'jade':
+      art+=series(2,i=>{
+        const x=1+i*92;
+        return rect(x+3,31,22,15,w)+rect(x+5,33,17,8,'#486e6c')+rect(x+12,33,2,8,l)+
+          rect(x,27,27,5,t)+series(5,j=>rect(x+j*5+1,31,4,3,'#298d67'))+rect(x+1,25,25,2,l);
+      });
+      break;
+    case 'stripe':
+      art+=series(2,i=>{
+        const x=i*84;
+        return rect(x+4,33,2,14,t)+rect(x+30,33,2,14,t)+series(6,j=>rect(x+j*6,27,6,8,j%2?t:l))+
+          rect(x+3,42,30,5,t)+rect(x+3,40,30,2,w);
+      });
+      break;
+    case 'lightbox':
+      art+=series(2,i=>{
+        const x=3+i*101;
+        return rect(x+4,15,5,34,'#5c3d33')+rect(x,9,13,31,t)+rect(x+2,11,9,27,l)+
+          series(3,j=>pixelSign((i?'新风貌':'好街坊')[j],x+6,19+j*8,t,7));
+      });
+      break;
+    case 'arcade':
+      art+=series(2,i=>{
+        const x=i*79;
+        return rect(x,26,41,5,l)+rect(x,26,41,2,t)+series(2,j=>artLine(`M${x+j*19+2} 46v-9q9 -14 18 0v9`,l,4))+
+          rect(x,45,41,2,t);
+      });
+      break;
+    case 'alloy':
+      art+=series(2,i=>{
+        const x=2+98*i;
+        return rect(x,14,18,33,t)+series(5,j=>rect(x+2,17+j*6,14,4,w)+rect(x+2,17+j*6,14,1,l))+
+          rect(x+6,8,6,7,t)+rect(x+8,5,2,4,l);
+      });
+      break;
+    case 'neon':
+      art+=artLine('M3 47V8h8M117 47V8h-8',t,6)+artLine('M3 47V8h8M117 47V8h-8',l,2)+
+        series(15,i=>rect(i*8+2,Math.round(5+6*Math.sin(i*Math.PI/14)),4,3,[l,'#f9e281','#46ffeb'][i%3]))+
+        rect(0,46,120,3,t)+rect(0,47,120,1,'#6cf7fe');
+      break;
+    case 'glass':
+      art+=series(2,i=>{
+        const x=i*102;
+        return rect(x,16,18,31,t)+series(4,j=>rect(x+2,18+j*7,14,5,w)+rect(x+3,18+j*7,4,4,l))+
+          artPath(`M${x} 16l18 -9v9Z`,w)+rect(x+8,15,2,31,l);
+      });
+      break;
+    case 'vcd':
+      art+=series(2,i=>{
+        const x=11+i*97;
+        return rect(x-3,24,6,23,t)+artDisc(x,22,11,t)+artDisc(x,22,9,l)+artDisc(x,22,5,w)+artDisc(x,22,3,t)+
+          rect(x-8,43,16,4,w);
+      });
+      break;
+    case 'arch':
+      art+=artLine('M5 46V15Q60 -9 115 15V46',t,7)+artLine('M5 46V15Q60 -9 115 15V46',l,2)+
+        rect(43,0,34,10,t)+pixelSign('2 0 0 0',60,8,l,8);
+      break;
+  }
+  if(level>=1) art+=series(2,i=>rect(13+i*67,45,26,4,'#90462c')+series(3,j=>potPlant(15+i*67+8*j,44)));
+  if(level>=2) art+=streetLamp(9,47,l)+streetLamp(111,47,l);
+  if(level>=3 && key==='ferry'){
+    art+=artLine('M69 13V1','#543b25')+artPath('M70 1h18l-4 3 4 3H70Z','#ca3b29')+pixelSign('★',77,7,'#ffe7a8',6);
+  }else if(level>=3) art+=artPath('M35 49V33h3v16Zm47 0V33h3v16Z','#753520')+
+    artPath('M29 34l8 -5h46l8 5H29Z','#583721')+rect(39,30,42,8,'#a32119')+pixelSign('★ 地 标 ★',60,37,'#ffe277',7);
+  return art;
+}
+const portraitCache=new Map();
+function publicPortrait(key,style='original',level=0){
+  if(style==='original'&&!level) return SCENES[key];
+  const token=[key,style,level].join('/');
+  if(!portraitCache.has(token)){
+    const art=buildingScene(key,style)+publicFrame(style,level,key);
+    portraitCache.set(token,pixelSVG(120,52,art,'block-scene'));
+  }
+  return portraitCache.get(token);
+}
+function sitePortrait(id,slot,style=publicStyle(id,slot)){
+  return publicPortrait(slotBuilding(id,slot),style,facilityLevel(id,slot));
+}
+function facadeArt(t,style){
+  return t.shop?storefront(t.shop,style):sitePortrait(t.id,t.slot,style);
+}
+
+// 柜台抽屉上的搪瓷图标，尺寸按 24 × 20 设计。
+function counterIcon(key){
+  const ink='#362921',paper='#ffefb8',ruby='#b74028',green='#24665d',gold='#e6ab45';
+  let art='';
+  switch(key){
+    case 'city':
+      art=artPath('M1 4L8 1l8 3 7-3v15l-7 3-8-3-7 3Z',ink)+
+        artPath('M2 5l6-3 8 3 6-3v13l-6 3-8-3-6 3Z','#d6cf88')+artPath('M8 2l8 3v13l-8-3Z','#e9db9f')+
+        artLine('M2 14l4-4 3 1 5-3 4 1 4-3',green,2)+rect(11,4,5,5,ruby)+rect(13,9,1,4,ruby)+rect(12,5,2,2,paper);
+      break;
+    case 'radio':
+      art=artLine('M16 7L22 1',ink,1.8)+rect(1,5,22,14,ink)+rect(2,6,20,12,'#cc6241')+
+        rect(3,7,10,10,ink)+series(4,i=>rect(4,8+2*i,8,1,'#948571'))+rect(14,7,7,3,paper)+
+        rect(17,7,1,3,ruby)+artDisc(17.5,14,3,ink)+artDisc(17.5,14,2,gold);
+      break;
+    case 'album':
+      art=rect(3,1,18,18,ink)+rect(4,2,16,16,green)+rect(7,2,1,16,'#94b397')+
+        series(3,i=>rect(2,4+5*i,4,2,gold))+rect(10,4,8,8,paper)+rect(11,5,6,4,'#81aeb1')+
+        artPath('M11 10l2-4 4 4Z','#57884d')+rect(10,14,8,1,gold);
+      break;
+    case 'paper':
+      art=rect(2,4,18,15,ink)+rect(3,5,16,13,'#b9a786')+rect(5,1,18,17,ink)+rect(6,2,16,15,'#fff4d5')+
+        rect(7,3,14,3,ruby)+rect(7,7,14,1,ink)+rect(7,9,6,6,green)+series(3,i=>rect(14,9+i*2,7,1,ink));
+      break;
+    case 'brand':
+      art=rect(1,4,22,15,ink)+rect(2,5,20,13,paper)+rect(4,9,9,8,green)+rect(15,9,5,9,'#7c4331')+
+        rect(16,10,3,4,'#b3d4c3')+rect(1,2,22,3,ruby)+rect(2,1,20,1,'#ffb66b')+
+        series(6,i=>rect(i*4,5,4,3,i%2?paper:ruby))+pixelSign('小',8.5,16,paper,7);
+  }
+  return pixelSVG(24,20,art,'counter-icon');
+}
+function lockIcon(){
+  return pixelSVG(20,20,artLine('M5 10V6h1V4h8v2h1v4','#645346',2)+rect(3,9,14,10,'#655443')+
+    rect(4,10,12,7,'#dbc493')+rect(9,12,2,4,'#654e3e'),'padlock');
+}
+
+// 外街十处设施用各自的轮廓、设备和招牌，隔着小地图也能区分。
+function annexScene(id,f){
+  const trim=f?.trim||BUILDINGS[id].tone,wall=f?.wall||'#f2d6a3',light=f?.light||'#fff6d0';
+  const ink='#493c34',blue='#264f5c',ruby='#ae3726',amber='#ffc445';
+  let art=rect(0,45,120,7,'#b8b477')+rect(0,49,120,3,'#867161');
+  switch(id){
+    case 'clinic':
+      art+=towerArt(12,18,96,28,wall,trim,10,2)+rect(37,7,46,40,light)+rect(34,5,52,5,trim)+
+        rect(56,12,7,18,ruby)+rect(50,18,19,6,ruby)+rect(46,32,28,15,blue)+rect(47,33,11,12,'#94cdd0')+
+        rect(61,33,12,12,'#94cdd0')+rect(10,30,25,7,trim)+pixelSign('卫生站',22,36,light,6);
+      break;
+    case 'library':
+      art+=towerArt(10,18,100,28,wall,trim,9,2)+artPath('M33 46V16L59 9l28 7v30Z',trim)+rect(47,31,26,16,ink)+
+        artPath('M38 2l21 4 22-4v16l-22 4-21-4Z',light)+artLine('M59 6v16M41 7l15 3M41 11l15 3M62 10l15-3M62 14l15-3',trim,1)+
+        pixelSign('阅 览 室',60,30,light,7)+series(7,i=>rect(49+3*i,35+i%3,2,10-i%3,[amber,'#739cad',ruby][i%3]));
+      break;
+    case 'post':
+      art+=towerArt(12,12,91,34,wall,trim,8,2)+rect(13,24,90,9,trim)+rect(42,33,20,14,blue)+
+        rect(37,4,38,18,trim)+rect(41,6,30,14,light)+artLine('M41 7l15 9 15-9',trim,2)+pixelSign('邮 电 支 局',53,31,light,7)+
+        rect(85,30,15,18,'#215b40')+rect(83,30,19,3,trim)+rect(87,35,11,3,ink)+rect(89,40,7,4,light);
+      break;
+    case 'depot':
+      art+=rect(11,16,98,31,wall)+artPath('M7 17L20 9h80l13 8Z',trim)+rect(16,21,62,25,ink)+
+        series(10,i=>rect(17+i%5*12,22+Math.floor(i/5)*12,11,11,i%2?trim:blue)+rect(19+i%5*12,24+Math.floor(i/5)*12,3,2,light))+
+        rect(80,20,22,25,trim)+pixelSign('寄存',91,29,light,9)+artLine('M87 36v-4h8v4',ink,2)+
+        rect(82,35,19,10,'#99623a')+rect(86,35,2,10,amber)+rect(95,35,2,10,amber);
+      break;
+    case 'workshop':
+      art+=rect(20,4,11,34,ink)+rect(21,8,9,4,ruby)+rect(88,9,10,29,trim)+
+        artPath('M9 46V18L34 9v9L59 9v9L84 9v9L109 9v37Z',wall)+rect(8,21,103,6,trim)+
+        rect(29,28,62,19,blue)+series(4,i=>rect(34+i*16,30,3,17,'#77929c'))+
+        '<g transform="translate(61 27)">'+series(8,i=>`<g transform="rotate(${i*45})">${rect(-3,-16,6,8,amber)}</g>`)+
+        artDisc(0,0,12,amber)+artDisc(0,0,6,ink)+'</g>';
+      break;
+    case 'canteen':
+      art+=rect(11,19,98,27,wall)+rect(6,16,107,6,trim)+series(3,i=>rect(17+30*i,26,25,15,blue)+
+        rect(17+30*i,38,25,5,light)+rect(20+30*i,34,10,4,ruby))+
+        rect(33,12,54,14,ruby)+pixelSign('职 工 食 堂',60,22,'#fff0ae',8)+
+        series(3,i=>artLine(`M${50+9*i} 12q-4 -3 0 -5t0 -6`,light,3));
+      break;
+    case 'fish':
+      art+=rect(15,18,90,28,wall)+rect(22,25,76,20,blue)+
+        series(10,i=>rect(10+i*10,15,10,10,i%2?light:trim))+
+        artPath('M40 9l8-6h16l9 5 8-5v12l-8-5-9 5H48Z',blue)+rect(46,7,4,3,light)+
+        series(4,i=>rect(14+24*i,35,21,11,trim)+rect(15+24*i,33,19,5,'#9edbd3')+
+          artPath(`M${18+24*i} 33l6-4h6l-5 4h-4l-3 2Z`,light));
+      break;
+    case 'pier':
+      art=rect(0,32,120,20,'#37848c')+series(8,i=>rect(i*16,36+i%3*6,10,2,'#a9e2d5'))+
+        rect(18,7,5,39,trim)+rect(97,7,5,39,trim)+artLine('M0 25L20 8q40 34 80 0l20 17',light,3)+
+        series(7,i=>rect(30+10*i,16+(3-Math.abs(3-i))*3,2,12-(3-Math.abs(3-i))*3,trim))+
+        rect(0,28,120,5,wall)+rect(0,31,120,3,trim)+artPath('M34 42h39l-7 6H39Z',ruby)+rect(45,36,18,6,light);
+      return art;
+    case 'cinema':
+      art+=rect(12,15,96,31,wall)+rect(20,10,80,36,trim)+rect(29,6,62,7,trim)+rect(45,3,30,6,trim)+
+        rect(26,12,68,17,ruby)+series(10,i=>rect(29+i*7,13,2,2,amber)+rect(29+i*7,26,2,2,amber))+
+        pixelSign('老 城 礼 堂',60,24,light,9)+rect(19,29,82,5,light)+
+        series(4,i=>rect(27+i*18,34,12,12,ink)+rect(29+i*18,35,8,7,blue));
+      break;
+    case 'hub':
+      art+=towerArt(12,23,98,24,wall,trim,9,2)+towerArt(29,10,62,37,wall,trim,6,3)+
+        rect(41,2,38,44,trim)+series(4,i=>rect(45,5+i*7,30,4,i===1?light:'#8fbcd2'))+
+        rect(46,31,28,16,blue)+rect(59,31,2,16,light)+rect(15,25,24,10,ruby)+pixelSign('FAX',27,33,light,8);
+      break;
+  }
+  return art+tree(8,47)+tree(111,47);
+}

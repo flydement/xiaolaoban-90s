@@ -27,6 +27,20 @@ const url=pathToFileURL(path.resolve(__dirname,'..',process.env.XLB_ENTRY||'inde
         assert(await page.locator('.map-scroll').evaluate(el=>el.scrollLeft>0));
         assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'page must not overflow horizontally');
       }
+      if(isMobile){
+        await touch('#map-nav [data-x="0"][data-y="1"]');
+        assert(await page.evaluate(()=>{const pane=document.querySelector('.map-scroll');return pane.scrollLeft===0&&pane.scrollTop>0;}));
+        await touch('#mapGrid [data-slot="Y"]');
+        assert.match(await page.locator('.modal-card').innerText(),/滨江步道/);
+        await action('look','.modal-card');
+        await touch('.style-tile[data-style=neon]');
+        await action('do-look','.modal-card');
+        await action('focus-property','.modal-card');
+        assert.equal(await page.locator('#mapGrid [data-slot="Y"]').getAttribute('data-style'),'neon');
+        assert(await page.evaluate(()=>document.activeElement.dataset.slot==='Y'));
+        await touch('#map-nav [data-x="1"][data-y="0"]');
+        assert(await page.evaluate(()=>{const pane=document.querySelector('.map-scroll');return pane.scrollLeft>0&&pane.scrollTop===0;}));
+      }
       const landmark='#mapGrid [data-slot="X"]';
       await touch(landmark);
       assert.match(await page.locator('.modal-card').innerText(),/江鲜早市/);

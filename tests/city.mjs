@@ -149,14 +149,14 @@ test(function specializations(){
     for(const [i,r] of RECIPES[b.id].entries()){
       assert(!unique.has(r.title),r.title);
       unique.add(r.title);
-      assert.equal(r.nodes.length,5,b.name);
-      assert.equal(new Set(r.nodes).size,5);
+      assert.equal(r.nodes.length,6,b.name);
+      assert.equal(new Set(r.nodes).size,6);
       const [mode,pair]=r.mode.split(':');
       assert(ROUTE_MODES[mode] && (mode!=='pair'||SECTORS[pair]));
       s.tracks=[0,0];
       s.hard=s.equip=0;
       s.builtDay=state.day;
-      for(let n=1;n<=5;n++){
+      for(let n=1;n<=6;n++){
         if(n===3){
           assert(!investRoute(1,i));
           s.hard=s.equip=2;
@@ -164,10 +164,7 @@ test(function specializations(){
         if(n===4){
           s.staff=Array.from({length:SIZE_TYPES[b.size].slots},()=>({name:'金师傅',role:b.special||'店员',service:90,salary:900}));
         }
-        if(n===5){
-          assert(!investRoute(1,i));
-          state.day+=30;
-        }
+        if(n>=5) assert.equal(state.day,s.builtDay);
         const plan=routePlan(s,i);
         const cash=state.cash;
         const expected=forecast(plan.projected);
@@ -179,23 +176,34 @@ test(function specializations(){
         upgrades++;
       }
       assert(!investRoute(1,i));
-      assert(investRoute(1,1-i));
       assert.equal(craftRank(s),6);
+      assert(isFlagship(s));
+      for(let n=1;n<=6;n++) assert(investRoute(1,1-i));
+      assert.equal(craftRank(s),12);
+      assert(dualMaster(s));
+      assert.equal(referralTargets(s).length,2);
+      assert.equal(routeTotals(s).fee,Math.round((routeInfo(s,0).fee+routeInfo(s,1).fee)*.8));
       assert(!investRoute(1,1-i));
       const old=state.cash;
       assert(dropRoute(1,i));
-      assert.equal(state.cash-old,Math.round(routeCost(s,i,5)*.35));
-      assert(investRoute(1,1-i));
+      assert.equal(state.cash-old,Math.round(routeCost(s,i,6)*.35));
+      assert.equal(referralTargets(s).length,2);
+      assert(!dualMaster(s));
+      assert(investRoute(1,i));
+      assert.deepEqual(s.tracks,[6,6]);
     }
   }
-  assert.equal(upgrades,500);
+  assert.equal(upgrades,600);
   const s=businessPlan(DOORS[0],BIZ.wenjudian).shop;
   s.tracks=[3,0];state.shops=[s];
   const withSchool=routeInfo(s,0,undefined,undefined,20).rate;
   assert(withSchool>routeInfo(s,0,['home','office','police'],undefined,20).rate);
   assert(withSchool>routeInfo(s,0,undefined,undefined,130).rate);
+  assert.equal(state.day,0);
+  assert(businessLock(BIZ.netbar));
+  state.day=2100;
   assert.equal(businessLock(BIZ.netbar),'');
-  console.log('PASS 全业态 100 条不同路线及 500 个升级节点，前置、互斥、撤回与结算预览');
+  console.log('PASS 全业态 100 条不同路线及 600 个升级节点，当天双线满级、前置、撤回与结算预览');
 });
 
 test(function staffPlanning(){
@@ -321,6 +329,18 @@ test(function specialties(){
   assert.equal(highest,predictedDaily(target));
   assert(dropRoute(3,0) && dropRoute(4,0) && dropRoute(2,0));
   assert.equal(predictedDaily(target),before);
-  assert.equal(referralTarget(findShop(2)),null);
+  assert.deepEqual(referralTargets(findShop(2)),[]);
+  selectStreet('wutong');
+  changeBusiness('d6','zahuo',true);closeModal();
+  const otherClient=shopByDoor('d6');
+  assert.equal(otherClient.bizId,'zahuo');
+  assert(otherClient);
+  const flagship=findShop(2);
+  flagship.tracks=[6,6];
+  assert.equal(calc().referral,12);
+  assert.equal(streetNetwork(otherClient,state.shops).referral,12);
+  assert(dropRoute(2,0) && dropRoute(2,0));
+  assert.equal(calc().referral,0);
+  assert.equal(streetNetwork(otherClient,state.shops).referral,12);
   console.log('PASS 100 条招牌带客搭配、外街隔离、叠加上限与撤回');
 });

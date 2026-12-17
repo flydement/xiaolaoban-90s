@@ -48,12 +48,17 @@ const HARD = [
   {name:'毛坯', cost:0, bonus:0, price:1},
   {name:'简装', cost:2000, bonus:6, price:1.02},
   {name:'精装', cost:6000, bonus:12, price:1.05},
-  {name:'体面', cost:15000, bonus:18, price:1.09}
+  {name:'体面', cost:15000, bonus:18, price:1.09},
+  {name:'扩厅', cost:32000, bonus:22, price:1.13},
+  {name:'旗舰', cost:64000, bonus:26, price:1.18}
 ];
 const EQUIP = [
   {name:'基础', costMult:0, bonus:0, conv:0, maint:0},
   {name:'小改', costMult:0.4, bonus:8, conv:0.05, maint:0.005},
-  {name:'升级', costMult:1.0, bonus:14, conv:0.10, maint:0.01}
+  {name:'升级', costMult:1.0, bonus:14, conv:0.10, maint:0.01},
+  {name:'添置', costMult:1.45, bonus:18, conv:0.14, maint:0.014},
+  {name:'换代', costMult:2, bonus:21, conv:0.18, maint:0.019},
+  {name:'成套', costMult:2.65, bonus:24, conv:0.23, maint:0.025}
 ];
 const SIZE_TYPES = {
   small:{name:'小铺', rent:600, buy:20000, slots:1, hardFactor:0.6},

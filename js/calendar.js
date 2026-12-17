@@ -31,6 +31,8 @@ function agenda(start,end){
   }
   for(let d=Math.ceil(start/30)*30;d<end;d+=30){
     const {year,month}=getDate(d);
+    if(month===1) add(d,'街景',annualNews(year),'data-action="renewals"');
+    if(month===12 && !state.awards[year]) add(d+29,'评选',yearTheme(year)[0]+' · 最后交稿日','data-action="contest"',true);
     if(month===1 && YEARS[year]) add(d,'年代',YEARS[year][0],'data-action="year" data-year="'+year+'"');
     add(d,'晚报',SEASONS[month][0]+' · 当月行情和联销单发布','data-action="paper"');
     add(d+29,'月结','营业结束后扣除本月费用','data-action="tab" data-tab="report"');
