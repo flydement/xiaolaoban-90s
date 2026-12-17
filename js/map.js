@@ -1,25 +1,36 @@
 'use strict';
 
 function walkersHTML(){
-  const st=streetLayout();
-  const colors=['#cf593c','#3d6f8e','#2f7a62','#b8862f','#7a5aa0','#d06a8a','#b9533f'];
-  const count=Math.min(30,Math.max(5,Math.round(totalFootTraffic()/90)));
-  const classes=streetBuildings().filter(id=>BUILDINGS[id].traffic);
-  const roadY=(st.roadY-.5)*100/st.size;
-  const vehicle=linkRate(st.id)
-    ?`<span class="bus-sprite" style="top:${roadY}%">${pixelSVG(64,20,coach(0,0))}</span>`
-    :`<span class="delivery-bike" style="top:${roadY}%">${bicycleArt(getDate(state.day).month)}</span>`;
-  return series(count,i=>{
-    const north=i%4===1 || i%4===2;
-    const lane=((north?st.roadX:st.roadY)-(i%4<2 ? .74:.26))*100/st.size;
-    const dur=13+i*5%9, delay=i*2.31%dur;
-    return `<span class="walker p-${classes[i%classes.length]}${north?' north':''}${i%2?' rev':''}"
-      style="--lane:${lane}%;--dur:${dur}s;animation-delay:-${delay.toFixed(2)}s;--pc:${colors[i%colors.length]}">
+  const st=streetLayout(),{month,year}=getDate(state.day);
+  const colors=['#cf593c','#3d6f8e','#2f7a62','#b8862f','#7a5aa0','#b9533f'];
+  const count=Math.min(30,Math.max(5,Math.round(totalFootTraffic()/115)));
+  const crowds=streetBuildings().filter(id=>BUILDINGS[id].traffic);
+  const wet=month>=6 && month<=8 && state.day%5<2;
+  const pos=slot=>(slot-.5)*100/st.size;
+  const road=st.roadY,vertical=st.roadX,outer=st.beltRoad;
+  // 主路两侧走行人，联络路通车后有独立支路车辆和人流。
+  const sprites=series(count,i=>{
+    const north=i%4===1 || i%4===2, side=i%2?-0.30:0.30;
+    const lane=pos((outer && i%5===0?outer:north?vertical:road)+side);
+    const kind=wet && i%4===0?'umbrella':i%7===0?'runner':i%3===0?'shopper':'walker-default';
+    const dur=(kind==='runner'?8:13)+i*5%9, delay=i*2.31%dur, rest=8+(13*i)%82;
+    return `<span class="walker ${kind} p-${crowds[i%crowds.length]||'home'}${north?' north':''}${i%2?' rev':''}"
+      style="--lane:${lane}%;--rest:${rest}%;--dur:${dur}s;animation-delay:-${delay.toFixed(2)}s;--pc:${colors[i%colors.length]}">
       <i class="w-head"></i><i class="w-torso"></i><i class="w-legs"></i></span>`;
-  })+vehicle;
+  });
+  const pair=linkRate(st.id)
+    ?`<span class="bus-sprite" style="top:${pos(road)}%;--rest:60%">${pixelSVG(64,20,coach(0,0))}</span>`:'';
+  const veh=(kind,art,lane,north,rev,delay,rest)=>`<span class="street-vehicle ${kind}${north?' north':''}${rev?' rev':''}" style="--lane:${pos(lane)}%;--rest:${rest}%;animation-delay:-${delay}s">${art}</span>`;
+  return sprites+pair+
+    veh('delivery-bike',bicycleArt(month),road+.20,false,false,3.2,31)+
+    veh('commuter-bike',bicycleArt(month,true),vertical-.2,true,true,5.7,56)+
+    veh('street-car',streetCarArt(year<1996?'#c4a25a':'#416d87'),road-.17,false,true,8.1,75)+
+    (outer?veh('street-car',streetCarArt('#a65643'),outer-.15,true,false,3.8,73)+
+      veh('commuter-bike',bicycleArt(month,true),outer+.18,false,false,6.7,47):'');
 }
 function walkersSignature(){
-  return [activeStreet(),streetBuildings().join(),Math.round(totalFootTraffic()/90),linkRate(activeStreet()),getDate(state.day).month].join('|');
+  const st=streetLayout(),d=getDate(state.day),wet=d.month>=6&&d.month<=8&&state.day%5<2;
+  return [st.id,st.size,streetBuildings().join(),Math.round(totalFootTraffic()/115),linkRate(st.id),d.year,d.month,wet].join('|');
 }
 function blockPosition([x,y,w,h]){
   return `grid-column:${x}/span ${w};grid-row:${y}/span ${h}`;
@@ -34,7 +45,7 @@ function mapBuildingHTML(slot){
   const numbers=st.neighbors[slot].join('·');
   const work=state.streets[id].works[slot], level=facilityLevel(id,slot);
   if(!b) return `<button class="district construction" style="${pos}" data-action="open-building" data-building="plot">${CONSTRUCTION_SCENE}<b>学校旧址</b><span>施工剩 ${state.plot?.daysLeft||0} 天</span></button>`;
-  return `<button class="district ${key}${st.blocks[slot][2]===2?' slim-site':''} ${slot==='X'||slot==='Y'?'annex-plot':''}" style="${pos};--tone:${b.tone}" data-style="${publicStyle(id,slot,key)}" data-action="open-building" data-slot="${slot}" data-building="${key}">
+  return `<button class="district ${key}${st.blocks[slot][2]===2?' slim-site':''} ${slot==='U'||slot==='V'?'annex-plot belt-plot':slot==='X'||slot==='Y'?'annex-plot':''}" style="${pos};--tone:${b.tone}" data-style="${publicStyle(id,slot,key)}" data-action="open-building" data-slot="${slot}" data-building="${key}">
     ${sitePortrait(id,slot)}<b>${buildingName(id,slot)}${level?'<i class="facility-stars" aria-label="'+level+' 级">'+'★'.repeat(level)+'</i>':''}${work?' ✦':''}</b>
     <span>${b.safe?'巡逻 '+patrolChance(id,slot)+'%':dailyTraffic(id,slot)+' 人/日'}</span><small>邻 ${numbers} 号</small>
   </button>`;
@@ -44,22 +55,23 @@ function doorHTML(door){
   const pos=blockPosition(streetLayout(door.street).blocks[door.id]);
   const info=SIZE_TYPES[door.size],name=door.number+'号'+info.name;
   const level={small:1,medium:2,large:4}[door.size];
-  const annex=!!STREET_EXPANSION[door.street].blocks[door.id];
+  const belt=!!STREET_BELTS[door.street].blocks[door.id];
+  const annex=belt||!!STREET_EXPANSION[door.street].blocks[door.id];
   if(!shop){
     const locked=state.level<level;
-    return `<button aria-label="${name} ${locked?level+'级解锁':'开店'}" class="lot vacant ${annex?'annex-plot ':''}${locked?'locked':''}" style="${pos}" data-action="open-build" data-door="${door.id}">
+    return `<button aria-label="${name} ${locked?level+'级解锁':'开店'}" class="lot vacant ${belt?'belt-plot ':''}${annex?'annex-plot ':''}${locked?'locked':''}" style="${pos}" data-action="open-build" data-door="${door.id}">
       <span class="lot-id">${name}</span>${locked?lockIcon():''}<b>${locked?level+' 级解锁':'＋ 开店'}</b>
       <small>租 ${money(rentOf({doorId:door.id,size:door.size,rented:true}))}/月</small></button>`;
   }
   const b=bizOf(shop),si=staffInfo(shop);
-  const crowd=streetNetwork(shop,state.shops).competition;
+  const quote=quoteContext(shop),crowd=quote.network.competition;
   const issue=!si.specialOk?'缺'+b.special:!si.full?'缺'+(si.slots-si.count)+'人':'';
   const rank=craftRank(shop);
   const signal=issue||(crowd>=16?'竞争 −'+crowd+'%':'');
-  const daily=predictedDaily(shop);
+  const daily=dayQuote(shop,state.day,quote).daily;
   const short=daily<10000?'¥'+daily:'¥'+(daily/10000).toFixed(1)+'万';
   const title=door.number+'号 · '+b.name;
-  return `<button class="lot trading${annex?' annex-plot':''}${door.size==='large'?' large':''}${isFlagship(shop)?' flagship':''}${dualMaster(shop)?' master':''}" data-style="${storeStyle(shop)}" data-action="open-shop" data-id="${shop.id}" data-shop-biz="${b.id}" style="${pos};--tone:${b.color};--trim:${FACADES[storeStyle(shop)].trim};--wall:${FACADES[storeStyle(shop)].wall}" aria-label="${title} 每天 ${money(daily)} ${signal} ${FACADES[storeStyle(shop)].name} 专线 ${rank} 点">
+  return `<button class="lot trading${belt?' belt-plot':''}${annex?' annex-plot':''}${door.size==='large'?' large':''}${isFlagship(shop)?' flagship':''}${dualMaster(shop)?' master':''}" data-style="${storeStyle(shop)}" data-action="open-shop" data-id="${shop.id}" data-shop-biz="${b.id}" style="${pos};--tone:${b.color};--trim:${FACADES[storeStyle(shop)].trim};--wall:${FACADES[storeStyle(shop)].wall}" aria-label="${title} 每天 ${money(daily)} ${signal} ${FACADES[storeStyle(shop)].name} 专线 ${rank} 点">
     <span class="lot-id"><span>${door.number}号 · </span>${b.name}</span>
     <span class="shopfront">${storefront(shop)}</span>
     <b><span class="long-take">${shortMoney(daily)}/日</span><span class="short-take">${short}</span></b>
@@ -74,6 +86,7 @@ function mapHeadHTML(){
     <div class="map-legend"><div class="today-box"><span>本街上日</span><b>${shortMoney(state.streets[id].todayRevenue)}</b></div>
     <button class="btn tiny cream" data-action="zoom" aria-label="切换地图大小">${state.ui.zoom?'缩小':'放大'}</button>
     <button class="btn tiny teal" data-action="renewals">翻新</button>
+    <button class="btn tiny cream" data-action="next-vacancy">找空铺</button>
     <button class="btn tiny ${state.streets[id].expanded?'cream':'gold'}" data-action="street-expansion" data-street="${id}">${state.streets[id].expanded?'扩建区':'扩建'}</button>
     <button class="btn tiny" data-action="city">城市地图</button></div>`;
 }
@@ -81,9 +94,11 @@ function mapGridHTML(){
   const st=streetLayout();
   const roads=series(st.size**2,n=>{
     const x=n%st.size+1,y=Math.floor(n/st.size)+1;
-    if(x!==st.roadX && y!==st.roadY) return '';
-    const cls=x===st.roadX && y===st.roadY?'junction':x===st.roadX?'vertical':'horizontal';
-    return `<div aria-hidden="true" class="road ${cls}" style="${blockPosition([x,y,1,1])}"></div>`;
+    const vertical=x===st.roadX||x===st.beltRoad,horizontal=y===st.roadY||y===st.beltRoad;
+    if(!vertical&&!horizontal) return '';
+    const cls=vertical&&horizontal?'junction':vertical?'vertical':'horizontal';
+    const belt=x===st.beltRoad||y===st.beltRoad;
+    return `<div aria-hidden="true" class="road ${cls}${belt?' belt-road':''}" style="${blockPosition([x,y,1,1])}"></div>`;
   });
   return roads+Object.keys(st.slots).map(mapBuildingHTML).join('')+st.doors.map(doorHTML).join('');
 }
@@ -134,7 +149,7 @@ function workConfirm(slot,index){
     <div class="confirm-actions"><button class="btn green" data-action="do-work" data-slot="${slot}" data-index="${index}">确认共建</button>
     <button class="btn cream" data-action="open-building" data-building="${p.building}" data-slot="${slot}">返回</button></div>`);
 }
-const CITY_PINS={wutong:[18,76,'school'],station:[81,24,'rail'],mill:[18,24,'factory'],wharf:[75,79,'ferry'],plaza:[49,48,'office']};
+const CITY_PINS={wutong:[18,76,'school'],station:[81,24,'rail'],mill:[18,24,'factory'],wharf:[75,79,'ferry'],plaza:[48,48,'office'],academy:[49,15,'college'],west:[48,81,'bank']};
 function openCity(id=activeStreet()){
   if(!Object.hasOwn(STREETS,id)) return;
   const street=streetLayout(id);
@@ -158,7 +173,7 @@ function openCity(id=activeStreet()){
     }).join('');
   }
   const projects=state.level>=9?'<button class="btn tiny" data-action="monument">世纪工程 ›</button>':'';
-  openModal(panelHead('城南交通图','共 '+STREET_IDS.length+' 街 · '+(DOORS.length+EXPANSION_DOORS.length)+' 个门面 · 资金 '+money(state.cash))+
+  openModal(panelHead('城南交通图','共 '+STREET_IDS.length+' 街 · '+CITY_DOOR_COUNT+' 个门面 · 资金 '+money(state.cash))+
     `<div class="city-sheet"><div class="city-map">${cityPlan()}${pins}</div>
     <div class="city-detail" style="--accent:${street.color}">
       <div class="edition">${street.area}　${street.size} × ${street.size}　${street.doors.length} 铺</div>
@@ -179,14 +194,18 @@ function openCity(id=activeStreet()){
 function openExpansion(id=activeStreet()){
   if(!Object.hasOwn(STREET_EXPANSION,id)) return;
   const p=expansionPlan(id),street=STREETS[id],done=state.streets[id]?.expanded;
-  const sources=p.sources.map(k=>BUILDINGS[k]);
+  const sources=p.sources.map(k=>BUILDINGS[k]),belt=beltPlan(id);
   openModal(panelHead(p.name,street.name+' · '+(done?'扩建完成':'街区开发计划'))+
     `<div class="info-banner">地图 ${street.size}×${street.size} → ${p.size}×${p.size}。向东、向南增设 ${p.doors.length} 间可经营门面，不移动旧铺；新增 2 处可升级的固定设施。</div>
     <div class="path-grid">${sources.map(b=>`<div class="path-card"><h4>${b.icon} ${b.name}</h4><p>${b.group} · 基础客流 ${b.traffic} 人/日</p><p>${b.safe?'巡逻队有机会在纠纷发生前赶到。巡逻概率最高 98%。':b.desc}</p></div>`).join('')}</div>
     <p class="muted">条件：老板 ${p.level} 级、本街至少 ${p.shops} 家在营店。开发费 ${money(p.fee)}；当前资金 ${money(state.cash)}。开发后可能触发该街区独有的突发事件。</p>
     <div class="confirm-actions">${done?`<button class="btn green" data-action="focus-expansion" data-street="${id}">定位新地块</button>`:
       `<button class="btn green" data-action="do-expand" data-street="${id}" ${p.reason?'disabled':''}>${p.reason||('确认开发 · '+money(p.fee))}</button>`}
-      <button class="btn cream" data-action="city" data-street="${id}">查看城市地图</button></div>`);
+      <button class="btn cream" data-action="city" data-street="${id}">查看城市地图</button></div>
+    <div class="section-title">二期 · 东南联络路</div>
+    <div class="info-banner">${p.size}×${p.size} → ${belt.size}×${belt.size}；新增东、南两条道路、${belt.doors.length} 间门面及${Object.values(belt.slots).map(k=>BUILDINGS[k].name).join('、')}。不移动一期建筑。</div>
+    <p class="muted">一期完工 · 老板 ${belt.level} 级 · 本街 ${belt.shops} 家店 · ${money(belt.fee)}</p>
+    <button class="btn teal" data-action="${state.streets[id]?.belt?'focus-belt':'do-belt'}" data-street="${id}" ${belt.reason&&!state.streets[id]?.belt?'disabled':''}>${state.streets[id]?.belt?'定位联络路':belt.reason||'确认二期建设'}</button>`);
 }
 function facilityBenefit(key){
   return BUILDINGS[key].safe?'每级巡逻提前化解纠纷概率 +10 个百分点，本街知名度 +8':

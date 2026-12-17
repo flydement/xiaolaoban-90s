@@ -428,3 +428,37 @@ body:has(.modal-backdrop) #toasts{max-width:260px}
 @media(prefers-reduced-motion:reduce){
   .delivery-bike,.bus-sprite,.spokes,.pedal-a,.pedal-b{animation-play-state:paused}
 }
+
+/* 二期路网与市民：图层不接收点击，移动减弱时保留静态街景。 */
+.map-stage.belt{min-width:calc(var(--grid-size) * 40px)}
+.map-grid .belt-road{background-color:#47605b}
+.map-stage .belt-plot{outline:1px dashed #78b2a0;outline-offset:-2px}
+.street-tabs{grid-template-columns:repeat(auto-fit,minmax(74px,1fr))}
+.city-pin{width:23%}
+.city-pin .block-scene{width:60%}
+.sandbox-controls{grid-template-columns:repeat(auto-fit,minmax(min(100%,132px),1fr))}
+.sandbox-controls .btn{min-height:40px}
+.street-vehicle{position:absolute;left:var(--rest);top:var(--lane);width:calc(120% / var(--grid-size));max-width:84px;
+  transform:translate(-50%,-50%);animation:crossTown 13s linear infinite}
+.street-vehicle svg{display:block;width:100%;filter:drop-shadow(1px 1px #0d1d20a0)}
+.street-vehicle.street-car{width:calc(100% / var(--grid-size));animation-duration:17s}
+.street-vehicle.north{left:var(--lane);top:var(--rest);animation-name:crossAvenue}
+.street-vehicle.north svg{transform:rotate(90deg)}
+.street-vehicle.rev{animation-direction:reverse}
+.street-vehicle.rev svg{transform:scaleX(-1)}
+.street-vehicle.north.rev svg{transform:rotate(-90deg)}
+@keyframes crossAvenue{from{top:-7%}to{top:107%}}
+.walker.shopper .w-torso::before{content:"";position:absolute;left:8px;top:4px;width:6px;height:7px;background:#d4aa65;border:1px solid #594330}
+.walker.umbrella::before{content:"";position:absolute;top:-6px;left:-5px;width:21px;height:9px;border-radius:11px 11px 0 0;background:var(--pc);border:1px solid #302722}
+.walker.runner .w-torso{transform:skew(-12deg)}
+.walker.runner .w-legs{animation-duration:.23s}
+@media(prefers-reduced-motion:reduce){
+  .street-vehicle,.bus-sprite,.walker{animation:none}
+  .bus-sprite,.walker:not(.north){left:var(--rest,35%)}
+  .walker.north{top:var(--rest,40%)}
+}
+/* 18 格街图不让多行地名和客流把固定建筑图挤至不可见。邻铺号仍可点建筑查看。 */
+.map-stage.belt .district .block-scene{flex:0 0 26%;height:26%;min-height:14px;margin:0}
+.map-stage.belt .district small{display:none}
+.map-stage.belt .district b{margin:0}
+.map-stage.belt .district span{margin:0}

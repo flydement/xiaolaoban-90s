@@ -16,7 +16,7 @@ test(function storyPaths(){
       wharf:{1:'mianbaofang',2:'tea',3:'photo'},
       plaza:{1:'mobile',2:'print',3:'pc',4:'wedding',9:'expo'}
     };
-    for(const id of STREET_IDS){
+    for(const id of CLASSIC_STREET_IDS){
       if(id!=='wutong') assert(openStreet(id));
       selectStreet(id);
       for(const [n,biz] of Object.entries(setup[id])){

@@ -98,6 +98,7 @@ function normalizeState(s){
     st.lastProfit=numberOr(old?.lastProfit,null);
     st.openedDay=bounded(old?.openedDay,0,s.day);
     st.expanded=old?.expanded===true;
+    st.belt=st.expanded && old?.belt===true;
     for(const slot of Object.keys(streetLayout(id,st).slots)){
       const w=old?.works?.[slot];
       const key=slotBuilding(id,slot,id===FIRST_STREET?s.buildingIds:Object.values(streetLayout(id,st).slots),st);
@@ -393,12 +394,16 @@ function forecast(shop,looks){
   }
   return result;
 }
-function businessPlan(door,biz,old){
+function businessSetup(door,biz,old){
   const initial=old||{doorId:door.id,size:door.size,rented:true,hard:0,
     staff:[{role:'店员',service:70,salary:600}],monthRevenue:0,monthStock:0};
   const shop={...initial,bizId:biz.id,equip:0,repBonus:0,prosperity:biz.basePros,priceMode:'standard',
     tracks:[0,0],builtDay:state.day};
   shop.fitouts=readFitouts(null,shop);
+  return shop;
+}
+function businessPlan(door,biz,old){
+  const shop=businessSetup(door,biz,old);
   return {biz,shop,...forecast(shop)};
 }
 function logEvent(type, text){

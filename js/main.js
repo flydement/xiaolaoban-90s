@@ -17,7 +17,7 @@ function mountApp(){
           '<div class="map-head" id="mapHead"></div>' +
           '<div class="map-scroll"><div class="map-stage">' +
             '<div class="map-grid" id="mapGrid"></div>' +
-            '<div class="people-layer" id="peopleLayer"></div>' +
+            '<div class="people-layer" id="peopleLayer" aria-hidden="true"></div>' +
           '</div></div>' +
           '<div id="desk"></div>' +
         '</section>' +
@@ -49,6 +49,7 @@ function render(){
   stage.style.setProperty('--grid-size',st.size);
   stage.dataset.size=st.size;
   stage.classList.toggle('expanded',!!state.streets[activeStreet()].expanded);
+  stage.classList.toggle('belt',!!state.streets[activeStreet()].belt);
   stage.classList.toggle('zoom',!!state.ui.zoom);
   const deskChanged=setRegionHTML('desk', deskHTML(), 'desk');
   setRegionHTML('hud', headerHTML(), 'hud');
@@ -188,13 +189,14 @@ function focusProperty(slot){
   target.focus({preventScroll:true});
   target.classList.add('just-renewed');
 }
-function focusExpansion(id){
+function focusExpansion(id,belt=false){
   if(!state.streets[id]?.expanded) return;
   moveToStreet(id);
-  const target=document.querySelector('#mapGrid .annex-plot');
+  const target=document.querySelector(belt?'#mapGrid .belt-plot':'#mapGrid .annex-plot');
   if(target){
     const pane=document.querySelector('.map-scroll');
     pane.scrollLeft=Math.max(0,pane.scrollWidth-pane.clientWidth);
+    if(belt) pane.scrollTop=0;
     syncViewport();
     target.focus({preventScroll:true});
   }
@@ -228,12 +230,22 @@ function handleCityAction(action,d){
   switch(action){
     case 'tour': startTour(d.origin==='intro');window.scrollTo(0,0);break;
     case 'exit-tour': endTour();window.scrollTo(0,0);break;
+    case 'sandbox-entry': sandboxEntry(d.origin==='intro');break;
+    case 'start-sandbox': startSandbox(d.mode,d.origin==='intro');break;
+    case 'sandbox-console': openSandbox();break;
+    case 'sandbox-act': sandboxAction(d.mode);break;
+    case 'sandbox-step': sandboxStep(Number(d.day));break;
+    case 'next-vacancy': nextVacancy();break;
     case 'calendar': openCalendar(d.day==null?state.day:Number(d.day));break;
     case 'until-date': closeModal();fastForward(false,Number(d.day));break;
     case 'city': openCity(d.street); break;
     case 'go-street': moveToStreet(d.street); break;
     case 'street-expansion': openExpansion(d.street||activeStreet());break;
     case 'focus-expansion': focusExpansion(d.street);break;
+    case 'focus-belt': focusExpansion(d.street,true);break;
+    case 'do-belt':
+      afterAction(()=>buildBelt(d.street),()=>{focusExpansion(d.street,true);toast('联络路通车，新铺面已开放','ok');});
+      break;
     case 'do-expand':
       afterAction(()=>expandStreet(d.street),()=>{playCue('coin');focusExpansion(d.street);toast('扩建完成，新铺面已开放','ok');});
       break;

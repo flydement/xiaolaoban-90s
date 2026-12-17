@@ -19,7 +19,7 @@ test(function trading(){
     assert(openStreet(id));
     assert(!openStreet(id));
     assert.equal(state.cash,cost-STREETS[id].cost);
-    assert.equal(peopleUnlocked(id),true);
+    if(CLASSIC_STREET_IDS.includes(id)) assert.equal(peopleUnlocked(id),true);
   }
   function peopleUnlocked(street){return Object.keys(PEOPLE).some(k=>PEOPLE[k].street===street && knows(k));}
   for(const id of STREET_IDS){
@@ -91,7 +91,7 @@ test(function trading(){
   assert.equal(state.radioUntil,state.day);
   const beforeLoad=JSON.stringify(state.shops.map(shop=>predictedDaily(shop)));
   state=load();
-  assert.equal(activeStreet(),'plaza');
+  assert.equal(activeStreet(),'west');
   assert.equal(state.streets.wutong.works.A.paid,paid);
   assert.equal(JSON.stringify(state.shops.map(shop=>predictedDaily(shop))),beforeLoad);
   assert.equal(state.link.until,60);

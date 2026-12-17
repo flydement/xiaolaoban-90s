@@ -324,7 +324,14 @@ function cityPlan(){
 }
 
 // 二八大杠沿横街骑行。夏季载冰棍箱，年节送红底包裹，平时背邮包。
-function bicycleArt(month){
+function streetCarArt(color){
+  return pixelSVG(52,24,artPath('M2 13h7l8-9h21l8 9h4v7H2Z','#302e31')+
+    artPath('M4 14h6l8-8h19l8 8h3v5H4Z',color)+rect(19,7,7,6,'#b9d9da')+
+    rect(28,7,8,6,'#7caaad')+rect(45,14,4,3,'#fff1ad')+rect(3,14,3,2,'#c84033')+
+    artDisc(13,19,4,'#262728')+artDisc(40,19,4,'#262728')+
+    artDisc(13,19,1.6,'#d7cfaf')+artDisc(40,19,1.6,'#d7cfaf'),'car-art');
+}
+function bicycleArt(month,commuter=false){
   const ice=month>=6 && month<=8,yearEnd=month===1||month===2;
   const dark='#292527',tyre='#1e2624',steel='#d9dfc8',shirt=ice?'#ece4c2':'#477d55';
   const wheel=x=>`<g transform="translate(${x} 30)">
@@ -339,7 +346,7 @@ function bicycleArt(month){
     '<path d="M27 8L32 12H38" stroke="#f2c38f" stroke-width="2" fill="none"/>'+
     '<path class="pedal-a" d="M24 15l7 4-6 9h6" stroke="#293957" stroke-width="3" fill="none"/>'+
     '<path class="pedal-b" d="M24 15l3 8-6 6h5" stroke="#293957" stroke-width="3" fill="none"/>';
-  const cargo=ice?rect(0,6,18,13,dark)+rect(1,7,16,11,'#fff3d1')+rect(1,7,16,2,'#5495a9')+pixelSign('冰',9,17,'#be3524',8):
+  const cargo=commuter?rect(34,13,8,9,'#344c68')+rect(36,15,4,2,'#e7c983'):ice?rect(0,6,18,13,dark)+rect(1,7,16,11,'#fff3d1')+rect(1,7,16,2,'#5495a9')+pixelSign('冰',9,17,'#be3524',8):
     rect(2,9,14,10,dark)+rect(3,10,12,8,yearEnd?'#c23f25':'#247352')+rect(7,10,3,8,'#f1c874')+rect(3,13,12,1,'#f5d482');
   return pixelSVG(52,40,bike+rider+cargo);
 }

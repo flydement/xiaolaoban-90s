@@ -175,7 +175,7 @@ function readAwards(s){
     if(!a || !Number.isInteger(a.day) || a.day<0 || a.day>s.day || String(getDate(a.day).year)!==y ||
       ![1,2].includes(a.grade) || !Object.hasOwn(s.streets,a.street) || !['cash','press'].includes(a.reward) ||
       !facadeAvailable(a.style,a.day) || a.style==='original' || !Object.hasOwn(BIZ,a.biz) || !Object.hasOwn(BUILDINGS,a.building)) continue;
-    awards[y]={day:a.day,grade:a.grade,street:a.street,reward:a.reward,style:a.style,biz:a.biz,building:a.building,shops:bounded(a.shops,1,128)};
+    awards[y]={day:a.day,grade:a.grade,street:a.street,reward:a.reward,style:a.style,biz:a.biz,building:a.building,shops:bounded(a.shops,1,CITY_DOOR_COUNT)};
   }
   return awards;
 }

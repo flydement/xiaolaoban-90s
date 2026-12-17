@@ -1,11 +1,11 @@
 {
   "name": "xiaolaoban-90s",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "private": true,
-  "description": "小老板：一条街的 90 年代 · 城南五街经营策略游戏",
+  "description": "小老板：一条街的 90 年代 · 城南七街经营策略游戏",
   "scripts": {
-    "test": "node tests/check.mjs && node tests/game.mjs && node tests/city.mjs && node tests/stories.mjs && node tests/expansion.mjs && node tests/renewal.mjs && node tests/projects.mjs && node tests/campaign.mjs",
-    "test:browser": "node tests/browser.cjs && node tests/expansion-browser.cjs && node tests/renewal-browser.cjs && node tests/capacity-browser.cjs && node tests/projects-browser.cjs",
+    "test": "node tests/check.mjs && node tests/game.mjs && node tests/city.mjs && node tests/stories.mjs && node tests/expansion.mjs && node tests/renewal.mjs && node tests/projects.mjs && node tests/belts.mjs && node tests/campaign.mjs",
+    "test:browser": "node tests/browser.cjs && node tests/expansion-browser.cjs && node tests/renewal-browser.cjs && node tests/capacity-browser.cjs && node tests/projects-browser.cjs && node tests/sandbox-browser.cjs",
     "serve": "python3 -m http.server 8080 --bind 127.0.0.1",
     "build": "node scripts/build.mjs"
   }

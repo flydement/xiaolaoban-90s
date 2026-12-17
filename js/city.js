@@ -2,7 +2,7 @@
 
 /* 模拟永远读取门牌所属街道。切换视图只改 ui.street。 */
 function newStreet(){
-  return {expanded:false,facilities:{},works:{},looks:{},todayRevenue:0,monthRevenue:0,closedCosts:0,lastProfit:null,openedDay:0};
+  return {expanded:false,belt:false,facilities:{},works:{},looks:{},todayRevenue:0,monthRevenue:0,closedCosts:0,lastProfit:null,openedDay:0};
 }
 function activeStreet(){ return state.ui.street||FIRST_STREET; }
 function streetKeys(){ return STREET_IDS.filter(id=>state.streets[id]); }
@@ -14,15 +14,33 @@ const EXPANDED_LAYOUTS=Object.fromEntries(STREET_IDS.map(id=>{
   return [id,{...st,size:ex.size,doors:[...st.doors,...ex.doors],
     slots:{...st.slots,...ex.slots},blocks:{...st.blocks,...ex.blocks},neighbors:{...st.neighbors,...ex.neighbors}}];
 }));
+const BELT_LAYOUTS=Object.fromEntries(STREET_IDS.map(id=>{
+  const ex=EXPANDED_LAYOUTS[id],b=STREET_BELTS[id];
+  return [id,{...ex,size:b.size,beltRoad:b.road,doors:[...ex.doors,...b.doors],
+    slots:{...ex.slots,...b.slots},blocks:{...ex.blocks,...b.blocks},neighbors:{...ex.neighbors,...b.neighbors}}];
+}));
 function streetLayout(id=activeStreet(),street=state.streets[id]){
-  return street?.expanded ? EXPANDED_LAYOUTS[id] : STREETS[id];
+  return street?.expanded ? (street.belt?BELT_LAYOUTS[id]:EXPANDED_LAYOUTS[id]) : STREETS[id];
+}
+function beltPlan(id){
+  const b=STREET_BELTS[id],st=state.streets[id];
+  if(!Object.hasOwn(STREET_BELTS,id)) return null;
+  const reason=!st?.expanded?'先完成一期扩建':st.belt?'已通车':state.level<b.level?'老板 '+b.level+' 级开放':
+    streetShops(id).length<b.shops?'本街需 '+b.shops+' 家在营店':state.cash<b.fee?'资金不足':'';
+  return {...b,reason};
+}
+function buildBelt(id){
+  const p=beltPlan(id);if(!p||p.reason) return false;
+  state.cash-=p.fee;state.streets[id].belt=true;
+  logEvent('拓街',STREETS[id].name+'联络路通车，新开 '+p.doors.length+' 间门面。');
+  return true;
 }
 function hasOpenDoor(door,streets=state.streets){
   return !!(door && streets[door.street] && streetLayout(door.street,streets[door.street]).blocks[door.id]);
 }
 function streetBuildings(id=activeStreet()){
   return id===FIRST_STREET
-    ? [...state.buildingIds,...(state.streets[id]?.expanded?STREET_EXPANSION[id].sources:[])]
+    ? [...state.buildingIds,...(state.streets[id]?.expanded?STREET_EXPANSION[id].sources:[]),...(state.streets[id]?.belt?Object.values(STREET_BELTS[id].slots):[])]
     : Object.values(streetLayout(id).slots);
 }
 function shopBuildings(shop){ return streetBuildings(shopStreet(shop)); }
@@ -299,7 +317,7 @@ function linkRate(id,day=state.day){
 
 // 结局是可继续经营的城市纪念工程，不依赖特定年份，也不清空存档。
 const MONUMENT = [
-  {title:'修复老街门楼',cost:800000,condition:'五街均有店铺',test:()=>cityProgress().streets>=5},
+  {title:'修复老街门楼',cost:800000,condition:'任意五街均有店铺',test:()=>cityProgress().streets>=5},
   {title:'立起时钟塔',cost:1800000,condition:'任意一条街达到城市地标',test:()=>streetKeys().some(id=>streetFame(id)>=1300)},
   {title:'点亮世纪广场',cost:5000000,condition:'老板 10 级并经营一座世纪大厦',test:()=>state.level>=10 && state.shops.some(s=>s.bizId==='tower')}
 ];

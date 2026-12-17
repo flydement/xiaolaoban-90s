@@ -3,7 +3,7 @@ import {test} from './harness.mjs';
 test(function mapPlans(){
   state=newState();
   assert.equal(Object.keys(BIZ).length,50);
-  assert.equal(EXPANSION_DOORS.length,47);
+  assert.equal(EXPANSION_DOORS.length,67);
   for(const id of STREET_IDS){
     const base=STREETS[id], ex=STREET_EXPANSION[id], outer=ex.doors.find(d=>d.size==='small');
     state.level=10;
@@ -61,7 +61,7 @@ test(function mapPlans(){
     assert(!repaired.shops.some(s=>s.doorId===outer.id));
     assert(!repaired.streets[id].facilities.X && !repaired.streets[id].works.X);
   }
-  assert.equal(Object.keys(DISTRICT_INCIDENTS).length,5);
+  assert.equal(Object.keys(DISTRICT_INCIDENTS).length,7);
   console.log('PASS 五图扩建、锁定/开放及现有坐标、设施三级、共建与存档恢复');
 });
 

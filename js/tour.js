@@ -19,7 +19,7 @@ function startTour(intro=false){
     cumProfit:34650000,totalRevenue:62160000,buildingIds:['home','office','police','office'],
     flags:{rumor:true,schoolMoved:true,officeBuilt:true}
   });
-  for(const [n,id] of STREET_IDS.entries()){
+  for(const [n,id] of CLASSIC_STREET_IDS.entries()){
     state.streets[id]={...newStreet(),openedDay:n*300};
     // 暑期巡街时就能看到不同年份的实景，保留原装铺面和扩建区供试改。
     const styles=['jade','stripe','arcade','lightbox','alloy','neon','glass'];

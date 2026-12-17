@@ -28,15 +28,15 @@ for (const b of biz) {
   if (b.special) assert(!!D.ROLE_BASE[b.special], `${b.name} 特殊岗位 ${b.special} 不在 ROLE_BASE`);
 }
 
-const doorIds = new Set([...D.DOORS,...D.EXPANSION_DOORS].map(d => d.id));
-assert(doorIds.size === D.DOORS.length+D.EXPANSION_DOORS.length, '门面 id 重复');
+const doorIds = new Set([...D.DOORS,...D.EXPANSION_DOORS,...D.BELT_DOORS].map(d => d.id));
+assert(doorIds.size === D.CITY_DOOR_COUNT, '门面 id 重复');
 for (const d of D.DOORS) {
   assert(!!D.SIZE_TYPES[d.size], `门面 ${d.name} 规格未定义`);
   if (D.DOOR_SLOT[d.id]) assert(!!D.BUILDINGS[D.STREETS[d.street].slots[D.DOOR_SLOT[d.id]]], `门面 ${d.name} 相邻槽位无效`);
 }
 for (const id of Object.keys(D.DOOR_SLOT)) assert(doorIds.has(id), `DOOR_SLOT 指向不存在的门面 ${id}`);
 assert(D.DOORS.some(d => d.size === 'small') && D.DOORS.some(d => d.size === 'medium') && D.DOORS.some(d => d.size === 'large'), '门面规格不全');
-assert(D.DOORS.length === 81 && D.EXPANSION_DOORS.length===47 && Object.keys(D.STREETS).length === 5, '城市门面数量不符');
+assert(D.DOORS.length === 120 && D.EXPANSION_DOORS.length===67 && D.BELT_DOORS.length===81 && D.CITY_DOOR_COUNT===268 && Object.keys(D.STREETS).length === 7, '城市门面数量不符');
 for(const st of Object.values(D.STREETS)){
   assert(st.doors.some(d=>d.size==='large'),st.name+' 缺整栋');
   const area=new Set();

@@ -27,7 +27,7 @@ test(function campaign(){
   const reached=[];
   for(let day=0;day<=360*7;day++){
     if(day%15===0){
-      for(const id of STREET_IDS){
+      for(const id of CLASSIC_STREET_IDS){
         if(!state.streets[id] && state.cash>STREETS[id].cost*1.25) openStreet(id);
         if(!state.streets[id]) continue;
         selectStreet(id);

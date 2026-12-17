@@ -15,12 +15,12 @@ const OFFICE_DELAY = 60;
 const LEVELS = {
   1:{title:'小老板',unlock:'小铺租赁 · 八种小生意'},
   2:{title:'街面个体户',unlock:'站前街 · 中铺 · 小铺购买 · 照相馆、卡带铺'},
-  3:{title:'街面能人',unlock:'中铺购买 · 传呼台、旱冰场、街机厅'},
+  3:{title:'街面能人',unlock:'职校南街 · 中铺购买 · 传呼台、旱冰场、街机厅'},
   4:{title:'街区老板',unlock:'建设路 · 整栋出租 · 批发部、歌舞厅'},
   5:{title:'城里老板',unlock:'整栋购买 · 电脑行、婚纱影楼、大酒店'},
   6:{title:'连锁掌柜',unlock:'沿江路 · 家具城、老茶楼 · 1998 年起可开小网吧'},
   7:{title:'商会理事',unlock:'演艺中心、旅行社 · 商会联营'},
-  8:{title:'商界名人',unlock:'百花大道 · 通信商城'},
+  8:{title:'商界名人',unlock:'百花大道、西郊新城 · 通信商城'},
   9:{title:'商会领头人',unlock:'会展中心 · 世纪工程'},
   10:{title:'城市合伙人',unlock:'世纪大厦 · 城市纪念册'}
 };
@@ -245,10 +245,25 @@ const STREETS = {
     grid:['A A 1 | B B B','2 3 4 | 5 6 7','8 9 9 | 10 11 12','-','13 14 15 | 16 17 18','C 19 15 | 20 D D','C E E | F F 21'],
     slots:{A:'office',B:'square',C:'college',D:'exhibition',E:'bank',F:'rail'},
     neighbors:{A:[1,2,3,4,8],B:[5,6,7,9,10,11,12],C:[13,14],D:[16,17,18,21],E:[15,19],F:[20]},medium:[1,4,6,8,10,12,14,16,18,19,20,21]
+  },
+  academy:{
+    name:'职校南街',area:'学府区',color:'#2e776b',level:3,cost:46000,rent:.98,
+    intro:'实训楼、公交总站和图书馆一带，开学日卖文具，放学后修车、修电器。',
+    grid:['A 1 | 2 3 B','A 4 | 5 6 7','-','8 9 | D 10 11','C 9 | D 12 13','C 14 | 15 E E'],
+    slots:{A:'college',B:'library',C:'workshop',D:'bus',E:'home'},
+    neighbors:{A:[1,4,8],B:[2,3,5,6,7],C:[9,14],D:[10,11,12],E:[13,15]},medium:[2,4,6,7,10,12,14]
+  },
+  west:{
+    name:'西郊新城',area:'城西',color:'#826538',level:8,cost:1160000,rent:1.45,
+    intro:'商业银行、长途车站和乔迁的新住户聚在一起，家装、百货、商务通信都能找到客源。',
+    grid:['A A 1 | 2 B B','3 4 5 | 6 7 8','9 10 10 | 11 12 23','-','13 14 15 | 16 17 F','24 18 15 | 19 D D','C C E | 20 22 21'],
+    slots:{A:'bank',B:'home',C:'bus',D:'market',E:'hub',F:'square'},
+    neighbors:{A:[1,3,4,9],B:[2,6,7,8],C:[13,14,18,24],D:[16,17,19,21],E:[15,20,22],F:[5,10,11,12,23]},medium:[1,4,6,8,11,12,14,16,18,19,20,21]
   }
 };
 const FIRST_STREET = 'wutong';
 const STREET_IDS = Object.keys(STREETS);
+const CLASSIC_STREET_IDS=STREET_IDS.slice(0,5);
 const DOORS = [];
 const DOOR_SLOT = {};
 for(const [id,street] of Object.entries(STREETS)){
@@ -287,7 +302,9 @@ const STREET_EXPANSION = {
   station:{name:'东站货客巷',level:3,fee:22000,shops:2,sources:['post','depot']},
   mill:{name:'厂东生活区',level:5,fee:68000,shops:2,sources:['workshop','canteen']},
   wharf:{name:'江堤夜市',level:7,fee:225000,shops:2,sources:['fish','pier']},
-  plaza:{name:'礼堂商务区',level:9,fee:540000,shops:2,sources:['cinema','hub']}
+  plaza:{name:'礼堂商务区',level:9,fee:540000,shops:2,sources:['cinema','hub']},
+  academy:{name:'实训后街',level:4,fee:39500,shops:2,sources:['post','canteen']},
+  west:{name:'乔迁集市',level:9,fee:365000,shops:2,sources:['clinic','depot']}
 };
 const EXPANSION_DOORS=[];
 for(const [id,ex] of Object.entries(STREET_EXPANSION)){
@@ -318,7 +335,26 @@ for(const [id,ex] of Object.entries(STREET_EXPANSION)){
     ex.doors.push(door); EXPANSION_DOORS.push(door);
   });
 }
-const DOOR_INDEX = Object.fromEntries([...DOORS,...EXPANSION_DOORS].map(d=>[d.id,d]));
+// 二期：在一期边缘之外修东、南联络路，两个新路口与原十字街相接。
+const BELT_SOURCES={wutong:['garden','post'],station:['market','canteen'],mill:['depot','clinic'],
+  wharf:['hotel','fish'],plaza:['square','bank'],academy:['workshop','library'],west:['exhibition','garden']};
+const BELT_DOORS=[];
+const STREET_BELTS=Object.fromEntries(STREET_IDS.map(id=>{
+  const st=STREETS[id],ex=STREET_EXPANSION[id],road=ex.size+1,start=road+1;
+  const [east,south]=BELT_SOURCES[id],slots={U:east,V:south},blocks={U:[start,1,2,2],V:[1,start,2,2]};
+  const neighbors={U:[],V:[]},doors=[];
+  const add=(slot,x,y)=>{
+    const n=st.doors.length+ex.doors.length+doors.length+1;
+    const d={id:id===FIRST_STREET?'d'+n:id+'-'+n,number:n,street:id,size:doors.length%3?'medium':'small',name:n+'号铺'};
+    blocks[d.id]=[x,y,2,2];neighbors[slot].push(n);DOOR_SLOT[d.id]=slot;doors.push(d);BELT_DOORS.push(d);
+  };
+  for(let y=1;y<road;y+=2){if(y===st.roadY)y++;if(y+1<road && y>1)add('U',start,y);}
+  for(let x=1;x<road;x+=2){if(x===st.roadX)x++;if(x+1<road && x>1)add('V',x,start);}
+  add('V',start,start);
+  return [id,{size:ex.size+3,road,slots,blocks,neighbors,doors,level:Math.min(10,ex.level+1),fee:ex.fee*2,shops:3}];
+}));
+const DOOR_INDEX=Object.fromEntries([...DOORS,...EXPANSION_DOORS,...BELT_DOORS].map(d=>[d.id,d]));
+const CITY_DOOR_COUNT=Object.keys(DOOR_INDEX).length;
 
 const BLOCKS = STREETS.wutong.blocks;
 
@@ -337,6 +373,6 @@ const ROLE_POOL = ['店员','店员','店员','技术员','技术员','技术员
 /* 供 Node 测试直接读取数据 */
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = { DAY_MS, SAVE_KEY, LEGACY_SAVE_KEY, STREET, RUMOR_DAY, MOVE_DAY, OFFICE_DELAY,
-    LEVELS, GOALS, STREETS, SECTORS, FAME_TIERS, HARD, EQUIP, SIZE_TYPES, ROLE_BASE, BUILDINGS, BIZ, DOORS, DOOR_SLOT, STREET_EXPANSION, EXPANSION_DOORS,
+    LEVELS, GOALS, STREETS, SECTORS, FAME_TIERS, HARD, EQUIP, SIZE_TYPES, ROLE_BASE, BUILDINGS, BIZ, DOORS, DOOR_SLOT, STREET_EXPANSION, EXPANSION_DOORS, STREET_BELTS, BELT_DOORS, CITY_DOOR_COUNT,
     RANDOM_FADS, NAMES, ROLE_POOL };
 }

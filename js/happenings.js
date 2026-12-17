@@ -74,7 +74,9 @@ const DISTRICT_INCIDENTS = {
   diversion:{street:'station',title:'站前临时封路',text:'早班车抵站，站前路却在挖排水管。可以安排带路车，也可以先搭一块木牌，把客人往能通行的巷口引。',groups:['eat','service'],slot:'Y',full:1600,partial:500,days:9,drop:.25},
   outage:{street:'mill',title:'车间轮流停电',text:'机修车间和门面都要轮流限电。租一台发电机能保住机器，也能先改用手工接件。',groups:['trade','tech'],slot:'X',full:3000,partial:950,days:8,drop:.30},
   highwater:{street:'wharf',title:'江水漫过台阶',text:'江堤边的摊桌得挪走，游客却已经到了。租车把摊搬到高处，或先让半条夜市转到内街。',groups:['eat','play'],slot:'Y',full:4400,partial:1300,days:7,drop:.32},
-  power:{street:'plaza',title:'礼堂跳闸',text:'展商在等传真，礼堂里又有夜场。可以连夜请电工换开关，也可以和周边店分时用电。',groups:['tech','play','service'],slot:'X',full:6200,partial:1900,days:10,drop:.26}
+  power:{street:'plaza',title:'礼堂跳闸',text:'展商在等传真，礼堂里又有夜场。可以连夜请电工换开关，也可以和周边店分时用电。',groups:['tech','play','service'],slot:'X',full:6200,partial:1900,days:10,drop:.26},
+  practice:{street:'academy',title:'实训周临时停课',text:'实训课改了地点，课间客流绕到北门。可安排临时摊点，或等学生回来。',groups:['trade','retail'],slot:'X',full:2100,partial:650,days:8,drop:.22},
+  movein:{street:'west',title:'乔迁车堵在巷口',text:'搬家车辆挤住集市入口，送货只能从小巷绕行。可派人引导，也可暂时改约送货。',groups:['retail','service'],slot:'Y',full:4800,partial:1450,days:9,drop:.25}
 };
 function availableCrises(){
   return Object.keys(DISTRICT_INCIDENTS).filter(key=>{

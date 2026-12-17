@@ -96,8 +96,8 @@ test(function requirementsReachable(){
     const s=businessPlan(d,b).shop;s.id=state.nextShopId++;state.shops.push(s);
     assert(startProject(id,0));
   }
-  assert.equal(Object.keys(state.streetProjects).length,5);
+  assert.equal(Object.keys(state.streetProjects).length,7);
   advanceDay();
   assert(Object.values(state.streetProjects).every(p=>p.earned===0));
-  console.log('PASS 五街十个企划的门槛全部可达，五街可同时独立报名');
+  console.log('PASS 七街十四个企划的门槛全部可达，七街可同时独立报名');
 });

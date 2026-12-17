@@ -348,7 +348,7 @@ test(function evolvingDistricts(){
     state=newState();
     state.day=Math.max(0,(year-1992)*360-60);
     state.cash=2e8;state.level=10;
-    const id=year>2000?STREET_IDS[(year-2001)%5]:'wutong';
+    const id=year>2000?STREET_IDS[(year-2001)%STREET_IDS.length]:'wutong';
     if(id!=='wutong'){assert(openStreet(id));assert(selectStreet(id));}
     const subject=['xiaomaibu','baokanting','luxiang','taiqui','photo','photo','pc','luxiang','xiaomaibu'][(year-1992)%9];
     const group=[subject,'wenjudian','zaodiantan','xiaomaibu','lifadian','taiqui'];

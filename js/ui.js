@@ -52,9 +52,10 @@ function openIntro(){
     ${streetPanorama()}
     <p>收音机在播早间新闻，第一班客车刚进站。你把攒下的 <b>¥25,000</b> 揣进上衣口袋，梧桐街有四间小铺正在招租。</p>
     <div class="intro-goal"><b>第一笔生意</b>　点「＋ 开店」挑间小铺，两条专线都能升。三天后看 BP 机，沈校长有事找你。</div>
-    <div class="intro-badges">5 条街　·　128 个门面　·　50 种生意　·　双线 12 点　·　年度翻新　·　10 项商圈企划</div>
+    <div class="intro-badges">${STREET_IDS.length} 条街　·　${CITY_DOOR_COUNT} 个门面　·　50 种生意　·　双线 12 点　·　14 项商圈企划</div>
     <div class="modal-actions"><button class="btn green" data-action="start-game">选第一间铺子 ›</button>
       <button class="btn" data-action="tour" data-origin="intro">试玩 1998 · 五街全开</button>
+      <button class="btn cream" data-action="sandbox-entry" data-origin="intro">沙盒测试</button>
       <button class="btn cream" data-action="import-save">导入存档</button><span class="spacer"></span>
       <button class="btn tiny cream" data-action="sound">${state.ui.sound?'提示音已开':'开启传呼声'}</button></div>
     <div class="modal-note">正式开局每天自动存档。试玩使用独立临时进度，退出后不保存。</div>
@@ -94,7 +95,7 @@ function headerHTML(){
     const active = v===0 ? paused : (!paused && state.speed===v);
     return '<button class="speed-btn ' + (active?'active':'') + '" data-action="set-speed" data-speed="' + v + '"><span>' + label + '</span></button>';
   }
-  const preview=tourReturn?'<div class="tour-strip"><b>1998 夏日试玩 · 不存档</b><button class="btn cream tiny" data-action="exit-tour">退出试玩</button></div>':'';
+  const preview=sandboxOn()?'<div class="tour-strip"><b>沙盒 · 不写正式档</b><button class="btn cream tiny" data-action="sandbox-console">控制台</button><button class="btn cream tiny" data-action="exit-tour">退出</button></div>':tourReturn?'<div class="tour-strip"><b>1998 夏日试玩 · 不存档</b><button class="btn cream tiny" data-action="exit-tour">退出试玩</button></div>':'';
   return preview+'<header class="topbar">' +
     '<div class="brand"><div class="logo-badge">'+counterIcon('brand')+'</div><div class="brand-text"><span class="brand-title">小老板</span><span class="brand-sub">一条街的 90 年代</span></div></div>' +
     '<div class="hud">' +
@@ -242,6 +243,7 @@ function tabHomeHTML(){
       <button class="btn cream" data-action="paper">${counterIcon('paper')}看晚报</button>
     </div>
     <button class="year-headline" data-action="contest"><span>${d.year} 街景评选</span><b>${contest.theme[0]}</b><small>${contestStatus(contest)} ›</small></button>
+    ${sandboxOn()?'<button class="year-headline project-shortcut" data-action="sandbox-console"><span>沙盒中</span><b>控制台与一键操作</b><small>不写正式档 ›</small></button>':''}
     ${projectsShortcut()}
     ${state.order?orderShortcut():''}
     ${stamp?`<button class="stamp-tip" data-action="year" data-year="${stamp}">◎ ${stamp} · ${MEMORIES[stamp][0]} 可以盖章了 ›</button>`:''}
@@ -295,7 +297,7 @@ function tabHelpHTML(){
       <li>地图点「翻新」或直接进店、点固定建筑。1992 至 2000 年每年上新，每栋每年首次翻新七五折。店铺与紧邻建筑外观同款可多收 4%，原装不参与。可逐栋翻新，也可在翻新册按组施工。</li>
       <li>年度评选全城只能交一次稿，可在奖金与 90 天头版推荐中二选一。12 月 30 日截稿，有奖可领时会暂停一次。</li>
       <li>每种生意首次双 6 级会进入城南名店录。以后换装、转行或拆铺，留影仍在；同行收录 1 种、3 种、全部时，改装件分别优惠 5%、10%、20%。</li>
-      <li>从「经营」打开商圈企划。五条街各有两个目标；开店组合、选址或扩建满足要求的日子才算达标。通过后拿补助和限时推广。</li>
+      <li>从「经营」打开商圈企划。七条街各有两个目标；开店组合、选址或扩建满足要求的日子才算达标。通过后拿补助和限时推广。</li>
       <li>每月 30 天。月末支付房租、工资、进货和维护费，繁荣向目标靠拢 25%。价格、季节、周末、同行、街坊关系都会影响生意。</li>
       <li>转行保留产权、员工、外观和硬装，专线、设备、改装件、口碑和定价重置。拆店放弃产权、员工和专线，返还建店和硬装设备投入的 20%。</li>
       <li>本街同业店分流 16%，相近业态 6%，紧邻再加 4%，最多 65%。专线方向不同可减轻分流。外街同业每街加 4%。批发部能帮外街零售与餐饮店节省进货成本。</li>
@@ -304,12 +306,13 @@ function tabHelpHTML(){
       <li>空格暂停或继续，1、2、4 调速，M 打开城市地图，P 查看传呼，C 翻挂历，R 翻新，G 看名店录，Esc 关闭普通窗口。选择事件时暂停。</li>
     </ol>
     <div class="modal-actions"><button class="btn cream" data-action="sound">${state.ui.sound?'关闭提示音':'开启提示音'}</button>
-      ${tourReturn?'<button class="btn green" data-action="exit-tour">退出试玩</button>':`
+      ${sandboxOn()?'<button class="btn teal" data-action="sandbox-console">沙盒控制台</button><button class="btn red" data-action="exit-tour">退出沙盒</button>':tourReturn?'<button class="btn green" data-action="exit-tour">退出试玩</button>':`
       <button class="btn" data-action="tour">试玩 1998 · 五街全开</button>
+      <button class="btn cream" data-action="sandbox-entry">沙盒测试</button>
       <button class="btn cream" data-action="export-save">导出存档</button>
       <button class="btn cream" data-action="import-save">导入存档</button>
       <button class="btn red" data-action="reset-confirm">重新开始一局</button>`}</div>
-      <p class="tab-lead">${tourReturn?'试玩不保存，退出后回到原来的进度。':'进度保存在当前浏览器和地址，换设备或地址前请先导出。试玩不影响正式存档。'}</p>`;
+      <p class="tab-lead">${sandboxOn()?'沙盒不保存，退出后回到正式进度。':tourReturn?'试玩不保存，退出后回到原来的进度。':'进度保存在当前浏览器和地址，换设备或地址前请先导出。试玩不影响正式存档。'}</p>`;
 }
 const TABS={home:'经营',npcs:'街坊',talent:'人才',events:'消息',report:'账本',help:'说明'};
 function tabBodyHTML(){

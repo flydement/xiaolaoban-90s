@@ -205,7 +205,7 @@ async function run(){
     assert.equal(await page.evaluate(()=>streetKeys().length),5);
     await page.evaluate(()=>{
       for(const d of DOORS){
-        if(shopByDoor(d.id) || d.number%4===0) continue;
+        if(!hasOpenDoor(d) || shopByDoor(d.id) || d.number%4===0) continue;
         const pool=Object.values(BIZ).filter(b=>b.size===d.size && !businessLock(b));
         const shop=businessPlan(d,pool[(d.number*7)%pool.length]).shop;
         shop.id=state.nextShopId++;shop.tracks=[d.number%6,1];shop.hard=2;shop.equip=2;

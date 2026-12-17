@@ -21,6 +21,14 @@ const PROJECTS = {
   plaza: [
     {title:'订货会便利一条街',story:'订货商下午见客户，得找得到名片、传真和住宿。',level:8,cost:16500,prize:26000,days:16,need:11,rate:11,groups:['tech','service'],unique:3,near:['exhibition','hotel'],nearCount:1},
     {title:'千禧夜开场',story:'灯光亮到午夜，店铺门面和室内服务都不能掉链子。',level:9,cost:28000,prize:44800,days:20,need:15,rate:12,groups:['tech','play','service'],unique:4,skilled:2,expanded:true}
+  ],
+  academy:[
+    {title:'实训周采购单',story:'开课前补齐实训材料，修车师傅顺手教学生紧链条。',level:3,cost:3200,prize:5200,days:12,need:8,rate:9,groups:['retail','trade'],unique:3,near:['college','workshop'],nearCount:1},
+    {title:'晚自习补给站',story:'晚课散场还有热饭和纸笔，不必跑到车站。',level:4,cost:6500,prize:10500,days:15,need:10,rate:10,groups:['retail','eat'],unique:4,expanded:true}
+  ],
+  west:[
+    {title:'新家开门宴',story:'乔迁的新住户要添家具、补五金，还想请亲友吃饭。',level:8,cost:12500,prize:20000,days:16,need:11,rate:11,groups:['retail','eat'],unique:4,near:['home','market'],nearCount:1},
+    {title:'城西便民办事日',story:'从传真到寄物，想让新来的街坊不用再跑老城区。',level:9,cost:21500,prize:34500,days:18,need:13,rate:12,groups:['service','tech'],unique:4,expanded:true,skilled:2}
   ]
 };
 const PROJECT_LIFT_DAYS=24, PROJECT_RETRY_DAYS=7;
@@ -108,7 +116,7 @@ function projectsShortcut(){
   const wins=Object.entries(state.projectResults).reduce((sum,[key,rows])=>
     sum+Object.entries(rows).filter(([n,r])=>r.earned>=projectInfo(key,Number(n)).need).length,0);
   return '<button class="year-headline project-shortcut" data-action="projects"><span>商圈企划</span><b>'+
-    (a?a.p.title:'五街经营挑战')+'</b><small>'+(a?'达标 '+a.earned+'/'+a.p.need:'全城 '+wins+'/10')+' ›</small></button>';
+    (a?a.p.title:'七街经营挑战')+'</b><small>'+(a?'达标 '+a.earned+'/'+a.p.need:'全城 '+wins+'/'+(STREET_IDS.length*2))+' ›</small></button>';
 }
 function openProjects(id=activeStreet(),confirm=-1){
   if(!STREET_IDS.includes(id) || !Object.hasOwn(state.streets,id)) return;
