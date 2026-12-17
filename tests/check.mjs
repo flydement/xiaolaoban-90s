@@ -9,7 +9,7 @@ const biz = Object.values(D.BIZ);
 const tierCounts = {};
 for (const b of biz) tierCounts[b.tier] = (tierCounts[b.tier] || 0) + 1;
 
-assert(biz.length === 45, `业态数量应为 45，实际 ${biz.length}`);
+assert(biz.length === 50, `业态数量应为 50，实际 ${biz.length}`);
 for (let t = 1; t <= 10; t++) assert(tierCounts[t] > 0, `缺少 ${t} 级业态`);
 for (let lv = 1; lv <= 10; lv++) assert(!!D.LEVELS[lv], `缺少等级 ${lv} 配置`);
 
@@ -28,15 +28,15 @@ for (const b of biz) {
   if (b.special) assert(!!D.ROLE_BASE[b.special], `${b.name} 特殊岗位 ${b.special} 不在 ROLE_BASE`);
 }
 
-const doorIds = new Set(D.DOORS.map(d => d.id));
-assert(doorIds.size === D.DOORS.length, '门面 id 重复');
+const doorIds = new Set([...D.DOORS,...D.EXPANSION_DOORS].map(d => d.id));
+assert(doorIds.size === D.DOORS.length+D.EXPANSION_DOORS.length, '门面 id 重复');
 for (const d of D.DOORS) {
   assert(!!D.SIZE_TYPES[d.size], `门面 ${d.name} 规格未定义`);
   if (D.DOOR_SLOT[d.id]) assert(!!D.BUILDINGS[D.STREETS[d.street].slots[D.DOOR_SLOT[d.id]]], `门面 ${d.name} 相邻槽位无效`);
 }
 for (const id of Object.keys(D.DOOR_SLOT)) assert(doorIds.has(id), `DOOR_SLOT 指向不存在的门面 ${id}`);
 assert(D.DOORS.some(d => d.size === 'small') && D.DOORS.some(d => d.size === 'medium') && D.DOORS.some(d => d.size === 'large'), '门面规格不全');
-assert(D.DOORS.length === 81 && Object.keys(D.STREETS).length === 5, '城市门面数量不符');
+assert(D.DOORS.length === 81 && D.EXPANSION_DOORS.length===47 && Object.keys(D.STREETS).length === 5, '城市门面数量不符');
 for(const st of Object.values(D.STREETS)){
   assert(st.doors.some(d=>d.size==='large'),st.name+' 缺整栋');
   const area=new Set();
@@ -49,6 +49,17 @@ for(const st of Object.values(D.STREETS)){
     }
   }
   assert(area.size===(st.size-1)**2,st.name+' 地图有空洞');
+  const ex=D.STREET_EXPANSION[st.id];
+  for(const [id,[x,y,w,h]] of Object.entries(ex.blocks)){
+    for(let i=x;i<x+w;i++) for(let j=y;j<y+h;j++){
+      const key=i+','+j;
+      assert(i>0 && j>0 && i<=ex.size && j<=ex.size && i!==st.roadX && j!==st.roadY,st.name+id+' 扩建溢出或压路');
+      assert(!area.has(key),st.name+id+' 扩建重叠');
+      area.add(key);
+    }
+  }
+  assert(area.size===(ex.size-1)**2,st.name+' 扩建地图有空洞');
+  assert(Object.keys(ex.slots).length===2 && ex.doors.every(d=>!!D.BUILDINGS[ex.slots[D.DOOR_SLOT[d.id]]]),st.name+' 扩建配置不完整');
   const numbers=Object.values(st.neighbors).flat();
   assert(numbers.length===new Set(numbers).size,st.name+' 相邻门面被重复分配');
   for(const k of numbers) assert(st.doors.some(d=>d.number===k),st.name+' 相邻门面不存在');
@@ -86,6 +97,6 @@ if (errors.length) {
 
 console.log('PASS 数据校验');
 console.log(`业态：${biz.length} 种 | ` + Object.keys(tierCounts).sort((a,b)=>a-b).map(t => `${t}级 ${tierCounts[t]}`).join('，'));
-console.log(`门面：${D.DOORS.length} 个（梧桐街小铺 ${sizeCount.small} / 中铺 ${sizeCount.medium} / 整栋 ${sizeCount.large}）`);
+console.log(`门面：${doorIds.size} 个（梧桐街小铺 ${sizeCount.small} / 中铺 ${sizeCount.medium} / 整栋 ${sizeCount.large}）`);
 console.log(`岗位：${Object.keys(D.ROLE_BASE).join('、')}`);
 console.log(`知名度：最高档 ${topTier}，梧桐街满繁荣基础值约 ${maxFame}`);

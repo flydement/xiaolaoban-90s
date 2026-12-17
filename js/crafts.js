@@ -2,6 +2,12 @@
 
 /* 每行两条路线。依次配置经营方式、专线名、五级节点、成为招牌后推荐给顾客的生意。 */
 const RECIPES = {
+  clock:[['skill','老钟返厂','换电池 校游丝 修机芯 定走时 百年钟修复','xiuxiu'],['regular','家电上门','维修簿 电线箱 零件柜 上门卡 家庭联保','jiadianweixiu']],
+  parcelshop:[['transit','快车托运','行李秤 编织袋 车次贴 站点调度 随车托运','lvguang'],['supply','商户集运','木箱 封条 月结簿 合单装车 城南货线','pifabu']],
+  uniform:[['industry','厂区团购','帆布手套 胶鞋柜 春秋工服 作业包 工厂总单','wujin'],['regular','家庭劳保','护袖 套鞋 雨披柜 保养卡 社区劳保站','caifeng']],
+  seafood:[['tour','江边晚饭','冰桶 江虾盘 夜宵灯 江风桌 江景头桌','lengyin'],['pair:retail','跟船到货','竹篓 船号牌 当日单 清晨分拣 渔船直供','liangyou']],
+  copyfax:[['office','商务急印','复写纸 双机位 通宵室 专送件 城南标书房','print'],['digital','会展传真','纸卷 分机 展商号 接单台 订货会专线','expo']],
+
   xiaomaibu:[
     ['school','放学零嘴','玻璃弹珠 冰袋汽水 课间小窗 集卡换礼 校门口专柜','wenjudian'],
     ['regular','街坊代办','公用电话 代收包裹 牛奶预订 煤票代买 楼栋配送站','zahuo']],

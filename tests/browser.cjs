@@ -9,7 +9,7 @@ const dir=process.env.XLB_SNAPSHOTS;
 if(dir) fs.mkdirSync(dir,{recursive:true});
 
 async function run(){
-  const browser=await chromium.launch({channel:'chrome'});
+  const browser=await chromium.launch(process.env.XLB_CHROME?{executablePath:process.env.XLB_CHROME}:{channel:'chrome'});
   const issues=[],errors=[];
   try{
     const page=await browser.newPage({viewport:{width:1366,height:900},reducedMotion:'reduce'});

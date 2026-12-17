@@ -2,7 +2,7 @@
 
 function openBuildModal(doorId, sort='profit', filter='all'){
   const door = doorById(doorId);
-  if(!door || door.street!==activeStreet() || !state.streets[door.street]) return;
+  if(!hasOpenDoor(door) || door.street!==activeStreet()) return;
   const old = shopByDoor(doorId);
   if(!old && state.level < ({small:1,medium:2,large:4})[door.size]){
     toast(door.size==='medium'?'中铺在 2 级开放，先经营两间小铺':'整栋在 4 级开放' ,'warn');
@@ -36,7 +36,7 @@ function openBuildModal(doorId, sort='profit', filter='all'){
         <div class="biz-desc">${b.desc}</div>
         <div class="biz-stats">客源 · ${sources||'仅过路客'}　客单 ¥${b.price}　日流水 ${money(p.daily)}　月支出 ${money(p.cost)}</div>
         <strong class="estimate">月利 ${signed(p.profit)} · ${old?'比原店 '+signed(p.profit-baseline)+' · ':''}${Number.isFinite(payback(p))?payback(p)+' 天回本':'暂难回本'}</strong>
-        <div class="biz-stats">招牌 · ${RECIPES[b.id].map(r=>r.title).join(' / ')}${network.competition?'　同街分流 −'+network.competition+'%':''}${network.chain?'　连锁 +'+network.chain+'%':''}${network.referral?'　招牌带客 +'+network.referral+'%':''}</div>
+        <div class="biz-stats">招牌 · ${RECIPES[b.id].map(r=>r.title).join(' / ')}${network.competition?'　分流 −'+network.competition+'% · 同行 '+network.same+' / 相近 '+network.substitutes:''}${network.chain?'　连锁 +'+network.chain+'%':''}${network.referral?'　招牌带客 +'+network.referral+'%':''}</div>
         ${outlook(p)}
       </div><div class="biz-action">${action}</div></div>`;
   }).join('');
@@ -71,7 +71,7 @@ function changeBusiness(doorId, bizId, commit){
 function buildShop(doorId, bizId){
   const door = doorById(doorId);
   const b = BIZ[bizId];
-  if(!door || !b || !state.streets[door.street] || door.street!==activeStreet()) return;
+  if(!hasOpenDoor(door) || !b || door.street!==activeStreet()) return;
   if(shopByDoor(doorId)){ toast('这个门面已经有店了','warn'); return; }
   if(b.size!==door.size){ toast('门面规格不符','warn'); return; }
   if(door.size==='medium' && state.level<2){ toast('中铺要小老板 2 级才开放','warn'); return; }
@@ -291,6 +291,7 @@ function shopLedgerHTML(shop,f){
     未来 30 天预估　流水 ${money(f.revenue)} − 进货 ${money(f.stock)} − 固定费用 ${money(f.fixed)} ＝ <b>${signed(f.profit)}</b></div>
     <div class="section-title">今天谁来光顾</div><p class="muted">${sourceNames||'零散过路客'} · 环境指数 ${q.env.toFixed(2)} · 知名度 ×${(1+ctx.fame).toFixed(2)}</p>
     <div class="breakdown">${effects||'暂无额外加成'}</div>
+    ${ctx.network.competition?`<p class="warn-banner">本街 ${ctx.network.same} 家同业、${ctx.network.substitutes} 家相近业态，其中 ${ctx.network.nearby} 家紧邻。分流按流水扣减，房租工资不会跟着降。可做出不同专线，或换街开分店。</p>`:''}
     ${ctx.network.referrers.length?`<p class="muted">招牌带客来自 ${ctx.network.referrers.map(s=>doorById(s.doorId).name+bizOf(s).name).join('、')}，上限 +${REFERRAL_CAP}%。</p>`:''}
     <div class="section-title">繁荣目标 ${Math.round(prosperityTarget(shop))} / 100</div>
     <div class="breakdown"><span>基础 ${ctx.b.basePros}</span><span>硬装 +${HARD[shop.hard].bonus}</span><span>设备 +${EQUIP[shop.equip].bonus}</span>

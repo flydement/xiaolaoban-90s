@@ -83,7 +83,7 @@ test(function scenarios(){
   for(let level=1;level<=5;level++){
     state.shops = [];
     for(const d of STREETS.wutong.doors){
-      const b = Object.values(BIZ).filter(b=>b.size===d.size && b.tier<=level).at(-1);
+      const b = Object.values(BIZ).filter(b=>b.size===d.size && b.tier<=level && !ANNEX_BUSINESSES[b.id]).at(-1);
       if(!b) continue;
       const sh = businessPlan(d,b).shop;
       sh.rented = level<({small:2,medium:3,large:5})[d.size];

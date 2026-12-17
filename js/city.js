@@ -2,23 +2,75 @@
 
 /* 模拟永远读取门牌所属街道。切换视图只改 ui.street。 */
 function newStreet(){
-  return {works:{},todayRevenue:0,monthRevenue:0,closedCosts:0,lastProfit:null,openedDay:0};
+  return {expanded:false,facilities:{},works:{},todayRevenue:0,monthRevenue:0,closedCosts:0,lastProfit:null,openedDay:0};
 }
 function activeStreet(){ return state.ui.street||FIRST_STREET; }
 function streetKeys(){ return STREET_IDS.filter(id=>state.streets[id]); }
 function shopStreet(s){ return DOOR_INDEX[s.doorId].street; }
 function shopLabel(s){ return STREETS[shopStreet(s)].name+doorById(s.doorId).name+'·'+bizOf(s).name; }
 function streetShops(id=activeStreet(),shops=state.shops){ return shops.filter(s=>shopStreet(s)===id); }
+const EXPANDED_LAYOUTS=Object.fromEntries(STREET_IDS.map(id=>{
+  const st=STREETS[id],ex=STREET_EXPANSION[id];
+  return [id,{...st,size:ex.size,doors:[...st.doors,...ex.doors],
+    slots:{...st.slots,...ex.slots},blocks:{...st.blocks,...ex.blocks},neighbors:{...st.neighbors,...ex.neighbors}}];
+}));
+function streetLayout(id=activeStreet(),street=state.streets[id]){
+  return street?.expanded ? EXPANDED_LAYOUTS[id] : STREETS[id];
+}
+function hasOpenDoor(door,streets=state.streets){
+  return !!(door && streets[door.street] && streetLayout(door.street,streets[door.street]).blocks[door.id]);
+}
 function streetBuildings(id=activeStreet()){
-  return id===FIRST_STREET ? state.buildingIds : Object.values(STREETS[id].slots);
+  return id===FIRST_STREET
+    ? [...state.buildingIds,...(state.streets[id]?.expanded?STREET_EXPANSION[id].sources:[])]
+    : Object.values(streetLayout(id).slots);
 }
 function shopBuildings(shop){ return streetBuildings(shopStreet(shop)); }
-function slotBuilding(id,slot,buildings=streetBuildings(id)){
+function slotBuilding(id,slot,buildings=streetBuildings(id),street=state.streets[id]){
   if(id===FIRST_STREET && slot==='A'){
     if(buildings.includes('school')) return 'school';
     return buildings.filter(k=>k==='office').length>1 ? 'office' : null;
   }
-  return STREETS[id].slots[slot];
+  return streetLayout(id,street).slots[slot];
+}
+function expansionPlan(id){
+  const ex=STREET_EXPANSION[id],st=state.streets[id];
+  if(!ex) return null;
+  const reason=!st?'先入驻街道':st.expanded?'已开发':state.level<ex.level?'老板 '+ex.level+' 级开放':
+    streetShops(id).length<ex.shops?'本街需 '+ex.shops+' 家在营店':state.cash<ex.fee?'资金不足':'';
+  return {...ex,reason};
+}
+function expandStreet(id){
+  const p=expansionPlan(id);
+  if(!p || p.reason) return false;
+  state.cash-=p.fee;
+  state.streets[id].expanded=true;
+  logEvent('拓街',STREETS[id].name+'开放'+p.name+'，新增 '+p.doors.length+' 个门面。');
+  return true;
+}
+const FACILITY_STAGES=['原有设施','修缮','扩容','街区地标'];
+function facilityPlan(id,slot){
+  const st=state.streets[id];
+  const building=st&&slotBuilding(id,slot);
+  if(!building) return null;
+  const now=st.facilities[slot]?.level||0, next=now+1;
+  const reason=now>=3?'已满级':state.level<Math.max(2,STREETS[id].level)?'老板等级不足':
+    streetShops(id).length<next?'本街需 '+next+' 家在营店':'';
+  const cost=now>=3?0:round50((BUILDINGS[building].bpros*85+850)*STREETS[id].rent*[1,2.3,4.8][now]);
+  return {building,now,next,cost,reason:reason||(state.cash<cost?'资金不足':'')};
+}
+function upgradeFacility(id,slot){
+  const p=facilityPlan(id,slot);
+  if(!p || p.reason) return false;
+  const facilities=state.streets[id].facilities;
+  facilities[slot]={building:p.building,level:p.next,paid:(facilities[slot]?.paid||0)+p.cost};
+  state.cash-=p.cost;
+  logEvent('设施',STREETS[id].name+'「'+BUILDINGS[p.building].name+'」升至 '+p.next+' 级。');
+  return true;
+}
+function facilityLevel(id,slot,building=slotBuilding(id,slot)){
+  const f=state.streets[id]?.facilities?.[slot];
+  return f && f.building===building ? f.level : 0;
 }
 function streetFame(id=activeStreet(),shops=state.shops,buildings=streetBuildings(id)){
   return famePoints(buildings,streetShops(id,shops),id);
@@ -79,12 +131,31 @@ function sourceFactor(id,day=state.day){
     case 'square': return rest?1.38:1;
     case 'exhibition': return d.day>=15 && d.day<=19?2:1;
     case 'bank': return rest ? .5:1.19;
+    case 'clinic': return rest?.72:1.08;
+    case 'library': return rest?1.4:1;
+    case 'post': case 'fish': return d.day%5===0?1.38:1;
+    case 'depot': return holiday?1.4:1;
+    case 'workshop': return d.day>=10&&d.day<=12?1.40:1;
+    case 'canteen': return rest?.66:1.18;
+    case 'pier': return (rest?1.27:1)*([6,7,8].includes(d.month)?1.2:1);
+    case 'cinema': return rest?1.5:1;
+    case 'hub': return d.day>=15&&d.day<=19?1.7:1;
     default:return 1;
   }
 }
 
 // 街坊合建项目归属具体地块。即使有两栋写字楼，也分别结算。
 const WORKS = {
+  clinic:[['健康咨询日','flow'],['街坊膳食柜','eat']],
+  library:[['借阅延时','flow'],['旧书交换日','retail']],
+  post:[['加开寄件窗','service'],['公话等候席','tech']],
+  depot:[['旅包周转柜','flow'],['接车人联营','service']],
+  workshop:[['夜班机修站','trade'],['机件联合采购','supply']],
+  canteen:[['夜班饭票','eat'],['下班添座','workday']],
+  fish:[['码头冷柜','supply'],['渔汛大集','fair']],
+  pier:[['亲水步道灯','summer'],['周日露天集','weekend']],
+  cinema:[['录像时代回顾','play'],['散场茶点','eat']],
+  hub:[['展商快递点','service'],['文印工作台','tech']],
   school:[['午间操场','flow'],['学生集市','retail']],
   home:[['楼道报箱','regular'],['社区食堂','eat']],
   office:[['商务通道','workday'],['传真服务部','tech']],
@@ -149,7 +220,7 @@ function dailyTraffic(id,slot,day=state.day,buildings=streetBuildings(id)){
   if(!key) return 0;
   const work=state.streets[id]?.works[slot];
   const flow=work?.building===key && WORKS[key][work.index][1]==='flow' ? work.level*.15 : 0;
-  return Math.round(BUILDINGS[key].traffic*sourceFactor(key,day)*(1+flow));
+  return Math.round(BUILDINGS[key].traffic*sourceFactor(key,day)*(1+flow+facilityLevel(id,slot,key)*.09));
 }
 function workRate(s,day,buildings){
   const w=workBreakdown(shopStreet(s),buildings);
@@ -157,21 +228,51 @@ function workRate(s,day,buildings){
   return (w[bizOf(s).sector]||0)*9+(isWeekend(day)?(w.weekend||0)*15:(w.workday||0)*5)+
     (d.day%5===0?(w.fair||0)*18:0)+(d.month>=5 && d.month<=9?(w.summer||0)*9:0);
 }
+const SUBSTITUTE_GROUPS=[
+  ['xiuxiu','xiuche','jiadianweixiu','clock'],
+  ['zaodiantan','douhua','noodle','mianbaofang'],
+  ['dapaidang','dafandian','seafood','tea'],
+  ['print','copyfax','pager','pc'],
+  ['baokanting','xiaomaibu','zahuo','xiaochaoshi'],
+  ['lvguang','dajiudian','parcelshop','travel'],
+  ['luxiang','yingcheng','jieji','netbar','taiqui'],
+  ['wujin','uniform','liangyou']
+];
+function marketOverlap(a,b){
+  if(a===b) return 16;
+  return SUBSTITUTE_GROUPS.some(group=>group.includes(a)&&group.includes(b))?6:0;
+}
+function competitionNearby(a,b){
+  const st=streetLayout(shopStreet(a));
+  const [ax,ay,aw,ah]=st.blocks[a.doorId], [bx,by,bw,bh]=st.blocks[b.doorId];
+  return Math.abs(ax+aw/2-bx-bw/2)+Math.abs(ay+ah/2-by-bh/2)<=3;
+}
+function competitionPosition(s){
+  const tracks=s.tracks||[];
+  if(Math.max(...tracks,0)<2 || tracks[0]===tracks[1]) return '';
+  return RECIPES[s.bizId][tracks[1]>tracks[0]?1:0].mode.split(':')[0];
+}
 function streetNetwork(shop,shops){
   const id=shopStreet(shop);
-  let competition=0, suppliers=0;
-  const elsewhere=new Set(),referrers=[];
+  let pressure=0, suppliers=0, same=0, substitutes=0, nearby=0;
+  const elsewhere=new Set(),referrers=[],position=competitionPosition(shop);
   for(const s of shops){
     if(s.doorId===shop.doorId) continue;
-    if(shopStreet(s)!==id && s.bizId==='pifabu'){
+    const local=shopStreet(s)===id;
+    if(!local && s.bizId==='pifabu'){
       suppliers=Math.max(suppliers,5+hasMode(s,'supply')*4+(shopStreet(s)==='mill'?5:0));
     }
-    if(shopStreet(s)===id && referralTarget(s)===shop.bizId) referrers.push(s);
-    if(s.bizId!==shop.bizId) continue;
-    if(shopStreet(s)===id) competition++;
-    else elsewhere.add(shopStreet(s));
+    if(local && referralTarget(s)===shop.bizId) referrers.push(s);
+    if(!local){ if(s.bizId===shop.bizId) elsewhere.add(shopStreet(s)); continue; }
+    const overlap=marketOverlap(shop.bizId,s.bizId);
+    if(!overlap) continue;
+    if(shop.bizId===s.bizId) same++; else substitutes++;
+    const near=competitionNearby(shop,s);
+    if(near) nearby++;
+    pressure+=overlap+(near?4:0);
+    if(position && position!==competitionPosition(s)) pressure-=(near?4:3);
   }
-  return {competition:Math.min(55,competition*16),chain:elsewhere.size*4,
+  return {competition:Math.min(65,pressure),same,substitutes,nearby,chain:elsewhere.size*4,
     referrers,referral:Math.min(REFERRAL_CAP,referrers.length*REFERRAL_RATE),
     supply:['eat','retail'].includes(bizOf(shop).sector)?suppliers:0};
 }

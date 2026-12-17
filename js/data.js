@@ -85,8 +85,22 @@ const CITY_SOURCES = [
   ['exhibition','展览馆','🏛',330,1.42,'外商、参展商',88,66,'#5c639b','每月十五到十九日开订货会，商务客翻倍。'],
   ['bank','金融街','🏦',280,1.55,'职员、商户',93,62,'#356553','工作日的正装客最肯为效率掏钱。']
 ];
-for(const [id,name,icon,traffic,consume,group,police,bpros,tone,desc] of CITY_SOURCES){
-  BUILDINGS[id]={id,name,icon,traffic,consume,group,police,bpros,tone,desc};
+const EXPANSION_SOURCES = [
+  ['clinic','街坊卫生站','✚',195,1.00,'晨诊病患、陪诊家属',83,35,'#367e77','工作日门诊人多；休息日只留值班窗口。','office'],
+  ['library','少年阅览室','📚',160,.88,'学生、借书街坊',78,38,'#a67a3c','周日开放半天，学生和家长集中到访。','school'],
+  ['post','邮电支局','✉',220,1.13,'收寄包裹的旅客、商户',80,43,'#4b7447','每逢赶集日加开邮包窗口。','office'],
+  ['depot','行李寄存处','🧳',180,1.02,'换乘旅客、跑单商贩',72,32,'#926447','春运、暑运行李格往往不够用。','hotel'],
+  ['workshop','机修车间','⚙',270,1.03,'机修工、车队、采购员',68,42,'#866148','发薪后 3 天，车队与厂工集中检修。','factory'],
+  ['canteen','职工食堂','🍚',215,.85,'换班职工、家属',75,36,'#9b654c','工作日饭点最忙，休息日客流回落。','market'],
+  ['fish','江鲜早市','🐟',255,.96,'船工、买鲜货的街坊',61,38,'#35788b','逢集加摊，买鲜货的街坊更多。','market'],
+  ['pier','滨江步道','🌉',225,1.07,'乘凉街坊、周末游客',75,45,'#4c856b','周末更热闹，夏季傍晚客流尤其旺。','garden'],
+  ['cinema','老城礼堂','🎬',280,1.20,'影迷、演出观众',77,51,'#8d5277','休息日加映，散场后带动夜间消费。','venue'],
+  ['hub','商务服务站','📠',260,1.32,'办展人员、商务客',90,55,'#526693','订货会期间加开公用传真和打字柜台。','exhibition']
+];
+CITY_SOURCES.push(...EXPANSION_SOURCES);
+
+for(const [id,name,icon,traffic,consume,group,police,bpros,tone,desc,art] of CITY_SOURCES){
+  BUILDINGS[id]={id,name,icon,traffic,consume,group,police,bpros,tone,desc,art};
 }
 
 const BIZ = {
@@ -143,6 +157,15 @@ Object.assign(BIZ, {
   tower:{id:'tower',name:'世纪大厦',tier:10,size:'large',build:2600000,traffic:315,conv:.7,price:128,basePros:62,adapt:{office:1.5,home:.95},icon:'🌇',color:'#915529',special:'店长',desc:'旋转餐厅和观光电梯，能看见当年起家的小铺。'}
 });
 
+const ANNEX_BUSINESSES = {
+  clock:{id:'clock',name:'家电钟表快修',sector:'trade',tier:2,size:'small',build:4800,traffic:49,conv:.72,price:16,basePros:15,adapt:{home:1.15,clinic:.85,post:.92,workshop:1.28},icon:'⏱️',color:'#7d6655',desc:'带着螺丝刀接活，代换电池、修风扇和走慢的挂钟。'},
+  parcelshop:{id:'parcelshop',name:'托运行李铺',sector:'service',tier:3,size:'small',build:8600,traffic:85,conv:.62,price:19,basePros:22,adapt:{rail:1.48,depot:1.5,post:1.3,yards:1.1},icon:'📦',color:'#83622f',desc:'编织袋打包、行李代托运，有票就接单。'},
+  uniform:{id:'uniform',name:'工装劳保店',sector:'retail',tier:4,size:'medium',build:26000,traffic:105,conv:.53,price:39,basePros:28,adapt:{factory:1.42,workshop:1.48,canteen:1.1,yards:1.15},icon:'🧤',color:'#547244',desc:'批量订做厂服，柜台备着棉纱手套和胶鞋。'},
+  seafood:{id:'seafood',name:'江鲜排档',sector:'eat',tier:5,size:'medium',build:57000,traffic:132,conv:.63,price:42,basePros:34,adapt:{ferry:1.45,fish:1.55,pier:1.42,venue:1.05},icon:'🍲',color:'#a34d43',special:'厨师',desc:'早上收渔船鲜货，晚上支起露天桌椅。'},
+  copyfax:{id:'copyfax',name:'商务快印社',sector:'tech',tier:6,size:'medium',build:110000,traffic:105,conv:.64,price:52,basePros:45,adapt:{office:1.35,hub:1.55,exhibition:1.4,college:1.15},icon:'📠',color:'#315c85',special:'技术员',desc:'能接急件、做标书，也给订货会商户留一条传真线。'}
+};
+Object.assign(BIZ,ANNEX_BUSINESSES);
+
 // 新街区的客群按行业匹配，再给各家招牌生意单列强项。
 const SECTORS = {
   retail:{name:'零售',shops:'xiaomaibu wenjudian baokanting zahuo wujin liangyou xiaochaoshi baihuo furniture',rates:{market:1.22,rail:.85,factory:1.16,college:.85,square:1.25,exhibition:.65}},
@@ -153,10 +176,10 @@ const SECTORS = {
   service:{name:'商旅',shops:'lvguang pifabu dajiudian travel expo tower',rates:{rail:1.35,hotel:1.16,bus:.85,ferry:1.35,bank:1.08,exhibition:1.25}}
 };
 for(const [key,sector] of Object.entries(SECTORS)){
-  sector.shops = sector.shops.split(' ');
+  sector.shops = sector.shops.split(' ').concat(Object.values(ANNEX_BUSINESSES).filter(b=>b.sector===key).map(b=>b.id));
   for(const id of sector.shops){
     BIZ[id].sector = key;
-    Object.assign(BIZ[id].adapt,sector.rates);
+    Object.assign(BIZ[id].adapt,{...sector.rates,...(ANNEX_BUSINESSES[id]?BIZ[id].adapt:{})});
   }
 }
 for(const [id,rates] of Object.entries({
@@ -166,6 +189,20 @@ for(const [id,rates] of Object.entries({
   pifabu:{yards:1.55,factory:1.4,market:1.3},travel:{garden:1.45},pager:{bus:1.25},print:{exhibition:1.5},
   karaoke:{hotel:1.4},mobile:{market:1.05},zhensuo:{college:.95,hotel:.8},furniture:{yards:1.2,bank:1.1}
 })) Object.assign(BIZ[id].adapt,rates);
+
+const EXPANSION_FIT = {
+  clinic:{eat:.87,retail:.92,trade:.72}, library:{retail:1.15,play:.85,tech:.8},
+  post:{service:1.2,tech:1.06,retail:.78}, depot:{service:1.18,eat:.92,trade:.82},
+  workshop:{trade:1.23,retail:1.08,service:1.06}, canteen:{eat:1.16,retail:.96},
+  fish:{eat:1.28,retail:.93,service:.84}, pier:{eat:1.08,play:1.24,trade:.92},
+  cinema:{play:1.27,eat:1.10,retail:.85}, hub:{tech:1.31,service:1.21,retail:.89}
+};
+for(const b of Object.values(BIZ)){
+  for(const [source,fit] of Object.entries(EXPANSION_FIT)){
+    if(fit[b.sector] && !b.adapt[source]) b.adapt[source]=fit[b.sector];
+  }
+}
+
 
 // 以 2×2 为单位编辑街道。大写字母是固定地块，重复数字是整栋，分割线是主路。
 const STREETS = {
@@ -239,7 +276,45 @@ for(const [id,street] of Object.entries(STREETS)){
     DOORS.push(door);
   }
 }
-const DOOR_INDEX = Object.fromEntries(DOORS.map(d=>[d.id,d]));
+// 加建只占东、南两侧新地块。旧铺号、坐标和十字路口完全不动。
+const STREET_EXPANSION = {
+  wutong:{name:'街坊南巷',level:2,fee:7200,shops:2,sources:['clinic','library']},
+  station:{name:'东站货客巷',level:3,fee:22000,shops:2,sources:['post','depot']},
+  mill:{name:'厂东生活区',level:5,fee:68000,shops:2,sources:['workshop','canteen']},
+  wharf:{name:'江堤夜市',level:7,fee:225000,shops:2,sources:['fish','pier']},
+  plaza:{name:'礼堂商务区',level:9,fee:540000,shops:2,sources:['cinema','hub']}
+};
+const EXPANSION_DOORS=[];
+for(const [id,ex] of Object.entries(STREET_EXPANSION)){
+  const st=STREETS[id], end=st.size+1;
+  ex.size=st.size+2;
+  ex.slots={X:ex.sources[0],Y:ex.sources[1]};
+  ex.blocks={X:[end,1,2,2],Y:[1,end,2,2]};
+  ex.neighbors={X:[],Y:[]};
+  ex.doors=[];
+  const cells=[];
+  for(let y=1;y<=st.size;y+=2){
+    if(y===st.roadY) y++;
+    if(y>st.size) break;
+    if(y>1) cells.push(['X',end,y]);
+  }
+  for(let x=1;x<=end;x+=2){
+    if(x===st.roadX) x++;
+    if(x>end) break;
+    if(x>1) cells.push(['Y',x,end]);
+  }
+  cells.forEach(([near,x,y],i)=>{
+    const n=st.doors.length+i+1, doorId=id===FIRST_STREET?'d'+n:id+'-'+n;
+    const size=i%2?'medium':'small';
+    const door={id:doorId,number:n,street:id,size,name:n+'号铺'};
+    ex.blocks[doorId]=[x,y,2,2];
+    ex.neighbors[near].push(n);
+    DOOR_SLOT[doorId]=near;
+    ex.doors.push(door); EXPANSION_DOORS.push(door);
+  });
+}
+const DOOR_INDEX = Object.fromEntries([...DOORS,...EXPANSION_DOORS].map(d=>[d.id,d]));
+
 const BLOCKS = STREETS.wutong.blocks;
 
 const RANDOM_FADS = [
@@ -257,6 +332,6 @@ const ROLE_POOL = ['店员','店员','店员','技术员','技术员','技术员
 /* 供 Node 测试直接读取数据 */
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = { DAY_MS, SAVE_KEY, LEGACY_SAVE_KEY, STREET, RUMOR_DAY, MOVE_DAY, OFFICE_DELAY,
-    LEVELS, GOALS, STREETS, SECTORS, FAME_TIERS, HARD, EQUIP, SIZE_TYPES, ROLE_BASE, BUILDINGS, BIZ, DOORS, DOOR_SLOT,
+    LEVELS, GOALS, STREETS, SECTORS, FAME_TIERS, HARD, EQUIP, SIZE_TYPES, ROLE_BASE, BUILDINGS, BIZ, DOORS, DOOR_SLOT, STREET_EXPANSION, EXPANSION_DOORS,
     RANDOM_FADS, NAMES, ROLE_POOL };
 }

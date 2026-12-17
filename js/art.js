@@ -37,7 +37,7 @@ function buildingScene(id){
   const b=BUILDINGS[id], tone=b.tone;
   const wall='#f1d194', tile='#ac482d', blue='#356076', dark='#473633', cream='#fff1c3';
   let a=rect(0,44,120,8,'#8e9a5a')+rect(0,49,120,3,'#765b46');
-  switch(id){
+  switch(BUILDINGS[id].art||id){
     case 'school':
     case 'college':
       a+=towerArt(10,21,100,25,wall,tone,12,2)+towerArt(43,11,34,35,'#ffe6b0',tile,3,3)+
@@ -109,6 +109,7 @@ function buildingScene(id){
         rect(20,26,80,18,blue)+series(8,i=>rect(21+i*11,26,3,20,cream))+pixelSign('城 南 展 览 馆',60,25,'#aa3825');
       break;
   }
+  if(b.art) a+=rect(18,34,84,13,b.tone)+rect(18,34,84,2,cream)+pixelSign(b.name,60,44,cream,8);
   return a+tree(9,47)+tree(112,48);
 }
 const SCENES=Object.fromEntries(Object.keys(BUILDINGS).map(id=>[id,pixelSVG(120,52,buildingScene(id),'block-scene')]));
@@ -129,6 +130,11 @@ function displayWindow(b){
   const tv=rect(6,4,33,15,ink)+rect(8,6,23,11,blue)+rect(10,7,10,2,'#71acbd')+
     rect(33,6,4,3,cream)+rect(33,11,4,3,red)+line('M15 0l5 4 7-4',ink,1);
   switch(b.id){
+    case 'clock': return circle(12,9,7,cream)+line('M12 4v5l4 2',red)+rect(24,3,16,14,ink)+rect(26,5,12,8,blue)+rect(34,13,5,2,red);
+    case 'parcelshop': return series(3,i=>rect(2+i*14,4+i%2*3,12,11,gold)+rect(6+i*14,4+i%2*3,3,11,cream))+line('M1 17H43',ink,2);
+    case 'uniform': return path('M3 8l7-5 7 5-2 4v6H5v-6z',jade)+path('M24 8l7-5 9 5-2 4v6H26v-6z',trim)+rect(11,9,3,2,cream)+rect(32,9,4,2,gold);
+    case 'seafood': return path('M2 14q15-18 27 0l9-5v10l-9-4q-12 7-27-1z',blue)+circle(9,12,1,white)+steam;
+    case 'copyfax': return rect(4,8,35,9,ink)+rect(8,2,24,8,white)+rect(12,4,15,1,blue)+rect(13,13,19,6,cream)+rect(34,10,3,2,red);
     case 'xiaomaibu': // 玻璃汽水瓶，押两角钱
       return series(5,i=>rect(3+8*i,6,6,12,[red,jade,gold,blue,red][i])+rect(4+8*i,2,4,4,ink)+
         rect(4+8*i,4,2,6,cream)+rect(3+8*i,11,6,4,white))+rect(0,17,45,2,trim);

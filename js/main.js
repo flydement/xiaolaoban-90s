@@ -44,9 +44,10 @@ function render(){
     mountApp();
   }
   const stage=document.querySelector('.map-stage');
-  const st=STREETS[activeStreet()];
+  const st=streetLayout();
   stage.style.setProperty('--grid-size',st.size);
   stage.dataset.size=st.size;
+  stage.classList.toggle('expanded',!!state.streets[activeStreet()].expanded);
   stage.classList.toggle('zoom',!!state.ui.zoom);
   setRegionHTML('desk', deskHTML(), 'desk');
   setRegionHTML('hud', headerHTML(), 'hud');
@@ -154,6 +155,16 @@ function moveToStreet(id){
   if(state.ui.tab!=='report' && pane.getBoundingClientRect().top<0)
     document.getElementById('mainCol').scrollIntoView({block:'start'});
 }
+function focusExpansion(id){
+  if(!state.streets[id]?.expanded) return;
+  moveToStreet(id);
+  const target=document.querySelector('#mapGrid .annex-plot');
+  if(target){
+    const pane=document.querySelector('.map-scroll');
+    pane.scrollLeft=Math.max(0,pane.scrollWidth-pane.clientWidth);
+    target.focus({preventScroll:true});
+  }
+}
 function afterAction(fn,feedback){
   if(!fn()) return;
   postLetters();
@@ -187,6 +198,15 @@ function handleCityAction(action,d){
     case 'until-date': closeModal();fastForward(false,Number(d.day));break;
     case 'city': openCity(d.street); break;
     case 'go-street': moveToStreet(d.street); break;
+    case 'street-expansion': openExpansion(d.street||activeStreet());break;
+    case 'focus-expansion': focusExpansion(d.street);break;
+    case 'do-expand':
+      afterAction(()=>expandStreet(d.street),()=>{playCue('coin');focusExpansion(d.street);toast('扩建完成，新铺面已开放','ok');});
+      break;
+    case 'facility': confirmFacility(d.slot);break;
+    case 'do-facility':
+      afterAction(()=>upgradeFacility(activeStreet(),d.slot),()=>{playCue('coin');openBuildingInfo(slotBuilding(activeStreet(),d.slot),d.slot);});
+      break;
     case 'open-street':
       afterAction(()=>openStreet(d.street),()=>{playCue('tune');moveToStreet(d.street);});
       break;

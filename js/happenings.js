@@ -67,3 +67,51 @@ function settleScene(key,choice){
   logEvent('街坊',p.label+'，持续 '+p.days+' 天，花费 '+money(p.cost)+'。');
   toast(p.label,'ok');
 }
+
+// 扩建区经营事故。影响只落在事发街和指定行业，所有选项都会在到期后解除。
+const DISTRICT_INCIDENTS = {
+  books:{street:'wutong',title:'阅览室漏雨',text:'连夜下雨，少年阅览室的书架蒙上塑料布，南巷上的孩子都不出门了。要合资补屋顶，还是借街坊的棚子先营业？',groups:['retail','play'],slot:'Y',full:850,partial:300,days:8,drop:.22},
+  diversion:{street:'station',title:'站前临时封路',text:'早班车抵站，站前路却在挖排水管。可以安排带路车，也可以先搭一块木牌，把客人往能通行的巷口引。',groups:['eat','service'],slot:'Y',full:1600,partial:500,days:9,drop:.25},
+  outage:{street:'mill',title:'车间轮流停电',text:'机修车间和门面都要轮流限电。租一台发电机能保住机器，也能先改用手工接件。',groups:['trade','tech'],slot:'X',full:3000,partial:950,days:8,drop:.30},
+  highwater:{street:'wharf',title:'江水漫过台阶',text:'江堤边的摊桌得挪走，游客却已经到了。租车把摊搬到高处，或先让半条夜市转到内街。',groups:['eat','play'],slot:'Y',full:4400,partial:1300,days:7,drop:.32},
+  power:{street:'plaza',title:'礼堂跳闸',text:'展商在等传真，礼堂里又有夜场。可以连夜请电工换开关，也可以和周边店分时用电。',groups:['tech','play','service'],slot:'X',full:6200,partial:1900,days:10,drop:.26}
+};
+function availableCrises(){
+  return Object.keys(DISTRICT_INCIDENTS).filter(key=>{
+    const e=DISTRICT_INCIDENTS[key];
+    return state.flags.lastCrisis!==key && state.streets[e.street]?.expanded &&
+      streetShops(e.street).some(s=>e.groups.includes(bizOf(s).sector));
+  });
+}
+function crisisPlan(key,choice){
+  const e=Object.hasOwn(DISTRICT_INCIDENTS,key)?DISTRICT_INCIDENTS[key]:null;
+  if(!e || !state.streets[e.street]?.expanded || !['repair','adapt','wait'].includes(choice)) return null;
+  const level=facilityLevel(e.street,e.slot);
+  const fee=choice==='wait'?0:round50((choice==='repair'?e.full:e.partial)*(1-.12*level));
+  const days=choice==='repair'?0:Math.max(2,e.days-(choice==='adapt'?3:0)-level);
+  const loss=choice==='repair'?0:Math.round(e.drop*100*(choice==='adapt'?.48:1)*(1-.08*level));
+  return {e,fee,days,loss,names:e.groups.map(g=>SECTORS[g].name).join('、'),
+    biz:Object.values(BIZ).filter(b=>e.groups.includes(b.sector)).map(b=>b.id)};
+}
+function presentCrisis(key){
+  if(!crisisPlan(key,'wait')) return;
+  const choices=[['repair','出钱尽快恢复'],['adapt','采用临时方案'],['wait','先等街区恢复']].map(([choice,label])=>{
+    const p=crisisPlan(key,choice);
+    return {choice,label:label+(p.fee?' · '+money(p.fee):' · 免费'),disabled:state.cash<p.fee&&p.fee>0,
+      note:p.days?p.names+'流水 −'+p.loss+'%，持续 '+p.days+' 天':'事发街道本次不减流水'};
+  });
+  const e=DISTRICT_INCIDENTS[key];
+  presentEvent({id:'district-crisis',scene:key,icon:'🚧',kicker:STREETS[e.street].name+' · 扩建区突发事件',
+    title:e.title,body:e.text,choices});
+}
+function settleCrisis(key,choice){
+  const p=crisisPlan(key,choice);
+  if(!p || (p.fee>0 && state.cash<p.fee)) return false;
+  state.flags.lastCrisis=key;
+  state.cash-=p.fee;
+  const label=STREETS[p.e.street].name+' · '+p.e.title;
+  if(p.days) state.effects.push({street:p.e.street,biz:p.biz,label,mult:1-p.loss/100,untilDay:state.day+p.days});
+  logEvent('突发',label+'：'+(p.fee?'支出 '+money(p.fee)+'；':'')+
+    (p.days?p.names+'流水 −'+p.loss+'%，'+p.days+' 天后恢复。':'及时恢复营业，无后续减收。'));
+  return true;
+}

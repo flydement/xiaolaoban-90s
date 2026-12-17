@@ -97,9 +97,14 @@ function normalizeState(s){
     for(const k of ['monthRevenue','todayRevenue','closedCosts']) st[k]=numberOr(old?.[k],id===FIRST_STREET?s[k]:0);
     st.lastProfit=numberOr(old?.lastProfit,null);
     st.openedDay=bounded(old?.openedDay,0,s.day);
-    for(const slot of Object.keys(STREETS[id].slots)){
+    st.expanded=old?.expanded===true;
+    for(const slot of Object.keys(streetLayout(id,st).slots)){
       const w=old?.works?.[slot];
-      const key=slotBuilding(id,slot,id===FIRST_STREET?s.buildingIds:Object.values(STREETS[id].slots));
+      const key=slotBuilding(id,slot,id===FIRST_STREET?s.buildingIds:Object.values(streetLayout(id,st).slots),st);
+      const f=old?.facilities?.[slot];
+      if(key && f?.building===key && Number.isInteger(f.level) && f.level>=1 && f.level<=3){
+        st.facilities[slot]={building:key,level:f.level,paid:Math.max(0,numberOr(f.paid))};
+      }
       if(key && w && w.building===key && [0,1].includes(w.index)){
         st.works[slot]={building:key,index:w.index,level:bounded(w.level,1,3),paid:numberOr(w.paid)};
       }
@@ -164,7 +169,7 @@ function normalizeState(s){
   s.shops=s.shops.filter(sh=>{
     if(!sh || !Object.hasOwn(BIZ,sh.bizId)||!Object.hasOwn(DOOR_INDEX,sh.doorId)||used.has(sh.doorId)) return false;
     const door=doorById(sh.doorId);
-    if(door.size!==BIZ[sh.bizId].size||!streets[door.street]) return false;
+    if(door.size!==BIZ[sh.bizId].size||!hasOpenDoor(door,streets)) return false;
     used.add(sh.doorId);
     return true;
   }).map(sh=>{
@@ -227,6 +232,7 @@ function famePoints(buildings=streetBuildings(),shops=streetShops(),id=activeStr
   for(const [slot,w] of Object.entries(state.streets[id]?.works||{})){
     if(slotBuilding(id,slot,buildings)===w.building) pts+=w.level*12;
   }
+  for(const slot of Object.keys(streetLayout(id).slots)) pts+=facilityLevel(id,slot,slotBuilding(id,slot,buildings))*8;
   return Math.max(0,Math.round(pts));
 }
 function eligibleLevel(){
@@ -262,15 +268,17 @@ function adjacentBuildingId(doorId,buildings){
 }
 function adjacencyBonus(shop,buildings){
   const rate=bizOf(shop).adapt[adjacentBuildingId(shop.doorId,buildings)];
-  return rate ? .12*rate:0;
+  const door=doorById(shop.doorId), slot=DOOR_SLOT[door.id];
+  const level=slot?facilityLevel(door.street,slot,adjacentBuildingId(door.id,buildings)):0;
+  return rate ? (.12+.025*level)*rate:0;
 }
 function totalFootTraffic(id=activeStreet(),day=state.day){
-  return 150+Object.keys(STREETS[id].slots).reduce((n,slot)=>n+dailyTraffic(id,slot,day),0);
+  return 150+Object.keys(streetLayout(id).slots).reduce((n,slot)=>n+dailyTraffic(id,slot,day),0);
 }
 function envIndex(shop, buildings=shopBuildings(shop), day=state.day){
   const b=bizOf(shop),id=shopStreet(shop);
   let total=0;
-  for(const slot of Object.keys(STREETS[id].slots)){
+  for(const slot of Object.keys(streetLayout(id).slots)){
     const key=slotBuilding(id,slot,buildings);
     if(b.adapt[key]) total+=dailyTraffic(id,slot,day,buildings)*b.adapt[key]*BUILDINGS[key].consume;
   }
@@ -332,8 +340,8 @@ function dayQuote(shop,day=state.day,ctx=quoteContext(shop),advert=1){
   const work=workRate(shop,day,buildings);
   const link=linkRate(id,day);
   const era=eraRate(shop,day), season=seasonRate(shop,day), event=eventMult(shop,day);
-  const market=1+(network.chain+network.referral-network.competition+social+work+link)/100;
-  const daily=Math.round(base*env*(1+craft/100)*market*event*advert*(1+(era+season)/100));
+  const market=1+(network.chain+network.referral+social+work+link)/100;
+  const daily=Math.round(base*env*(1+craft/100)*market*(1-network.competition/100)*event*advert*(1+(era+season)/100));
   return {daily:Math.max(0,daily),env,craft,work,link,era,season,event};
 }
 function predictedDaily(shop,buildings,shops){
@@ -540,6 +548,13 @@ function checkScheduled(){
       delete state.streets.wutong.works.A;
       logEvent('共建','学校搬迁，返还共建款 '+money(refund)+'。');
     }
+    const facility=state.streets.wutong.facilities.A;
+    if(facility){
+      const refund=Math.round(facility.paid*.5);
+      state.cash+=refund;
+      delete state.streets.wutong.facilities.A;
+      logEvent('设施','旧校舍停用，返还设施款 '+money(refund)+'。');
+    }
     logEvent('环境', '学校搬迁：学校建筑组移出梧桐街，原址进入施工期，依赖学校的店铺客流明显下滑。');
     presentStreetChange('school_move');
     return;
@@ -562,18 +577,19 @@ function maybeRandomEvent(){
   if(state.day >= MOVE_DAY-6 && state.day <= MOVE_DAY+3) return;
   if(state.day >= MOVE_DAY+OFFICE_DELAY-4 && state.day <= MOVE_DAY+OFFICE_DELAY+4) return;
   if(!state.shops.length) return;
-  const scenes=availableScenes();
-  const pool=['inspection','typhoon','fad','dispute',...(scenes.length?['local','local','local','local']:[])].filter(x=>x!==state.flags.lastRandom);
+  const scenes=availableScenes(),crises=availableCrises();
+  const pool=['inspection','typhoon','fad','dispute',...(scenes.length?['local','local','local','local']:[]),...(crises.length?['crisis','crisis']:[])].filter(x=>x!==state.flags.lastRandom);
   const id = pool[randInt(0,pool.length-1)];
   state.flags.lastRandom = id;
   state.nextRandomDay = state.day + 44 + randInt(0,18);
   if(id==='local') presentScene(scenes[randInt(0,scenes.length-1)]);
+  else if(id==='crisis') presentCrisis(crises[randInt(0,crises.length-1)]);
   else if(id==='inspection') presentInspection();
   else if(id==='typhoon') presentTyphoon();
   else if(id==='fad') presentFad();
   else {
     const shop=state.shops[randInt(0,state.shops.length-1)];
-    if(shopBuildings(shop).includes('police') && Math.random()<.4){
+    if(shopBuildings(shop).includes('police') && Math.random()<.4+facilityLevel(shopStreet(shop),'D','police')*.1){
       logEvent('联防',shopLabel(shop)+'门前有人吵闹，派出所巡逻队及时劝开了。');
     }else presentDispute(shop.id);
   }
@@ -673,7 +689,9 @@ function resolveEvent(choice){
   if(!evt || !evt.choices.some(c=>c.choice===choice && !c.disabled)) return;
   pendingEvent = null;
   delete state.decision;
-  if(evt.id==='local'){
+  if(evt.id==='district-crisis'){
+    settleCrisis(evt.scene,choice);
+  } else if(evt.id==='local'){
     settleScene(evt.scene,choice);
   } else if(evt.id === 'inspection'){
     if(choice === 'fix'){
@@ -751,6 +769,7 @@ function restoreDecision(){
     case 'inspection': return presentInspection();
     case 'typhoon': return presentTyphoon();
     case 'dispute': return presentDispute(d.shopId);
+    case 'district-crisis': return presentCrisis(d.scene);
     case 'local': if(Object.hasOwn(SCENES_BY_STREET,d.scene)) return presentScene(d.scene);break;
     case 'fad': return presentFad(RANDOM_FADS[d.fad]);
     case 'rumor': return presentRumor();

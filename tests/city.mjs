@@ -135,7 +135,7 @@ test(function specializations(){
   state.level=10;
   for(const id of STREET_IDS.slice(1)) openStreet(id);
   assert.equal(Object.keys(RECIPES).length,Object.keys(BIZ).length);
-  assert.equal(new Set(Object.values(DISPLAYS)).size,45);
+  assert.equal(new Set(Object.values(DISPLAYS)).size,50);
   assert(Object.values(DISPLAYS).every(svg=>!svg.includes('undefined')));
   const unique=new Set();
   let upgrades=0;
@@ -188,14 +188,14 @@ test(function specializations(){
       assert(investRoute(1,1-i));
     }
   }
-  assert.equal(upgrades,450);
+  assert.equal(upgrades,500);
   const s=businessPlan(DOORS[0],BIZ.wenjudian).shop;
   s.tracks=[3,0];state.shops=[s];
   const withSchool=routeInfo(s,0,undefined,undefined,20).rate;
   assert(withSchool>routeInfo(s,0,['home','office','police'],undefined,20).rate);
   assert(withSchool>routeInfo(s,0,undefined,undefined,130).rate);
   assert.equal(businessLock(BIZ.netbar),'');
-  console.log('PASS 全业态 90 条不同路线及 450 个升级节点，前置、互斥、撤回与结算预览');
+  console.log('PASS 全业态 100 条不同路线及 500 个升级节点，前置、互斥、撤回与结算预览');
 });
 
 test(function staffPlanning(){
@@ -322,5 +322,5 @@ test(function specialties(){
   assert(dropRoute(3,0) && dropRoute(4,0) && dropRoute(2,0));
   assert.equal(predictedDaily(target),before);
   assert.equal(referralTarget(findShop(2)),null);
-  console.log('PASS 90 条招牌带客搭配、外街隔离、叠加上限与撤回');
+  console.log('PASS 100 条招牌带客搭配、外街隔离、叠加上限与撤回');
 });

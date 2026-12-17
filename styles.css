@@ -422,3 +422,11 @@ body:has(.modal-backdrop){overflow:hidden}
   .map-panel{padding:0}
   .side-panel{position:static;min-height:0;max-height:calc(100dvh - 58px)!important}
 }
+
+/* 扩建后移动端沿用横向滚动，不把 15 格街区压缩成难点的小块。 */
+.map-stage.expanded .annex-plot{outline:1px solid #f0c575;outline-offset:-2px}
+.map-stage.expanded .district b{hyphens:none;overflow-wrap:anywhere}
+@media(max-width:640px){
+  .map-scroll:has(.map-stage.expanded){overflow:auto;overscroll-behavior-inline:contain}
+  .map-stage.expanded{min-width:calc(var(--grid-size) * 37px)}
+}

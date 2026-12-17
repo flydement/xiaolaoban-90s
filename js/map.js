@@ -1,7 +1,7 @@
 'use strict';
 
 function walkersHTML(){
-  const st=STREETS[activeStreet()];
+  const st=streetLayout();
   const colors=['#cf593c','#3d6f8e','#2f7a62','#b8862f','#7a5aa0','#d06a8a','#b9533f'];
   const count=Math.min(30,Math.max(5,Math.round(totalFootTraffic()/90)));
   const classes=streetBuildings().filter(id=>BUILDINGS[id].traffic);
@@ -29,51 +29,55 @@ function buildingName(id,slot){
   return id===FIRST_STREET && slot==='A' && key==='office'?'新写字楼':BUILDINGS[key]?.name||'学校旧址';
 }
 function mapBuildingHTML(slot){
-  const id=activeStreet(),st=STREETS[id],key=slotBuilding(id,slot),b=BUILDINGS[key];
+  const id=activeStreet(),st=streetLayout(id),key=slotBuilding(id,slot),b=BUILDINGS[key];
   const pos=blockPosition(st.blocks[slot]);
   const numbers=st.neighbors[slot].join('·');
-  const work=state.streets[id].works[slot];
+  const work=state.streets[id].works[slot], level=facilityLevel(id,slot);
   if(!b) return `<button class="district construction" style="${pos}" data-action="open-building" data-building="plot"><b>学校旧址</b><span>施工剩 ${state.plot?.daysLeft||0} 天</span></button>`;
-  return `<button class="district ${key}" style="${pos};--tone:${b.tone}" data-action="open-building" data-slot="${slot}" data-building="${key}">
-    ${SCENES[key]}<b>${buildingName(id,slot)}${work?' · '+work.level:''}</b>
-    <span>${b.safe?'纠纷 −40%':dailyTraffic(id,slot)+' 人/日'}</span><small>邻 ${numbers} 号</small>
+  return `<button class="district ${key} ${slot==='X'||slot==='Y'?'annex-plot':''}" style="${pos};--tone:${b.tone}" data-action="open-building" data-slot="${slot}" data-building="${key}">
+    ${SCENES[key]}<b>${buildingName(id,slot)}${level?' · Lv.'+level:''}${work?' ✦':''}</b>
+    <span>${b.safe?'巡逻 '+(40+level*10)+'%':dailyTraffic(id,slot)+' 人/日'}</span><small>邻 ${numbers} 号</small>
   </button>`;
 }
 function doorHTML(door){
   const shop=shopByDoor(door.id);
-  const pos=blockPosition(STREETS[door.street].blocks[door.id]);
+  const pos=blockPosition(streetLayout(door.street).blocks[door.id]);
   const info=SIZE_TYPES[door.size],name=door.number+'号'+info.name;
   const level={small:1,medium:2,large:4}[door.size];
+  const annex=!!STREET_EXPANSION[door.street].blocks[door.id];
   if(!shop){
     const locked=state.level<level;
-    return `<button aria-label="${name} ${locked?level+'级解锁':'开店'}" class="lot vacant ${locked?'locked':''}" style="${pos}" data-action="open-build" data-door="${door.id}">
+    return `<button aria-label="${name} ${locked?level+'级解锁':'开店'}" class="lot vacant ${annex?'annex-plot ':''}${locked?'locked':''}" style="${pos}" data-action="open-build" data-door="${door.id}">
       <span class="lot-id">${name}</span><b>${locked?level+' 级解锁':'＋ 开店'}</b>
       <small>租 ${money(rentOf({doorId:door.id,size:door.size,rented:true}))}/月</small></button>`;
   }
   const b=bizOf(shop),si=staffInfo(shop);
+  const crowd=streetNetwork(shop,state.shops).competition;
   const issue=!si.specialOk?'缺'+b.special:!si.full?'缺'+(si.slots-si.count)+'人':'';
   const rank=craftRank(shop);
+  const signal=issue||(crowd>=16?'竞争 −'+crowd+'%':'');
   const daily=predictedDaily(shop);
   const short=daily<10000?'¥'+daily:'¥'+(daily/10000).toFixed(1)+'万';
   const title=door.number+'号 · '+b.name;
-  return `<button class="lot trading${door.size==='large'?' large':''}${shop.tracks?.includes(5)?' flagship':''}" data-action="open-shop" data-id="${shop.id}" style="${pos};--tone:${b.color}" aria-label="${title} 每天 ${money(daily)} ${issue}">
+  return `<button class="lot trading${annex?' annex-plot':''}${door.size==='large'?' large':''}${shop.tracks?.includes(5)?' flagship':''}" data-action="open-shop" data-id="${shop.id}" style="${pos};--tone:${b.color}" aria-label="${title} 每天 ${money(daily)} ${signal}">
     <span class="lot-id"><span>${door.number}号 · </span>${b.name}</span>
     <span class="shopfront">${storefront(shop)}</span>
     <b><span class="long-take">${shortMoney(daily)}/日</span><span class="short-take">${short}</span></b>
-    <small class="${issue?'attention':''}">${issue||'繁荣 '+Math.round(shop.prosperity)}<span>${rank?' · '+rank+'点':''}</span></small>
+    <small class="${signal?'attention':''}">${signal||'繁荣 '+Math.round(shop.prosperity)}<span>${rank?' · '+rank+'点':''}</span></small>
   </button>`;
 }
 function mapHeadHTML(){
-  const id=activeStreet(),st=STREETS[id];
+  const id=activeStreet(),st=streetLayout(id);
   const f=fameTierFor(streetFame());
   return `<div class="map-title-wrap"><h2>${st.name}<span class="count-pill">${streetShops().length}/${st.doors.length} 在营</span></h2>
     <span class="map-sub">${st.size}×${st.size} · ${f.name} · 客流 ${fmt(totalFootTraffic())} 人</span></div>
     <div class="map-legend"><div class="today-box"><span>本街上日</span><b>${shortMoney(state.streets[id].todayRevenue)}</b></div>
     <button class="btn tiny cream" data-action="zoom" aria-label="切换地图大小">${state.ui.zoom?'缩小':'放大'}</button>
+    <button class="btn tiny ${state.streets[id].expanded?'cream':'gold'}" data-action="street-expansion" data-street="${id}">${state.streets[id].expanded?'扩建区':'拓展街区'}</button>
     <button class="btn tiny" data-action="city">城市地图</button></div>`;
 }
 function mapGridHTML(){
-  const st=STREETS[activeStreet()];
+  const st=streetLayout();
   const roads=series(st.size**2,n=>{
     const x=n%st.size+1,y=Math.floor(n/st.size)+1;
     if(x!==st.roadX && y!==st.roadY) return '';
@@ -83,14 +87,14 @@ function mapGridHTML(){
   return roads+Object.keys(st.slots).map(mapBuildingHTML).join('')+st.doors.map(doorHTML).join('');
 }
 function openBuildingInfo(key,slot){
-  const id=activeStreet(),st=STREETS[id];
+  const id=activeStreet(),st=streetLayout(id);
   if(key==='plot'){
     openModal(panelHead('学校旧址 · 施工中','还有 '+state.plot.daysLeft+' 天落成')+
       '<div class="info-banner">学生客源已移出本街，1、2 号铺暂时失去紧邻加成。新楼竣工后，两间铺面将迎来办公客群。可提前转行做打字复印或商务快印。</div>');
     return;
   }
   if(!st.slots[slot]||key!==slotBuilding(id,slot)) return;
-  const b=BUILDINGS[key],name=buildingName(id,slot);
+  const b=BUILDINGS[key],name=buildingName(id,slot), f=facilityPlan(id,slot);
   const fit=Object.values(BIZ).filter(x=>x.adapt[key]).sort((a,c)=>c.adapt[key]-a.adapt[key]);
   const works=state.streets[id].works[slot];
   const plans=WORKS[key].map(([title,mode],i)=>{
@@ -108,8 +112,11 @@ function openBuildingInfo(key,slot){
       <span>${shop?bizOf(shop).name+' · 繁荣 '+Math.round(shop.prosperity):'空铺'} ›</span></button>`;
   }).join('');
   openModal(panelHead(name,st.name+' · '+b.group+' · 资金 '+money(state.cash))+
-    `<div class="source-view">${SCENES[key]}<div><b>${b.safe?'联防巡逻 · 纠纷 −40%':'今日客流 '+dailyTraffic(id,slot)+' 人 · 消费力 ×'+b.consume}</b>
+    `<div class="source-view">${SCENES[key]}<div><b>${b.safe?'联防巡逻 · '+(40+10*f.now)+'% 概率提前化解纠纷':'今日客流 '+dailyTraffic(id,slot)+' 人 · 消费力 ×'+b.consume}</b>
       <p>${b.desc}</p>基础人流 ${b.traffic} · 建筑繁荣 ${b.bpros}</div></div>
+      <div class="section-title">设施升级 · 独立于共建</div>
+      <div class="upgrade-row"><div class="upgrade-info"><b>${FACILITY_STAGES[f.now]} · Lv.${f.now}/3</b><span>${facilityBenefit(key)}${key==='school'?'。学校搬迁返还一半设施投入':''}</span></div>
+      <button class="btn teal" data-action="facility" data-slot="${slot}" ${f.reason?'disabled':''}>${f.reason||('升至 '+FACILITY_STAGES[f.next]+' · '+money(f.cost))}</button></div>
       <div class="section-title">街坊共建 · 二选一</div>
       <div class="path-grid">${plans}</div>
       <p class="muted">同一地块仅能选一项，共 3 级。升 2、3 级需本街运营 2、3 家店。${key==='school'?'如遇搬迁，项目终止并退还一半投入。':''}</p>
@@ -127,12 +134,13 @@ function workConfirm(slot,index){
 }
 const CITY_PINS={wutong:[18,76,'school'],station:[81,24,'rail'],mill:[18,24,'factory'],wharf:[75,79,'ferry'],plaza:[49,48,'office']};
 function openCity(id=activeStreet()){
-  const street=STREETS[id];
+  if(!Object.hasOwn(STREETS,id)) return;
+  const street=streetLayout(id);
   if(!street) return;
   const open=state.streets[id];
   const lock=state.level<street.level ? '老板 '+street.level+' 级开放':state.cash<street.cost?'资金不足':'';
   const pins=STREET_IDS.map(k=>{
-    const [x,y,landmark]=CITY_PINS[k],st=STREETS[k];
+    const [x,y,landmark]=CITY_PINS[k],st=streetLayout(k);
     const source=k===FIRST_STREET?(slotBuilding(k,'A')||'home'):landmark;
     return `<button data-action="city" data-street="${k}" class="city-pin ${k===id?'picked':''}" style="left:${x}%;top:${y}%">${SCENES[source]}
       <b>${st.name}</b><small>${state.streets[k]?streetShops(k).length+'/'+st.doors.length+' 店':st.level+' 级'}</small></button>`;
@@ -148,14 +156,14 @@ function openCity(id=activeStreet()){
     }).join('');
   }
   const projects=state.level>=9?'<button class="btn tiny" data-action="monument">世纪工程 ›</button>':'';
-  openModal(panelHead('城南交通图','共 '+STREET_IDS.length+' 街 · '+DOORS.length+' 个门面 · 资金 '+money(state.cash))+
+  openModal(panelHead('城南交通图','共 '+STREET_IDS.length+' 街 · '+(DOORS.length+EXPANSION_DOORS.length)+' 个门面 · 资金 '+money(state.cash))+
     `<div class="city-sheet"><div class="city-map">${cityPlan()}${pins}</div>
     <div class="city-detail" style="--accent:${street.color}">
       <div class="edition">${street.area}　${street.size} × ${street.size}　${street.doors.length} 铺</div>
       <h3>${street.name}</h3><p>${street.intro}</p>
       <div class="breakdown">${Object.keys(street.slots).map(k=>`<span>${buildingName(id,k)}</span>`).join('')}</div>
       <p>月租 ×${street.rent.toFixed(2)} · ${open?'知名度 '+streetFame(id):'入驻费 '+money(street.cost)}</p>
-      ${open?`<button class="btn green wide" data-action="go-street" data-street="${id}">进入${street.name} ›</button>`:
+      ${open?`<button class="btn green wide" data-action="go-street" data-street="${id}">进入${street.name} ›</button><button class="btn cream wide" data-action="street-expansion" data-street="${id}">查看扩建区</button>`:
       `<button class="btn green wide" data-action="open-street" data-street="${id}" ${lock?'disabled':''}>${lock||'入驻 '+money(street.cost)}</button>`}
     </div></div>
     <div class="section-title">联营巴士 ${projects}</div>
@@ -163,4 +171,30 @@ function openCity(id=activeStreet()){
     <div class="modal-actions">${routes||'选择一条营业街，并在另一条街也开店，就能发车。'}</div>
     <div class="section-title">街道账本</div>
     ${streetKeys().map(k=>`<button class="store-line" data-action="go-street" data-street="${k}"><b>${STREETS[k].name} ›</b><span>上日 ${shortMoney(state.streets[k].todayRevenue)}</span><span>上月利润 ${state.streets[k].lastProfit==null?'—':shortMoney(state.streets[k].lastProfit)}</span></button>`).join('')}`);
+}
+
+
+function openExpansion(id=activeStreet()){
+  if(!Object.hasOwn(STREET_EXPANSION,id)) return;
+  const p=expansionPlan(id),street=STREETS[id],done=state.streets[id]?.expanded;
+  const sources=p.sources.map(k=>BUILDINGS[k]);
+  openModal(panelHead(p.name,street.name+' · '+(done?'扩建完成':'街区开发计划'))+
+    `<div class="info-banner">地图 ${street.size}×${street.size} → ${p.size}×${p.size}。向东、向南增设 ${p.doors.length} 间可经营门面，不移动旧铺；新增 2 处可升级的固定设施。</div>
+    <div class="path-grid">${sources.map(b=>`<div class="path-card"><h4>${b.icon} ${b.name}</h4><p>${b.group} · 基础客流 ${b.traffic} 人/日</p><p>${b.desc}</p></div>`).join('')}</div>
+    <p class="muted">条件：老板 ${p.level} 级、本街至少 ${p.shops} 家在营店。开发费 ${money(p.fee)}；当前资金 ${money(state.cash)}。开发后可能触发该街区独有的突发事件。</p>
+    <div class="confirm-actions">${done?`<button class="btn green" data-action="focus-expansion" data-street="${id}">定位新地块</button>`:
+      `<button class="btn green" data-action="do-expand" data-street="${id}" ${p.reason?'disabled':''}>${p.reason||('确认开发 · '+money(p.fee))}</button>`}
+      <button class="btn cream" data-action="city" data-street="${id}">查看城市地图</button></div>`);
+}
+function facilityBenefit(key){
+  return BUILDINGS[key].safe?'每级巡逻提前化解纠纷概率 +10 个百分点，本街知名度 +8':
+    '每级基础客流 +9%，紧邻适配系数 +0.025，本街知名度 +8';
+}
+function confirmFacility(slot){
+  const id=activeStreet(),p=facilityPlan(id,slot);
+  if(!p || p.reason) return;
+  openModal(panelHead(buildingName(id,slot)+' · '+FACILITY_STAGES[p.next],STREETS[id].name)+
+    `<div class="info-banner">${facilityBenefit(p.building)}。投入 ${money(p.cost)}，余 ${money(state.cash-p.cost)}。</div>
+    <div class="confirm-actions"><button class="btn green" data-action="do-facility" data-slot="${slot}">确认升级</button>
+    <button class="btn cream" data-action="open-building" data-building="${p.building}" data-slot="${slot}">返回</button></div>`);
 }

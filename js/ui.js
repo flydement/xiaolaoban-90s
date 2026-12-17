@@ -52,7 +52,7 @@ function openIntro(){
     ${streetPanorama()}
     <p>收音机在播早间新闻，第一班客车刚进站。你把攒下的 <b>¥25,000</b> 揣进上衣口袋，梧桐街有四间小铺正在招租。</p>
     <div class="intro-goal"><b>第一笔生意</b>　点「＋ 开店」挑间小铺，再选一条专线。三天后记得看 BP 机，沈校长有事找你。</div>
-    <div class="intro-badges">5 条街　·　81 个门面　·　45 种生意　·　12 位街坊</div>
+    <div class="intro-badges">5 条街　·　128 个门面　·　50 种生意　·　12 位街坊</div>
     <div class="modal-actions"><button class="btn green" data-action="start-game">选第一间铺子 ›</button>
       <button class="btn" data-action="tour" data-origin="intro">试玩 1998 · 五街全开</button>
       <button class="btn cream" data-action="import-save">导入存档</button><span class="spacer"></span>
@@ -187,11 +187,11 @@ function deskHTML(){
   const streets=STREET_IDS.map(k=>{
     const st=STREETS[k],open=state.streets[k];
     return `<button class="street-tab ${k===id?'here':''}" data-action="${open?'go-street':'city'}" data-street="${k}" style="--street:${st.color}">
-      <b>${st.name}</b><small>${open?streetShops(k).length+'/'+st.doors.length+' 在营':state.level>=st.level?'可入驻':st.level+' 级'}</small></button>`;
+      <b>${st.name}</b><small>${open?streetShops(k).length+'/'+streetLayout(k).doors.length+' 在营':state.level>=st.level?'可入驻':st.level+' 级'}</small></button>`;
   }).join('');
   let news='';
   if(id===FIRST_STREET && state.flags.rumor && !state.flags.schoolMoved){
-    const site=state.buildingIds.filter(k=>k!=='school');
+    const site=streetBuildings().filter(k=>k!=='school');
     const loss=streetShops().reduce((sum,s)=>sum+predictedDaily(s)-predictedDaily(s,site),0);
     news='学校搬迁传闻 · 还剩 '+(MOVE_DAY-state.day)+' 天。若搬迁，今日客流下预计每天少收 '+money(loss)+'。';
   }else if(id===FIRST_STREET && state.plot) news='旧址施工中 · 新写字楼还有 '+state.plot.daysLeft+' 天落成。';
@@ -264,7 +264,7 @@ function tabReportHTML(){
       <div class="sum-cell"><span>累计利润</span><b>${money(state.cumProfit)}</b></div>
       <div class="sum-cell"><span>累计营收</span><b>${money(state.totalRevenue)}</b></div>
       <div class="sum-cell"><span>上日流水</span><b>${money(state.todayRevenue)}</b></div>
-      <div class="sum-cell"><span>在营店铺</span><b>${state.shops.length} / ${DOORS.length}</b></div>
+      <div class="sum-cell"><span>在营店铺</span><b>${state.shops.length} / ${Object.keys(state.streets).reduce((sum,id)=>sum+streetLayout(id).doors.length,0)}</b></div>
     </div>
     <div class="receipt">本月已收 <b>${money(state.monthRevenue)}</b><br>固定费用和已记进货 <b>${money(costs)}</b></div>
     <h4>按街查看 · 本月已收 / 上月利润</h4>
