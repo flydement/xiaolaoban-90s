@@ -45,107 +45,167 @@ function makeCandidates(n){
 }
 function newState(){
   return {
-    version:2, day:0, cash:25000, speed:1, paused:true, level:1,
+    version:3, day:0, cash:25000, speed:1, paused:true, level:1,
     cumProfit:0, totalRevenue:0, todayRevenue:0, monthRevenue:0,
-    shops:[], nextShopId:1,
-    buildingIds:['school','home','office','police'],
-    plot:null,
-    npcs:{principal:{favor:0,lastGiftDay:-99}, director:{favor:0,lastGiftDay:-99}},
+    shops:[], nextShopId:1, streets:{wutong:newStreet()},
+    buildingIds:['school','home','office','police'], plot:null,
+    npcs:newContacts(),mail:{},link:null,monument:0,stamps:{},radioUntil:0,
+    order:null,lastOrder:null,ordersDone:0,
     candidates:makeCandidates(4),
-    effects:[], flags:{}, eventLog:[], monthly:[],
-    nextRandomDay:45, fameBuff:0, selectedShopId:null,
-    closedCosts:0, ledgerVersion:1, ui:{tab:'report'}
+    effects:[],flags:{},eventLog:[],monthly:[],
+    nextRandomDay:45,fameBuff:0,selectedShopId:null,
+    closedCosts:0,ledgerVersion:1,ui:{tab:'home',street:FIRST_STREET,sound:false}
   };
 }
+let storageWarned=false;
 function save(){
-  try{ localStorage.setItem(SAVE_KEY, JSON.stringify(state)); }catch(e){}
+  if(tourReturn) return;
+  try{
+    localStorage.setItem(SAVE_KEY,JSON.stringify(state));
+    storageWarned=false;
+  }catch(e){
+    if(!storageWarned) toast('浏览器未能自动保存，请到说明页导出存档。','warn');
+    storageWarned=true;
+  }
 }
-/* 兼容旧版原型存档：补齐字段、过滤已废弃数据 */
+const numberOr=(n,fallback=0)=>Number.isFinite(n)?n:fallback;
+function bounded(n,min,max){ return Math.min(max,Math.max(min,Math.floor(numberOr(n,min)))); }
+function safeText(str){return String(str??'').replace(/[<>"'&]/g,'').slice(0,320);}
+
 function normalizeState(s){
-  if(!s || typeof s !== 'object' || !Array.isArray(s.shops)) return null;
-  const fresh = newState();
-  s.version = 2;
-  s.closedCosts = Number(s.closedCosts) || 0;
-  // 旧版已在进入当天时记账，跳过一次以避免重复入账。
-  if(!s.ledgerVersion){
-    s.ledgerVersion = 1;
-    s.dayBooked = s.day > 0;
-    if(s.day >= 30) s.shops.forEach(sh=>{
-      if(!sh) return;
-      sh.monthRevenue = 0;
-      sh.partialLedger = true;
-    });
+  if(!s||typeof s!=='object'||!Array.isArray(s.shops)) return null;
+  const fresh=newState();
+  const oldBook=!s.ledgerVersion;
+  s.version=3;
+  s.ledgerVersion=1;
+  s.day=bounded(s.day,0,10000000);
+  s.dayBooked=oldBook?s.day>0:!!s.dayBooked;
+  s.cash=numberOr(s.cash,fresh.cash);
+  s.level=bounded(s.level,1,GOALS.length-1);
+  s.speed=[2,4].includes(s.speed)?s.speed:1;
+  s.paused=s.paused!==false;
+  for(const k of ['closedCosts','cumProfit','totalRevenue','todayRevenue','monthRevenue','fameBuff']) s[k]=numberOr(s[k]);
+  s.flags=typeof s.flags==='object' && s.flags?s.flags:{};
+  s.plot=s.plot?.next ? {name:'学校旧址',next:'office',daysLeft:bounded(s.plot.daysLeft,1,OFFICE_DELAY)} : null;
+  s.buildingIds=s.plot ? ['home','office','police'] :
+    s.flags.officeBuilt ? ['home','office','police','office'] : fresh.buildingIds;
+  const streets={};
+  for(const id of STREET_IDS){
+    const old=s.streets?.[id];
+    if(!old && id!==FIRST_STREET) continue;
+    const st=streets[id]=newStreet();
+    for(const k of ['monthRevenue','todayRevenue','closedCosts']) st[k]=numberOr(old?.[k],id===FIRST_STREET?s[k]:0);
+    st.lastProfit=numberOr(old?.lastProfit,null);
+    st.openedDay=bounded(old?.openedDay,0,s.day);
+    for(const slot of Object.keys(STREETS[id].slots)){
+      const w=old?.works?.[slot];
+      const key=slotBuilding(id,slot,id===FIRST_STREET?s.buildingIds:Object.values(STREETS[id].slots));
+      if(key && w && w.building===key && [0,1].includes(w.index)){
+        st.works[slot]={building:key,index:w.index,level:bounded(w.level,1,3),paid:numberOr(w.paid)};
+      }
+    }
   }
-  s.day = Number.isFinite(s.day) ? s.day : 0;
-  s.cash = Number.isFinite(s.cash) ? s.cash : fresh.cash;
-  s.speed = (s.speed===2 || s.speed===4) ? s.speed : 1;
-  s.paused = typeof s.paused === 'boolean' ? s.paused : true;
-  s.level = Math.max(1, Math.min(5, Number(s.level) || 1));
-  s.cumProfit = Number(s.cumProfit) || 0;
-  s.totalRevenue = Number(s.totalRevenue) || 0;
-  s.todayRevenue = Number(s.todayRevenue) || 0;
-  s.monthRevenue = Number(s.monthRevenue) || 0;
-  s.nextShopId = Number(s.nextShopId) || (s.shops.length + 1);
-  s.buildingIds = Array.isArray(s.buildingIds) ? s.buildingIds.filter(id=>BUILDINGS[id]) : fresh.buildingIds.slice();
-  s.plot = s.plot && s.plot.next ? s.plot : null;
-  s.flags = (s.flags && typeof s.flags === 'object') ? s.flags : {};
-  s.effects = Array.isArray(s.effects) ? s.effects : [];
-  s.eventLog = Array.isArray(s.eventLog) ? s.eventLog : [];
-  s.monthly = Array.isArray(s.monthly) ? s.monthly : [];
-  s.nextRandomDay = Number(s.nextRandomDay) || 45;
-  s.fameBuff = Number(s.fameBuff) || 0;
-  s.selectedShopId = s.selectedShopId || null;
-  s.ui = (s.ui && typeof s.ui === 'object') ? s.ui : {tab:'npcs'};
-  if(!s.ui.tab) s.ui.tab = 'npcs';
-  s.npcs = s.npcs || {};
-  for(const key of ['principal','director']){
-    if(!s.npcs[key]) s.npcs[key] = {favor:0, lastGiftDay:-99};
-    if(!Number.isFinite(s.npcs[key].favor)) s.npcs[key].favor = 0;
-    if(!Number.isFinite(s.npcs[key].lastGiftDay)) s.npcs[key].lastGiftDay = -99;
+  s.streets=streets;
+  const l=s.link;
+  s.link=l && STREET_IDS.includes(l.a) && STREET_IDS.includes(l.b) && streets[l.a] && streets[l.b] &&
+    l.a!==l.b && numberOr(l.until)>s.day ? {a:l.a,b:l.b,until:l.until}:null;
+  s.monument=bounded(s.monument,0,3);
+  s.radioUntil=bounded(s.radioUntil,0,s.day+30);
+  const stamps={};
+  for(const year of Object.keys(MEMORIES)){
+    if(Number.isFinite(s.stamps?.[year]) && +year<=getDate(s.day).year) stamps[year]=bounded(s.stamps[year],0,s.day);
   }
-  s.candidates = Array.isArray(s.candidates) ? s.candidates.filter(c=>c && ROLE_BASE[c.role]) : [];
-  if(!s.candidates.length) s.candidates = makeCandidates(4);
-  s.shops = s.shops.filter(sh=>sh && BIZ[sh.bizId] && doorById(sh.doorId)).map(sh=>{
-    sh.hard = Math.max(0, Math.min(3, Number(sh.hard) || 0));
-    sh.equip = Math.max(0, Math.min(2, Number(sh.equip) || 0));
-    sh.prosperity = Number.isFinite(sh.prosperity) ? sh.prosperity : BIZ[sh.bizId].basePros;
-    sh.repBonus = Number(sh.repBonus) || 0;
-    sh.monthRevenue = Number(sh.monthRevenue) || 0;
-    sh.staff = Array.isArray(sh.staff) ? sh.staff.filter(st=>st && st.name).map(st=>{
-      st.role = ROLE_BASE[st.role] ? st.role : '店员';
-      st.service = Number(st.service) || 70;
-      st.salary = Number(st.salary) || round50(ROLE_BASE[st.role]*1.1);
-      return st;
-    }) : [];
-    sh.rented = sh.rented !== false;
+  s.stamps=stamps;
+  s.order=streets[s.order?.street]?readOrder(s.order,s.day,false):null;
+  s.lastOrder=streets[s.lastOrder?.street]?readOrder(s.lastOrder,s.day,true):null;
+  s.ordersDone=bounded(s.ordersDone,0,10000000);
+  s.ui={tab:['home','npcs','talent','events','report','help'].includes(s.ui?.tab)?s.ui.tab:'home',
+    street:Object.hasOwn(streets,s.ui?.street)?s.ui.street:FIRST_STREET,sound:!!s.ui?.sound};
+  const contacts=newContacts();
+  for(const id of Object.keys(contacts)){
+    const npc=s.npcs?.[id];
+    contacts[id].favor=bounded(npc?.favor,0,100);
+    contacts[id].lastGiftDay=bounded(npc?.lastGiftDay,-99,s.day);
+  }
+  s.npcs=contacts;
+  const mail={};
+  for(const key of STORY_KEYS){
+    const m=s.mail?.[key];
+    if(!m || !['new','active','later','done'].includes(m.status)) continue;
+    mail[key]={status:m.status,from:numberOr(m.from,s.day),until:numberOr(m.until,s.day+30),
+      doneDay:numberOr(m.doneDay),choice:m.choice==='sponsor'?'sponsor':'complete'};
+  }
+  s.mail=mail;
+  s.effects=(Array.isArray(s.effects)?s.effects:[]).filter(e=>e && e.untilDay>s.day && Number.isFinite(e.mult)).map(e=>({
+    label:safeText(e.label),street:STREET_IDS.includes(e.street)?e.street:null,biz:Array.isArray(e.biz)?e.biz:null,
+    mult:e.mult,untilDay:numberOr(e.untilDay)
+  }));
+  s.monthly=(Array.isArray(s.monthly)?s.monthly:[]).filter(Boolean).slice(0,24).map(m=>({
+    label:safeText(m.label),rev:numberOr(m.rev),exp:numberOr(m.exp),profit:numberOr(m.profit)
+  }));
+  s.eventLog=(Array.isArray(s.eventLog)?s.eventLog:[]).filter(Boolean).slice(-80).map(l=>({
+    day:numberOr(l.day),date:safeText(l.date),type:safeText(l.type),text:safeText(l.text)
+  }));
+  s.nextRandomDay=numberOr(s.nextRandomDay,45);
+  function staff(p){
+    const role=Object.hasOwn(ROLE_BASE,p.role)?p.role:'店员';
+    return {name:safeText(p.name),role,service:bounded(numberOr(p.service,70),1,100),
+      salary:bounded(numberOr(p.salary,round50(ROLE_BASE[role]*1.1)),50,50000)};
+  }
+  const taken=new Set();
+  s.candidates=Array.isArray(s.candidates)?s.candidates.filter(c=>c?.name).slice(0,4).map(c=>{
+    const id=/^c[0-9]{1,12}$/.test(c.id) && !taken.has(c.id)?c.id:'c'+candSeq++;
+    candSeq=Math.max(candSeq,Number(id.slice(1))+1);
+    taken.add(id);
+    return {...staff(c),id};
+  }):fresh.candidates;
+  const used=new Set(), ids=new Set();
+  s.nextShopId=bounded(s.nextShopId,1,1e7);
+  s.shops=s.shops.filter(sh=>{
+    if(!sh || !Object.hasOwn(BIZ,sh.bizId)||!Object.hasOwn(DOOR_INDEX,sh.doorId)||used.has(sh.doorId)) return false;
+    const door=doorById(sh.doorId);
+    if(door.size!==BIZ[sh.bizId].size||!streets[door.street]) return false;
+    used.add(sh.doorId);
+    return true;
+  }).map(sh=>{
+    if(!Number.isSafeInteger(sh.id)||sh.id<1||ids.has(sh.id)) sh.id=s.nextShopId;
+    ids.add(sh.id);
+    s.nextShopId=Math.max(s.nextShopId,sh.id+1);
+    sh.size=doorById(sh.doorId).size;
+    sh.builtDay=bounded(sh.builtDay,0,s.day);
+    sh.hard=bounded(sh.hard,0,3);
+    sh.equip=bounded(sh.equip,0,2);
+    const first=bounded(sh.tracks?.[0],0,5);
+    sh.tracks=[first,bounded(sh.tracks?.[1],0,Math.min(5,TRACK_LIMIT-first))];
+    sh.priceMode=['premium','value'].includes(sh.priceMode)?sh.priceMode:'standard';
+    sh.prosperity=Math.min(100,Math.max(0,numberOr(sh.prosperity,BIZ[sh.bizId].basePros)));
+    sh.repBonus=bounded(sh.repBonus,0,10);
+    sh.partialLedger=!!sh.partialLedger || (oldBook && s.day>=30);
+    sh.monthRevenue=oldBook && s.day>=30?0:numberOr(sh.monthRevenue);
+    sh.monthStock=numberOr(sh.monthStock);
+    sh.lastProfit=numberOr(sh.lastProfit,null);
+    sh.staff=Array.isArray(sh.staff)?sh.staff.filter(p=>p?.name).slice(0,SIZE_TYPES[sh.size].slots).map(staff):[];
+    sh.rented=sh.rented!==false;
     return sh;
   });
+  if(!s.shops.some(shop=>shop.id===s.selectedShopId && shopStreet(shop)===s.ui.street)) s.selectedShopId=null;
   return s;
 }
 function load(){
-  try{
-    const raw = localStorage.getItem(SAVE_KEY);
-    if(raw){
-      const s = normalizeState(JSON.parse(raw));
-      if(s) return s;
-    }
-    const legacy = localStorage.getItem(LEGACY_SAVE_KEY);
-    if(legacy){
-      const s = normalizeState(JSON.parse(legacy));
-      if(s){
-        try{ localStorage.setItem(SAVE_KEY, JSON.stringify(s)); }catch(e){}
-        return s;
-      }
-    }
-  }catch(e){}
+  for(const key of [SAVE_KEY,PREVIOUS_SAVE_KEY,LEGACY_SAVE_KEY]){
+    try{
+      const raw=localStorage.getItem(key);
+      const loaded=raw && normalizeState(JSON.parse(raw));
+      if(loaded) return loaded;
+    }catch(e){ /* 独立尝试上一版，读取时不覆盖原档。 */ }
+  }
   return null;
 }
-
 /* ============================================================
    计算
    ============================================================ */
 function bizOf(shop){ return BIZ[shop.bizId]; }
-function doorById(id){ return DOORS.find(d=>d.id===id); }
+function doorById(id){ return DOOR_INDEX[id]; }
 function shopByDoor(id){ return state.shops.find(s=>s.doorId===id); }
 function findShop(id){ return state.shops.find(s=>s.id===id); }
 
@@ -156,26 +216,22 @@ function fameTierFor(pts){
   const next = FAME_TIERS[idx+1] ? FAME_TIERS[idx+1].min : null;
   return {idx, name:t.name, bonus:t.bonus, min:t.min, next};
 }
-function famePoints(buildings=state.buildingIds, shops=state.shops){
-  let pts = state.fameBuff || 0;
+function famePoints(buildings=streetBuildings(),shops=streetShops(),id=activeStreet()){
+  let pts = id===FIRST_STREET?state.fameBuff:0;
   for(const s of shops){
     const w = s.size==='small' ? 1 : (s.size==='medium' ? 1.5 : 2.5);
-    pts += Math.max(0, s.prosperity) * w;
+    pts += Math.max(0,s.prosperity)*w;
   }
-  for(const id of buildings){ pts += BUILDINGS[id].bpros * 0.5; }
-  return Math.max(0, Math.round(pts));
+  for(const key of buildings) pts+=BUILDINGS[key].bpros*.5;
+  if(shops.length) pts+=favorRate('reporter',20,15)+state.monument*12+Object.keys(state.stamps).length*5;
+  for(const [slot,w] of Object.entries(state.streets[id]?.works||{})){
+    if(slotBuilding(id,slot,buildings)===w.building) pts+=w.level*12;
+  }
+  return Math.max(0,Math.round(pts));
 }
-const GOALS = [
-  null, null,
-  {shops:2, fame:100, profit:20000},
-  {shops:3, fame:400, profit:80000},
-  {shops:5, fame:800, profit:250000},
-  {shops:6, fame:1200, profit:800000}
-];
 function eligibleLevel(){
-  const f = famePoints();
-  return GOALS.reduce((lv,g,i)=>g && state.shops.length>=g.shops &&
-    f>=g.fame && state.cumProfit>=g.profit ? i : lv, 1);
+  const progress=cityProgress();
+  return GOALS.reduce((lv,g,i)=>g && Object.entries(g).every(([k,n])=>progress[k]>=n)?i:lv,1);
 }
 function npcFavorName(v){
   if(v>=80) return '盟友';
@@ -185,9 +241,9 @@ function npcFavorName(v){
 }
 function rentOf(shop){
   if(!shop.rented) return 0;
-  let r = SIZE_TYPES[shop.size].rent;
-  if(state.npcs.director.favor>=80) r = Math.round(r*0.9);
-  return r;
+  const id=shop.doorId?shopStreet(shop):activeStreet();
+  const discount=favorRate('director',0,10)+favorRate('landlord',5,5)+(workBreakdown(id).rent||0)*8;
+  return Math.round(SIZE_TYPES[shop.size].rent*STREETS[id].rent*(1-discount/100));
 }
 function staffInfo(shop){
   const b = bizOf(shop);
@@ -199,102 +255,137 @@ function staffInfo(shop){
   if(!specialOk) f *= 0.72;
   return {count:n, slots, ratio, full:n>=slots, specialOk, f};
 }
-function schoolSlotState(){
-  if(state.buildingIds.indexOf('school')!==-1) return 'school';
-  if(state.plot) return 'plot';
-  if(state.flags.officeBuilt) return 'office';
-  return 'empty';
+function adjacentBuildingId(doorId,buildings){
+  const door=doorById(doorId);
+  const slot=DOOR_SLOT[doorId];
+  return slot?slotBuilding(door.street,slot,buildings):null;
 }
-function adjacentBuildingId(doorId, buildings=state.buildingIds){
-  const slot = DOOR_SLOT[doorId];
-  if(slot==='slotA'){
-    if(buildings.includes('school')) return 'school';
-    return buildings.filter(id=>id==='office').length>1 ? 'office' : null;
+function adjacencyBonus(shop,buildings){
+  const rate=bizOf(shop).adapt[adjacentBuildingId(shop.doorId,buildings)];
+  return rate ? .12*rate:0;
+}
+function totalFootTraffic(id=activeStreet(),day=state.day){
+  return 150+Object.keys(STREETS[id].slots).reduce((n,slot)=>n+dailyTraffic(id,slot,day),0);
+}
+function envIndex(shop, buildings=shopBuildings(shop), day=state.day){
+  const b=bizOf(shop),id=shopStreet(shop);
+  let total=0;
+  for(const slot of Object.keys(STREETS[id].slots)){
+    const key=slotBuilding(id,slot,buildings);
+    if(b.adapt[key]) total+=dailyTraffic(id,slot,day,buildings)*b.adapt[key]*BUILDINGS[key].consume;
   }
-  return buildings.includes(slot) ? slot : null;
+  // 同类客群有交叉，防止叠加六个来源时流水失控。
+  const weighted=total/1000;
+  return Math.max(.15,Math.min(weighted,1.65+Math.max(0,weighted-1.65)*.45)+adjacencyBonus(shop,buildings));
 }
-function adjacencyBonus(shop, buildings){
-  const rate = bizOf(shop).adapt[adjacentBuildingId(shop.doorId, buildings)];
-  return rate ? 0.12 * rate : 0;
+function activeEffects(day=state.day){
+  return state.effects.filter(e=>e.untilDay>day);
 }
-function totalFootTraffic(){
-  let t = 150;
-  for(const id of state.buildingIds) t += BUILDINGS[id].traffic;
-  return t;
-}
-function envIndex(shop, buildings=state.buildingIds){
-  const b = bizOf(shop);
-  let total = 0;
-  for(const id of buildings){
-    const bd = BUILDINGS[id];
-    const ad = b.adapt[id];
-    if(ad) total += bd.traffic * ad * bd.consume;
-  }
-  return Math.max(0.15, total/1000 + adjacencyBonus(shop, buildings));
-}
-function activeEffects(){
-  return (state.effects||[]).filter(e=>e.untilDay > state.day);
-}
-function eventMult(shop){
-  let m = 1;
-  for(const e of activeEffects()){
-    if(!e.biz || e.biz.indexOf(shop.bizId)!==-1) m *= e.mult;
+function eventMult(shop,day=state.day){
+  let m=1;
+  for(const e of activeEffects(day)){
+    if(e.street && e.street!==shopStreet(shop)) continue;
+    if(!e.biz || e.biz.includes(shop.bizId)) m*=e.mult;
   }
   return m;
 }
 function serviceBonusOf(shop){
   if(!shop.staff.length) return 0;
-  const avg = shop.staff.reduce((a,x)=>a+x.service,0)/shop.staff.length;
-  return Math.min(15, Math.round(avg*0.15));
+  const avg=shop.staff.reduce((a,x)=>a+x.service,0)/shop.staff.length;
+  return Math.min(15,Math.round(avg*.15));
+}
+const PRICES = {
+  value:{name:'薄利',price:.86,pros:5},
+  standard:{name:'平价',price:1,pros:0},
+  premium:{name:'精品',price:1.25,pros:-3}
+};
+function priceInfo(shop){
+  const mode=shop.priceMode||'standard';
+  const option=PRICES[mode];
+  const upscale=serviceBonusOf(shop)>=12 && staffInfo(shop).specialOk && shop.hard>=2;
+  const neighborhood=shopBuildings(shop).some(k=>['market','home','factory','school','college'].includes(k));
+  const count=mode==='premium'?(upscale ? .93:.63):mode==='value'?(neighborhood?1.28:1.16):1;
+  return {...option,count};
 }
 function prosperityTarget(shop){
-  const b = bizOf(shop);
-  const base = b.basePros + HARD[shop.hard||0].bonus + EQUIP[shop.equip||0].bonus;
-  return Math.max(0, Math.min(100, base + (shop.rented ? 0 : 2) + serviceBonusOf(shop) + (shop.repBonus||0)));
+  const b=bizOf(shop);
+  const w=workBreakdown(shopStreet(shop));
+  const base=b.basePros+HARD[shop.hard].bonus+EQUIP[shop.equip].bonus+routeTotals(shop).bonus;
+  const extra=priceInfo(shop).pros+(w.regular||0)*3+(w.safe||0)*2;
+  return Math.max(0,Math.min(100,base+extra+(shop.rented?0:2)+serviceBonusOf(shop)+(shop.repBonus||0)));
 }
-function predictedDaily(shop, buildings=state.buildingIds, shops=state.shops){
-  const b = bizOf(shop);
-  const env = envIndex(shop, buildings);
-  const prosF = 0.5 + Math.max(0, Math.min(100, shop.prosperity))/100;
-  const fameF = 1 + fameTierFor(famePoints(buildings, shops)).bonus;
-  const hardF = HARD[shop.hard||0].price;
-  const equipF = 1 + EQUIP[shop.equip||0].conv;
-  const si = staffInfo(shop);
-  const schoolBonus = (b.adapt.school && buildings.indexOf('school')!==-1 && state.npcs.principal.favor>=50) ? 1.08 : 1;
-  const ev = eventMult(shop);
-  const raw = b.traffic * b.conv * b.price * env * prosF * fameF * hardF * equipF * ev * si.f * ((b.special && si.specialOk)?1.1:1) * schoolBonus;
-  return Math.max(0, Math.round(raw));
+function quoteContext(shop,buildings=shopBuildings(shop),shops=state.shops){
+  const id=shopStreet(shop), b=bizOf(shop), si=staffInfo(shop);
+  const network=streetNetwork(shop,shops);
+  const fame=fameTierFor(streetFame(id,shops,buildings)).bonus;
+  const social=socialRate(shop,buildings,network);
+  const pros=.5+shop.prosperity/100;
+  const price=priceInfo(shop);
+  const base=b.traffic*b.conv*b.price*pros*(1+fame)*HARD[shop.hard].price*(1+EQUIP[shop.equip].conv)*
+    si.f*(b.special && si.specialOk?1.1:1)*price.price*price.count;
+  return {id,b,buildings,shops,network,fame,social,price,base};
+}
+function dayQuote(shop,day=state.day,ctx=quoteContext(shop),advert=1){
+  const {id,buildings,shops,network,social,base}=ctx;
+  const env=envIndex(shop,buildings,day);
+  const craft=routeTotals(shop,buildings,shops,day).rate;
+  const work=workRate(shop,day,buildings);
+  const link=linkRate(id,day);
+  const era=eraRate(shop,day), season=seasonRate(shop,day), event=eventMult(shop,day);
+  const market=1+(network.chain+network.referral-network.competition+social+work+link)/100;
+  const daily=Math.round(base*env*(1+craft/100)*market*event*advert*(1+(era+season)/100));
+  return {daily:Math.max(0,daily),env,craft,work,link,era,season,event};
+}
+function predictedDaily(shop,buildings,shops){
+  return dayQuote(shop,state.day,quoteContext(shop,buildings,shops)).daily;
+}
+const STOCK_RATES={retail:.42,trade:.14,eat:.31,play:.11,tech:.36,service:.25};
+function stockRate(shop,network=streetNetwork(shop,state.shops)){
+  const saving=network.supply+favorRate('supplier',15,10)+hasMode(shop,'industry')*3;
+  return STOCK_RATES[bizOf(shop).sector]*(1-saving/100)/priceInfo(shop).price;
+}
+function monthlyFixed(shop){
+  const b=bizOf(shop);
+  const wages=Math.round(shop.staff.reduce((a,x)=>a+x.salary,0)*(1-favorRate('foreman',0,5)/100));
+  const util=Math.round(b.build*.01*(1-(workBreakdown(shopStreet(shop)).supply||0)*.12));
+  const maint=Math.round(b.build*EQUIP[shop.equip].maint*(1-hasMode(shop,'mechanic')*.14));
+  return rentOf(shop)+wages+util+maint+routeTotals(shop).fee;
 }
 function monthlyCostEstimate(shop){
-  const b = bizOf(shop);
-  const wages = shop.staff.reduce((a,x)=>a+x.salary,0);
-  const util = Math.round(b.build*0.01);
-  const maint = Math.round(b.build*EQUIP[shop.equip||0].maint);
-  return rentOf(shop) + wages + util + maint;
+  return forecast(shop).cost;
 }
-// 试算时同时替换门面与周边建筑，避免遗漏跨档加成，不写入存档。
+// 静态试算保留当前人手、口碑与街景，逐日模拟下一个 30 天的日历、季节和到期效果。
 function forecast(shop){
-  const shops = state.shops.filter(s=>s.doorId!==shop.doorId).concat(shop);
-  const daily = predictedDaily(shop, state.buildingIds, shops);
-  const cost = monthlyCostEstimate(shop);
-  const result = {daily, cost, profit:daily*30-cost};
-  if((state.flags.rumor && !state.flags.schoolMoved) || state.plot){
-    const site = state.buildingIds.filter(id=>id!=='school');
-    result.site = predictedDaily(shop, site, shops);
-    result.office = predictedDaily(shop, [...site,'office'], shops);
+  const shops=state.shops.filter(s=>s.doorId!==shop.doorId).concat(shop);
+  const buildings=shopBuildings(shop);
+  const ctx=quoteContext(shop,buildings,shops);
+  const daily=dayQuote(shop,state.day,ctx).daily;
+  let revenue=0,stock=0;
+  const rate=stockRate(shop,ctx.network);
+  for(let i=0;i<30;i++){
+    const r=dayQuote(shop,state.day+i,ctx).daily;
+    revenue+=r;
+    stock+=Math.round(r*rate);
+  }
+  const fixed=monthlyFixed(shop),cost=fixed+stock;
+  const result={daily,cost,stock,fixed,revenue,profit:revenue-cost};
+  if(ctx.id===FIRST_STREET && ((state.flags.rumor && !state.flags.schoolMoved) || state.plot)){
+    const site=buildings.filter(id=>id!=='school');
+    result.site=predictedDaily(shop,site,shops);
+    result.office=predictedDaily(shop,[...site,'office'],shops);
   }
   return result;
 }
-function businessPlan(door, biz, old){
-  const shop = old
-    ? {...old, bizId:biz.id, equip:0, repBonus:0, prosperity:biz.basePros}
-    : {doorId:door.id, size:door.size, bizId:biz.id, rented:true, hard:0, equip:0,
-       prosperity:biz.basePros, repBonus:0, staff:[{role:'店员',service:70,salary:600}], monthRevenue:0};
-  return {biz, shop, ...forecast(shop)};
+function businessPlan(door,biz,old){
+  const initial=old||{doorId:door.id,size:door.size,rented:true,hard:0,
+    staff:[{role:'店员',service:70,salary:600}],monthRevenue:0,monthStock:0};
+  const shop={...initial,bizId:biz.id,equip:0,repBonus:0,prosperity:biz.basePros,priceMode:'standard',
+    tracks:[0,0],builtDay:state.day};
+  return {biz,shop,...forecast(shop)};
 }
 function logEvent(type, text){
   state.eventLog.push({day:state.day, date:getDate(state.day).str, type, text});
-  if(state.eventLog.length>60) state.eventLog = state.eventLog.slice(-60);
+  if(state.eventLog.length>80) state.eventLog = state.eventLog.slice(-80);
 }
 function toast(msg, kind){
   const box = document.getElementById('toasts');
@@ -315,10 +406,11 @@ function hardCostOf(shop, nextLv){
 function equipCostOf(shop, nextLv){
   return round50(bizOf(shop).build * EQUIP[nextLv].costMult);
 }
+function staffTerms(role){
+  return {role,service:72,salary:round50(ROLE_BASE[role]*1.1)};
+}
 function makeGenericStaff(role){
-  const service = 72;
-  const salary = round50(ROLE_BASE[role]*1.1);
-  return {name:randName(), role, service, salary};
+  return {name:randName(),...staffTerms(role)};
 }
 function checkLevel(){
   const lv = eligibleLevel();
@@ -335,9 +427,15 @@ function checkLevel(){
    ============================================================ */
 function processDay(){
   let total = 0;
+  for(const st of Object.values(state.streets)) st.todayRevenue=0;
   for(const s of state.shops){
     const rev = predictedDaily(s);
+    if(state.order && orderSales(state.order,s)) state.order.sales+=rev;
     s.monthRevenue = (s.monthRevenue||0) + rev;
+    s.monthStock=(s.monthStock||0)+Math.round(rev*stockRate(s));
+    const street=state.streets[shopStreet(s)];
+    street.todayRevenue+=rev;
+    street.monthRevenue+=rev;
     total += rev;
   }
   state.todayRevenue = total;
@@ -351,9 +449,16 @@ function settleMonth(){
   const mIdx = Math.floor(endedDay/30);
   const ml = monthLabelFromIndex(mIdx);
   let exp = state.closedCosts;
+  for(const st of Object.values(state.streets)){
+    st.lastProfit=st.monthRevenue-st.closedCosts;
+    st.monthRevenue=0;
+    st.closedCosts=0;
+  }
   state.closedCosts = 0;
   for(const s of state.shops){
-    const cost = monthlyCostEstimate(s);
+    const cost = monthlyFixed(s)+(s.monthStock||0);
+    state.streets[shopStreet(s)].lastProfit-=cost;
+    s.monthStock=0;
     exp += cost;
     s.lastProfit = s.partialLedger ? null : s.monthRevenue - cost;
     delete s.partialLedger;
@@ -390,7 +495,15 @@ function advanceDay(){
   state.dayBooked = false;
   state.day++;
   if(state.day % 30 === 0) settleMonth();
+  state.effects=activeEffects();
+  if(state.link?.until<=state.day){
+    logEvent('联动','联营巴士本期结束，可重新选择两街。');
+    state.link=null;
+  }
+  closeOrder();
+  publishNews();
   checkScheduled();
+  postLetters();
   if(!modalOpen) maybeRandomEvent();
   checkLevel();
   save();
@@ -420,6 +533,13 @@ function checkScheduled(){
     state.buildingIds = state.buildingIds.filter(id=>id!=='school');
     state.plot = {name:'学校旧址', daysLeft:OFFICE_DELAY, next:'office'};
     state.flags.schoolMoved = true;
+    const w=state.streets.wutong.works.A;
+    if(w){
+      const refund=Math.round(w.paid*.5);
+      state.cash+=refund;
+      delete state.streets.wutong.works.A;
+      logEvent('共建','学校搬迁，返还共建款 '+money(refund)+'。');
+    }
     logEvent('环境', '学校搬迁：学校建筑组移出梧桐街，原址进入施工期，依赖学校的店铺客流明显下滑。');
     presentStreetChange('school_move');
     return;
@@ -441,14 +561,22 @@ function maybeRandomEvent(){
   if(state.day < state.nextRandomDay) return;
   if(state.day >= MOVE_DAY-6 && state.day <= MOVE_DAY+3) return;
   if(state.day >= MOVE_DAY+OFFICE_DELAY-4 && state.day <= MOVE_DAY+OFFICE_DELAY+4) return;
-  const pool = ['inspection','typhoon','fad','dispute'].filter(x=>x!==state.flags.lastRandom);
+  if(!state.shops.length) return;
+  const scenes=availableScenes();
+  const pool=['inspection','typhoon','fad','dispute',...(scenes.length?['local','local','local','local']:[])].filter(x=>x!==state.flags.lastRandom);
   const id = pool[randInt(0,pool.length-1)];
   state.flags.lastRandom = id;
   state.nextRandomDay = state.day + 44 + randInt(0,18);
-  if(id==='inspection') presentInspection();
+  if(id==='local') presentScene(scenes[randInt(0,scenes.length-1)]);
+  else if(id==='inspection') presentInspection();
   else if(id==='typhoon') presentTyphoon();
   else if(id==='fad') presentFad();
-  else presentDispute();
+  else {
+    const shop=state.shops[randInt(0,state.shops.length-1)];
+    if(shopBuildings(shop).includes('police') && Math.random()<.4){
+      logEvent('联防',shopLabel(shop)+'门前有人吵闹，派出所巡逻队及时劝开了。');
+    }else presentDispute(shop.id);
+  }
 }
 
 function presentRumor(){
@@ -480,13 +608,14 @@ function presentInspection(){
 }
 
 function presentTyphoon(){
-  const canPrep = state.cash>=200;
+  const price=state.npcs.police.favor>=80?0:200;
+  const canPrep=state.cash>=price;
   presentEvent({
     id:'typhoon', icon:'🌀', kicker:'突发状况',
     title:'台风要来了',
     body:'气象台挂起台风预警，街上的招牌哐当作响，行人都缩着脖子往家赶。今晚这场台风来者不善。',
     choices:[
-      {choice:'prep', label:'提前加固门窗、收好招牌（-¥200）', note:canPrep?'花小钱免大损失，安稳过夜':'资金不足，拿不出加固费', disabled:!canPrep},
+      {choice:'prep', label:price?'提前加固门窗、收好招牌（-¥200）':'联防队免费帮忙加固门窗', note:canPrep?'花小钱免大损失，安稳过夜':'资金不足，拿不出加固费', disabled:!canPrep},
       {choice:'ignore', label:'不管它，照常营业', note:'60% 概率损失 ¥500~¥1,500，随机一家店繁荣 -8'}
     ]
   });
@@ -507,22 +636,25 @@ function presentFad(saved){
   });
 }
 
-function presentDispute(){
-  const canGuard = state.cash>=300;
+function presentDispute(savedId){
+  const shop=findShop(savedId)||state.shops[randInt(0,state.shops.length-1)];
+  const street=shop?shopStreet(shop):FIRST_STREET;
+  const free=state.npcs.police.favor>=50 || !!workBreakdown(street).safe;
+  const canGuard=free||state.cash>=300;
   presentEvent({
-    id:'dispute', icon:'🚨', kicker:'突发状况',
+    id:'dispute',shopId:shop?.id,free,icon:'🚨',kicker:shop?shopLabel(shop):'突发状况',
     title:'有人在店门口闹事',
     body:'几个醉汉在门口吵起来，围观的人堵住了半条街，客人都不敢进门。再不管管，今晚的生意就黄了。',
     choices:[
-      {choice:'guard', label:'请派出所来巡防（-¥300）', note:canGuard?'民警很快到场，事情平息':'资金不足', disabled:!canGuard},
-      {choice:'ignore', label:'自认倒霉，等他们散', note:'损失 ¥300~¥800，随机一家店繁荣 -8'}
+      {choice:'guard', label:free?'请联防队免费出面':'请派出所来巡防（-¥300）', note:canGuard?'民警很快到场，事情平息':'资金不足', disabled:!canGuard},
+      {choice:'ignore', label:'自认倒霉，等他们散', note:'该店损失 ¥300~¥800，繁荣 −8'}
     ]
   });
 }
 
 function presentEvent(evt){
   pendingEvent = evt;
-  state.decision = {id:evt.id, fad:RANDOM_FADS.indexOf(pendingFad)};
+  state.decision={id:evt.id,fad:RANDOM_FADS.indexOf(pendingFad),scene:evt.scene,shopId:evt.shopId};
   const choices = evt.choices.map(c=>{
     return '<button class="choice-btn" data-action="event-choice" data-choice="' + c.choice + '" ' + (c.disabled?'disabled':'') + '>' +
       '<span class="choice-label">' + c.label + '</span>' +
@@ -538,10 +670,12 @@ function presentEvent(evt){
 
 function resolveEvent(choice){
   const evt = pendingEvent;
-  if(!evt) return;
+  if(!evt || !evt.choices.some(c=>c.choice===choice && !c.disabled)) return;
   pendingEvent = null;
   delete state.decision;
-  if(evt.id === 'inspection'){
+  if(evt.id==='local'){
+    settleScene(evt.scene,choice);
+  } else if(evt.id === 'inspection'){
     if(choice === 'fix'){
       if(state.cash>=300){ state.cash-=300; logEvent('事件','消防整改通过，花了 ¥300 换灭火器、理电线。'); toast('整改完成，检查通过','ok'); }
     } else if(choice === 'director'){
@@ -557,7 +691,8 @@ function resolveEvent(choice){
     }
   } else if(evt.id === 'typhoon'){
     if(choice === 'prep'){
-      if(state.cash>=200){ state.cash-=200; logEvent('事件','台风夜稳住了，花了 ¥200 加固门窗。'); toast('加固及时，安稳过夜','ok'); }
+      const price=state.npcs.police.favor>=80?0:200;
+      state.cash-=price; logEvent('事件','台风夜稳住了，加固门窗花费 '+money(price)+'。'); toast('加固及时，安稳过夜','ok');
     } else if(choice === 'ignore'){
       if(Math.random()<0.6){
         const loss = randInt(500,1500);
@@ -586,11 +721,13 @@ function resolveEvent(choice){
     pendingFad = null;
   } else if(evt.id === 'dispute'){
     if(choice === 'guard'){
-      if(state.cash>=300){ state.cash-=300; logEvent('事件','请派出所民警来巡防，门口很快恢复了秩序。'); toast('民警到场，事情平息了','ok'); }
+      state.cash-=evt.free?0:300; logEvent('事件','请民警巡防，纠纷平息。'); toast('民警到场，事情平息了','ok');
     } else if(choice === 'ignore'){
       const loss = randInt(300,800);
       state.cash -= loss;
-      const n = hurtRandomShop(8);
+      const shop=findShop(evt.shopId);
+      if(shop) shop.prosperity=Math.max(0,shop.prosperity-8);
+      const n=shop?shopLabel(shop):'';
       logEvent('事件','门口闹事没人管，损失 ¥' + fmt(loss) + (n?'，'+n+'的繁荣度 -8':'') + '。');
       toast('闹事造成损失 ¥' + fmt(loss),'warn');
     }
@@ -602,6 +739,7 @@ function resolveEvent(choice){
     toast('写字楼落成，办公客的生意要来了','ok');
   }
   closeModal();
+  postLetters();checkLevel();
   save();
   render();
 }
@@ -612,7 +750,8 @@ function restoreDecision(){
   switch(d.id){
     case 'inspection': return presentInspection();
     case 'typhoon': return presentTyphoon();
-    case 'dispute': return presentDispute();
+    case 'dispute': return presentDispute(d.shopId);
+    case 'local': if(Object.hasOwn(SCENES_BY_STREET,d.scene)) return presentScene(d.scene);break;
     case 'fad': return presentFad(RANDOM_FADS[d.fad]);
     case 'rumor': return presentRumor();
     case 'school_move':

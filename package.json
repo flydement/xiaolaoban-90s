@@ -1,10 +1,12 @@
 {
   "name": "xiaolaoban-90s",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
-  "description": "小老板：一条街的 90 年代 —— 90 年代复古街区经营策略游戏本地版",
+  "description": "小老板：一条街的 90 年代 · 城南五街经营策略游戏",
   "scripts": {
-    "test": "node tests/check.mjs && node tests/game.mjs",
-    "serve": "python3 -m http.server 8080"
+    "test": "node tests/check.mjs && node tests/game.mjs && node tests/city.mjs && node tests/stories.mjs && node tests/campaign.mjs",
+    "test:browser": "node tests/browser.cjs",
+    "serve": "python3 -m http.server 8080 --bind 127.0.0.1",
+    "build": "node scripts/build.mjs"
   }
 }

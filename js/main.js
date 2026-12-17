@@ -43,6 +43,11 @@ function render(){
   if(!renderCache || !document.getElementById('hud') || !document.getElementById('mapGrid')){
     mountApp();
   }
+  const stage=document.querySelector('.map-stage');
+  const st=STREETS[activeStreet()];
+  stage.style.setProperty('--grid-size',st.size);
+  stage.dataset.size=st.size;
+  stage.classList.toggle('zoom',!!state.ui.zoom);
   setRegionHTML('desk', deskHTML(), 'desk');
   setRegionHTML('hud', headerHTML(), 'hud');
   setRegionHTML('mapHead', mapHeadHTML(), 'mapHead');
@@ -109,14 +114,16 @@ function exportSave(){
 }
 
 function handleImportFile(file){
-  if(!file) return;
+  if(!file || tourReturn) return;
   const reader = new FileReader();
   reader.onload = function(){
+    if(tourReturn) return;
     try{
       const raw = JSON.parse(String(reader.result));
       const normalized = normalizeState(raw);
       if(!normalized){ toast('这个文件不是有效的小老板存档','warn'); return; }
       state = normalized;
+      postLetters();
       state.paused = true;
       save();
       closeModal();
@@ -129,18 +136,149 @@ function handleImportFile(file){
   reader.readAsText(file);
 }
 
+function showTab(tab){
+  if(modalOpen) closeModal();
+  state.ui.tab=tab;
+  save();render();
+  document.getElementById('tabBody').scrollTop=0;
+  if(window.matchMedia('(max-width:880px) and (orientation:portrait)').matches)
+    document.getElementById('sideTabs').scrollIntoView({block:'start'});
+}
+function moveToStreet(id){
+  if(!selectStreet(id)) return;
+  state.ui.zoom=false;
+  if(modalOpen) closeModal();
+  save();render();
+  const pane=document.querySelector('.map-scroll');
+  pane.scrollTo(0,0);
+  if(state.ui.tab!=='report' && pane.getBoundingClientRect().top<0)
+    document.getElementById('mainCol').scrollIntoView({block:'start'});
+}
+function afterAction(fn,feedback){
+  if(!fn()) return;
+  postLetters();
+  checkLevel();
+  save();render();
+  if(feedback) feedback();
+}
+function fastForward(month=false,target=null){
+  if(!state.shops.length || modalOpen) return;
+  const days=target==null?(month?30:7):bounded(target-state.day,0,30);
+  state.paused=true;
+  acc=0;
+  let due;
+  for(let i=0;i<days;i++){
+    const start=state.day;
+    advanceDay();
+    const letters=pendingLetters();
+    due=letters.find(k=>state.mail[k].until===state.day+1);
+    if(modalOpen || due || (target==null && (state.day%30===0 || (!month && letters.some(k=>state.mail[k].from>start))))) break;
+  }
+  if(due) toast(storyInfo(due).person.name+'的委托今天截止，别忘了回电。','warn');
+  save();
+  render();
+}
+function handleCityAction(action,d){
+  const i=Number(d.index),id=Number(d.shop);
+  switch(action){
+    case 'tour': startTour(d.origin==='intro');window.scrollTo(0,0);break;
+    case 'exit-tour': endTour();window.scrollTo(0,0);break;
+    case 'calendar': openCalendar(d.day==null?state.day:Number(d.day));break;
+    case 'until-date': closeModal();fastForward(false,Number(d.day));break;
+    case 'city': openCity(d.street); break;
+    case 'go-street': moveToStreet(d.street); break;
+    case 'open-street':
+      afterAction(()=>openStreet(d.street),()=>{playCue('tune');moveToStreet(d.street);});
+      break;
+    case 'bus':
+      afterAction(()=>connectStreets(d.a,d.b),()=>openCity(d.a));
+      break;
+    case 'zoom': state.ui.zoom=!state.ui.zoom; render(); break;
+    case 'goals': openGoals(); break;
+    case 'pager': openPager(); break;
+    case 'person': openPerson(d.npc); break;
+    case 'contacts': showTab('npcs'); break;
+    case 'album': openAlbum(); break;
+    case 'paper': openPaper(); break;
+    case 'orders': openOrders(); break;
+    case 'order-pick': confirmOrder(d.key,d.mode==='rush');break;
+    case 'sign-order': afterAction(()=>signOrder(d.key,activeStreet(),d.mode==='rush'),openOrders);break;
+    case 'gift': afterAction(()=>giftNpc(d.npc,d.kind),()=>openPerson(d.npc)); break;
+    case 'answer':
+      afterAction(()=>answerLetter(d.key,d.choice),()=>{
+        if(['complete','sponsor'].includes(d.choice)) playCue('tune');
+        openPerson(storyInfo(d.key).id);
+      });
+      break;
+    case 'sponsor': {
+      const {id,story}=storyInfo(d.key);
+      openModal(panelHead(story.alt+'？','支出 '+money(letterValue(d.key)))+
+        `<div class="info-banner">这会直接结案并获得好感 +14 和纪念品，放弃亲手交付的酬金与客流推荐。</div>
+        <div class="confirm-actions"><button class="btn green" data-action="answer" data-key="${d.key}" data-choice="sponsor">确认帮忙</button>
+        <button class="btn cream" data-action="person" data-npc="${id}">返回</button></div>`);
+      break;
+    }
+    case 'shop-pane': openShopModal(id,d.pane); break;
+    case 'route':
+      afterAction(()=>investRoute(id,i),()=>{playCue('coin');openShopModal(id);});
+      break;
+    case 'undo-route': {
+      const s=findShop(id),rank=s.tracks[i],name=RECIPES[s.bizId][i].nodes[rank-1];
+      openModal(panelHead('撤回「'+name+'」？',shopLabel(s))+
+        `<div class="info-banner">释放 1 点，收回 ${money(Math.round(routeCost(s,i,rank)*.35))}。本级效果立刻失效。</div>
+        <div class="confirm-actions"><button class="btn red" data-action="drop-route" data-shop="${id}" data-index="${i}">确认撤回</button>
+        <button class="btn cream" data-action="open-shop" data-id="${id}">取消</button></div>`);
+      break;
+    }
+    case 'drop-route': afterAction(()=>dropRoute(id,i),()=>openShopModal(id)); break;
+    case 'work': workConfirm(d.slot,i); break;
+    case 'do-work':
+      afterAction(()=>investWork(activeStreet(),d.slot,i),()=>{playCue('coin');openBuildingInfo(slotBuilding(activeStreet(),d.slot),d.slot);});
+      break;
+    case 'price': {
+      const s=findShop(id);
+      if(!s||!Object.hasOwn(PRICES,d.mode)) return;
+      s.priceMode=d.mode;save();render(); openShopModal(id,'base');
+      break;
+    }
+    case 'train': afterAction(()=>trainStaff(id,Number(d.idx)),()=>openShopModal(id,'staff'));break;
+    case 'talent-market': showTab('talent');break;
+    case 'staff-plan': openStaffPlan(d.mode!=='all');break;
+    case 'staff-street': afterAction(()=>staffStreet(d.street,d.mode!=='all'),closeModal);break;
+    case 'advance-week': fastForward();break;
+    case 'advance-month': fastForward(true);break;
+    case 'radio': openRadio(Number.isInteger(i)?i:0);break;
+    case 'advertise': afterAction(()=>buyRadio(activeStreet(),i),()=>openRadio(i));break;
+    case 'listen': playProgram(i);break;
+    case 'year': openYear(d.year);break;
+    case 'stamp': afterAction(()=>stampYear(d.year),()=>{playCue('tune');openYear(d.year);});break;
+    case 'sound':
+      state.ui.sound=!state.ui.sound;
+      if(state.ui.sound) startSound().then(()=>playCue('pager'));
+      if(modalOpen) openIntro(); else {save();render();}
+      break;
+    case 'monument': openMonument();break;
+    case 'build-monument':
+      afterAction(()=>investMonument(i),()=>{playCue('tune');openMonument();});break;
+    case 'relief':
+      if(state.shops.length===0 && state.cash<2000){
+        state.cash=3500;
+        logEvent('互助','街坊凑钱，补足 ¥3,500 本钱。');
+        save();render();
+      }
+      break;
+  }
+}
+
 document.addEventListener('click', function(e){
   const el = e.target.closest('[data-action]');
   if(!el) return;
   const action = el.dataset.action;
+  if(tourReturn && ['reset-confirm','do-reset','export-save','import-save'].includes(action)) return;
+  if(state.ui.sound && !audioCtx) startSound();
   if(action === 'set-speed'){ setSpeed(Number(el.dataset.speed)); }
-  else if(action === 'tab'){
-    state.ui.tab = el.dataset.tab;
-    render();
-    const body = document.getElementById('tabBody');
-    if(body) body.scrollTop = 0;
-  }
-  else if(action === 'open-build'){ openBuildModal(el.dataset.door, el.dataset.sort); }
+  else if(action === 'tab'){showTab(el.dataset.tab);}
+  else if(action === 'open-build'){ openBuildModal(el.dataset.door, el.dataset.sort, el.dataset.filter); }
   else if(action === 'change' || action === 'confirm-change'){ changeBusiness(el.dataset.door, el.dataset.biz, action==='change'); }
   else if(action === 'open-shop'){ openShopModal(Number(el.dataset.id)); }
   else if(action === 'open-building'){ openBuildingInfo(el.dataset.building, el.dataset.slot); }
@@ -152,9 +290,8 @@ document.addEventListener('click', function(e){
   else if(action === 'quick-hire'){ quickHire(Number(el.dataset.shop)); }
   else if(action === 'fire-staff'){ fireStaff(Number(el.dataset.shop), el.dataset.idx); }
   else if(action === 'open-demolish'){ openDemolishConfirm(Number(el.dataset.shop)); }
-  else if(action === 'do-demolish'){ demolishShop(Number(el.dataset.shop), el.dataset.refund); }
+  else if(action === 'do-demolish'){ demolishShop(Number(el.dataset.shop)); }
   else if(action === 'assign-candidate'){ assignCandidate(el.dataset.cand); }
-  else if(action === 'gift'){ giftNpc(el.dataset.npc, el.dataset.kind); }
   else if(action === 'event-choice'){ resolveEvent(el.dataset.choice); }
   else if(action === 'start-game'){
     state.waitForShop = true; state.paused = true; state.speed = 1; closeModal(); save(); render();
@@ -162,7 +299,7 @@ document.addEventListener('click', function(e){
   }
   else if(action === 'reset-confirm'){ openResetConfirm(); }
   else if(action === 'do-reset'){
-    try{ localStorage.removeItem(SAVE_KEY); localStorage.removeItem(LEGACY_SAVE_KEY); }catch(err){}
+    try{ localStorage.removeItem(SAVE_KEY); localStorage.removeItem(PREVIOUS_SAVE_KEY); localStorage.removeItem(LEGACY_SAVE_KEY); }catch(err){}
     state = newState();
     closeModal(); render(); openIntro();
   }
@@ -170,14 +307,29 @@ document.addEventListener('click', function(e){
   else if(action === 'import-save'){
     const input = document.getElementById('importFile');
     if(input){ input.value = ''; input.click(); }
+  } else handleCityAction(action,el.dataset);
+});
+
+document.addEventListener('change',function(e){
+  if(e.target.id==='businessFilter'){
+    const {door,sort}=e.target.dataset;
+    openBuildModal(door,sort,e.target.value);
+    document.getElementById('businessFilter').focus({preventScroll:true});
   }
 });
 
 document.addEventListener('keydown', function(e){
-  if(e.defaultPrevented || modalOpen || !state) return;
+  if(e.defaultPrevented || !state || e.metaKey || e.ctrlKey || e.altKey) return;
+  if(modalOpen){
+    if(e.key==='Escape' && !pendingEvent && !document.querySelector('.intro-card')){ closeModal(); render(); }
+    return;
+  }
   const t = e.target;
-  if(t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
-  if(e.code === 'Space'){
+  if(t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName==='SELECT' || t.isContentEditable)) return;
+  if(e.key.toLowerCase()==='m') openCity();
+  else if(e.key.toLowerCase()==='p') openPager();
+  else if(e.key.toLowerCase()==='c') openCalendar();
+  else if(e.code === 'Space'){
     e.preventDefault();
     if(state.paused) setSpeed(state.speed || 1); else setSpeed(0);
   } else if(e.key === '1'){ setSpeed(1); }
@@ -212,6 +364,7 @@ function init(){
   const saved = load();
   if(saved){
     state = saved;
+    postLetters();
     if(state.speed !== 2 && state.speed !== 4) state.speed = 1;
     mountApp();
     render();

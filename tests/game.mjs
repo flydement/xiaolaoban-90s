@@ -1,14 +1,6 @@
-import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
-import vm from 'node:vm';
+import {test} from './harness.mjs';
 
-const source = ['data','engine','ui'].map(name=>readFileSync(new URL('../js/'+name+'.js',import.meta.url),'utf8')).join('\n');
-vm.runInNewContext(source + '\n(' + scenarios.toString() + ')()', {
-  assert, console, performance, localStorage:{setItem(){}},
-  document:{getElementById:id=>id==='toasts'?null:{}}, render(){}
-});
-
-function scenarios(){
+test(function scenarios(){
   const cells = new Set();
   assert.equal(Object.keys(BLOCKS).length,13);
   for(const [x,y,w=2,h=2] of Object.values(BLOCKS)){
@@ -20,7 +12,7 @@ function scenarios(){
   assert.equal(cells.size,64);
   state = newState();
   assert.equal((mapGridHTML().match(/class="road /g)||[]).length,17);
-  for(const d of DOORS){
+  for(const d of STREETS.wutong.doors){
     assert(BLOCKS[d.id]);
     for(const b of Object.values(BIZ).filter(b=>b.size===d.size)){
       const p = businessPlan(d,b);
@@ -31,7 +23,7 @@ function scenarios(){
     }
   }
   buildShop('d1','wenjudian');
-  const shop = state.shops[0], daily = predictedDaily(shop);
+  const shop = state.shops[0], firstMonth = forecast(shop);
   closeModal();
   for(let i=0;i<RUMOR_DAY;i++) advanceDay();
   assert.equal(state.decision.id,'rumor');
@@ -40,8 +32,9 @@ function scenarios(){
   assert.equal(pendingEvent.id,'rumor');
   resolveEvent('ok');
   for(let i=RUMOR_DAY;i<30;i++) advanceDay();
-  assert.equal(state.monthly[0].rev,30*daily);
+  assert.equal(state.monthly[0].rev,firstMonth.revenue);
   assert.equal(shop.lastProfit,state.monthly[0].profit);
+  assert.equal(shop.lastProfit,firstMonth.profit);
   assert.equal(shop.monthRevenue,0);
   assert.equal(state.cash,22000+shop.lastProfit);
   const legacy = JSON.parse(JSON.stringify(state));
@@ -54,8 +47,9 @@ function scenarios(){
   while(state.day<MOVE_DAY-1) advanceDay();
   const before = forecast(state.shops[0]);
   assert(before.site<before.daily*0.7);
+  const moveDate = dayQuote(state.shops[0],MOVE_DAY,quoteContext(state.shops[0],state.buildingIds.filter(id=>id!=='school'))).daily;
   advanceDay();
-  assert.equal(predictedDaily(state.shops[0]),before.site);
+  assert.equal(predictedDaily(state.shops[0]),moveDate);
   assert.equal(adjacentBuildingId('d1'),null);
   resolveEvent('ok');
   const s = state.shops[0];
@@ -74,7 +68,7 @@ function scenarios(){
   assert.equal(state.cash,cash-BIZ.zaodiantan.build);
   closeModal();
   while(state.day<MOVE_DAY+OFFICE_DELAY-1) advanceDay();
-  const office = forecast(s).office;
+  const office = dayQuote(s,state.day+1,quoteContext(s,[...state.buildingIds,'office'])).daily;
   advanceDay();
   assert.equal(predictedDaily(s),office);
   assert.equal(adjacentBuildingId('d1'),'office');
@@ -88,7 +82,7 @@ function scenarios(){
   // 依次用当级可租的铺面与业态，通过真实月结累积繁荣。
   for(let level=1;level<=5;level++){
     state.shops = [];
-    for(const d of DOORS){
+    for(const d of STREETS.wutong.doors){
       const b = Object.values(BIZ).filter(b=>b.size===d.size && b.tier<=level).at(-1);
       if(!b) continue;
       const sh = businessPlan(d,b).shop;
@@ -106,4 +100,4 @@ function scenarios(){
   }
   assert.equal(fameTierFor(famePoints()).name,'城市地标');
   console.log('PASS 逐级业态与满配月结，最终知名度',famePoints());
-}
+});

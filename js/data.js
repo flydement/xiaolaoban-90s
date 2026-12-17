@@ -4,7 +4,8 @@
    数据配置
    ============================================================ */
 const DAY_MS = 1250;
-const SAVE_KEY = 'xiaolaoban_90s_street_v2';
+const SAVE_KEY = 'xiaolaoban_90s_city_v3';
+const PREVIOUS_SAVE_KEY = 'xiaolaoban_90s_street_v2';
 const LEGACY_SAVE_KEY = 'xiaolaoban_90s_street_proto_v1';
 const STREET = '梧桐街';
 const RUMOR_DAY = 24;
@@ -12,12 +13,29 @@ const MOVE_DAY = 98;
 const OFFICE_DELAY = 60;
 
 const LEVELS = {
-  1:{title:'小老板', unlock:'1 级业态 · 小铺租赁'},
-  2:{title:'街面个体户', unlock:'2 级业态 · 小铺购买 · 中铺租赁'},
-  3:{title:'街面能人', unlock:'3 级业态 · 中铺购买'},
-  4:{title:'街区老板', unlock:'4 级业态 · 整栋招租（旅馆/批发部）· 厨师岗位'},
-  5:{title:'城里老板', unlock:'5 级业态（大酒店、百货商场等）· 整栋购买'}
+  1:{title:'小老板',unlock:'小铺租赁 · 八种小生意'},
+  2:{title:'街面个体户',unlock:'站前街 · 中铺 · 小铺购买 · 照相馆、卡带铺'},
+  3:{title:'街面能人',unlock:'中铺购买 · 传呼台、旱冰场、街机厅'},
+  4:{title:'街区老板',unlock:'建设路 · 整栋出租 · 批发部、歌舞厅'},
+  5:{title:'城里老板',unlock:'整栋购买 · 电脑行、婚纱影楼、大酒店'},
+  6:{title:'连锁掌柜',unlock:'沿江路 · 家具城、老茶楼 · 1998 年起可开小网吧'},
+  7:{title:'商会理事',unlock:'演艺中心、旅行社 · 商会联营'},
+  8:{title:'商界名人',unlock:'百花大道 · 通信商城'},
+  9:{title:'商会领头人',unlock:'会展中心 · 世纪工程'},
+  10:{title:'城市合伙人',unlock:'世纪大厦 · 城市纪念册'}
 };
+const GOALS = [
+  null,null,
+  {shops:2,fame:100,profit:20000},
+  {shops:3,fame:400,profit:80000},
+  {shops:5,fame:800,profit:250000},
+  {shops:6,fame:1200,profit:800000},
+  {shops:10,fame:1700,profit:1800000,streets:3,types:7},
+  {shops:14,fame:2300,profit:3800000,streets:4,types:10},
+  {shops:18,fame:3000,profit:7800000,streets:4,types:12},
+  {shops:23,fame:3800,profit:15000000,streets:5,types:15},
+  {shops:28,fame:4600,profit:30000000,streets:5,types:18,flagships:3}
+];
 const FAME_TIERS = [
   {min:0, name:'无名小巷', bonus:0},
   {min:100, name:'街坊都知道', bonus:0.05},
@@ -42,14 +60,34 @@ const SIZE_TYPES = {
   medium:{name:'中铺', rent:2000, buy:60000, slots:2, hardFactor:1.0},
   large:{name:'整栋', rent:6000, buy:200000, slots:3, hardFactor:1.8}
 };
-const ROLE_BASE = {'店员':600, '技术员':1000, '理发师':900, '放映员':900, '厨师':1100, '店长':1500};
+const ROLE_BASE = {'店员':600, '技术员':1000, '理发师':900, '放映员':900, '厨师':1100, '店长':1500, '摄影师':1050};
 
 const BUILDINGS = {
   school:{id:'school', name:'学校', icon:'🏫', traffic:400, consume:0.8, group:'学生、家长', police:65, bpros:45, tone:'#c9953d', desc:'放学高峰；寒暑假人流 ×0.4'},
   home:{id:'home', name:'居民小区', icon:'🏘️', traffic:300, consume:1.0, group:'家庭、老人', police:85, bpros:40, tone:'#ad6047', desc:'全天平稳，周末 +10%'},
   office:{id:'office', name:'写字楼', icon:'🏢', traffic:350, consume:1.3, group:'白领', police:75, bpros:50, tone:'#4e6f90', desc:'工作日 +20%，周末 -30%'},
-  police:{id:'police', name:'派出所', icon:'🚓', traffic:0, consume:0, group:'治安', police:0, bpros:35, tone:'#3c675f', safe:true, desc:'覆盖治安 +25，闹事概率 -40%'}
+  police:{id:'police', name:'派出所', icon:'🚓', traffic:0, consume:0, group:'治安', police:0, bpros:35, tone:'#3c675f', safe:true, desc:'本街发生纠纷时，有 40% 的机会由巡逻队直接化解。'}
 };
+
+/* 各客源的消费节奏由 dailyTraffic 结算。 */
+const CITY_SOURCES = [
+  ['rail','火车站','🚂',480,1.05,'旅客、接站人',68,57,'#96483a','春运和暑运客流增加，行李寄存、住宿需求大。'],
+  ['bus','客运站','🚌',325,.94,'短途客、司机',63,36,'#39705d','赶集日增开小巴，早点摊最先忙起来。'],
+  ['hotel','招待所','🛎',195,1.2,'出差客、游客',78,40,'#5d6991','夏季旅行团入住。前台的电话总在响。'],
+  ['market','集贸市场','🍊',355,.9,'小商贩、街坊',57,42,'#ac5831','每逢五、十赶大集，零售和修配最忙。'],
+  ['factory','纺织厂','🏭',470,.92,'三班工人',74,50,'#9e5239','每月十日发薪，连续三天工人集中采购。'],
+  ['yards','货运场','🚛',270,1.1,'货车司机、批发商',62,38,'#9d783c','工作日货车排长队，批发和修理有客源。'],
+  ['ferry','轮渡码头','⛴',330,1.12,'游客、船员',70,53,'#316387','五至九月加开夜航，游人多。'],
+  ['garden','江滨公园','🌳',265,1.04,'家庭、情侣',82,45,'#487a4d','周末野餐、照相、喝冷饮。'],
+  ['venue','露天舞池','🎶',220,1.15,'舞迷、年轻人',65,47,'#8c4778','周末办舞会，带动音像和夜宵。'],
+  ['college','师范学院','🎓',385,.9,'大学生、教师',79,54,'#397676','开学季忙，寒暑假学生减少。'],
+  ['square','百花广场','⛲',420,1.23,'逛街客、家庭',83,65,'#904a64','周末喷泉表演，全家一块儿出门。'],
+  ['exhibition','展览馆','🏛',330,1.42,'外商、参展商',88,66,'#5c639b','每月十五到十九日开订货会，商务客翻倍。'],
+  ['bank','金融街','🏦',280,1.55,'职员、商户',93,62,'#356553','工作日的正装客最肯为效率掏钱。']
+];
+for(const [id,name,icon,traffic,consume,group,police,bpros,tone,desc] of CITY_SOURCES){
+  BUILDINGS[id]={id,name,icon,traffic,consume,group,police,bpros,tone,desc};
+}
 
 const BIZ = {
   xiaomaibu:{id:'xiaomaibu', name:'小卖部', tier:1, size:'small', build:3000, traffic:100, conv:0.75, price:4, basePros:10, adapt:{school:1.3, home:1.0}, icon:'🏪', color:'#c9793a', desc:'汽水、瓜子、玻璃弹珠，学生和街坊天天来。'},
@@ -83,20 +121,126 @@ const BIZ = {
   dafandian:{id:'dafandian', name:'大饭店', tier:5, size:'large', build:160000, traffic:100, conv:0.70, price:50, basePros:55, adapt:{office:1.3, home:1.05}, icon:'🍽️', color:'#9f4130', special:'厨师', desc:'红地毯、大圆桌、包间和大堂，办席都认这块招牌。'}
 };
 
-/* 门面：4 小铺 + 4 中铺 + 1 整栋（4 级解锁） */
-const DOORS = [
-  {id:'d1', name:'1号铺', size:'small'},
-  {id:'d2', name:'2号铺', size:'medium'},
-  {id:'d3', name:'3号铺', size:'small'},
-  {id:'d4', name:'4号铺', size:'small'},
-  {id:'d5', name:'5号铺', size:'medium'},
-  {id:'d6', name:'6号铺', size:'small'},
-  {id:'d7', name:'7号铺', size:'medium'},
-  {id:'d8', name:'8号铺', size:'medium'},
-  {id:'d9', name:'9号整栋', size:'large'}
-];
-/* 门面按街区划分的相邻建筑（9号整栋不紧邻固定建筑） */
-const DOOR_SLOT = {d1:'slotA', d2:'slotA', d3:'home', d4:'home', d5:'home', d6:'office', d7:'office', d8:'police'};
+/* 拓展业态。年代开放的是额外选择，升级和通关不依赖等待特定年份。 */
+Object.assign(BIZ, {
+  douhua:{id:'douhua',name:'豆花铺',tier:1,size:'small',build:2200,traffic:115,conv:.68,price:3,basePros:9,adapt:{home:1.4,school:.85,office:.75},icon:'🥣',color:'#ae673d',desc:'铝锅揭盖，甜的放白糖，咸的淋辣油。'},
+  photo:{id:'photo',name:'照相馆',tier:2,size:'small',build:6800,traffic:42,conv:.62,price:20,basePros:18,adapt:{home:1.1,school:.95,office:1.2},icon:'📷',color:'#556581',desc:'海鸥相机、红蓝幕布，一卷胶片要省着拍。'},
+  tape:{id:'tape',name:'卡带铺',tier:2,size:'small',build:5600,traffic:83,conv:.58,price:9,basePros:19,adapt:{school:1.35,home:.92,office:.8},icon:'📻',color:'#944b75',desc:'玻璃柜里排满了磁带，铅笔能倒带。'},
+  pager:{id:'pager',name:'传呼台',tier:3,size:'small',build:9600,traffic:68,conv:.65,price:14,basePros:24,adapt:{office:1.4,home:1.05},icon:'📟',color:'#2d6b6a',desc:'“请速回电。”柜台边的公用电话一刻也不停。'},
+  print:{id:'print',name:'打字复印',tier:3,size:'small',build:8800,traffic:95,conv:.74,price:9,basePros:23,adapt:{school:1.1,office:1.4,home:.65},icon:'🖨️',color:'#4d6894',desc:'五笔打字、油印试卷，一摞红头文件等着取。'},
+  noodle:{id:'noodle',name:'牛肉面馆',tier:3,size:'medium',build:17500,traffic:125,conv:.68,price:10,basePros:26,adapt:{office:1.05,home:1.15,school:.85},icon:'🍜',color:'#ae492a',special:'厨师',desc:'大搪瓷碗盛面，倒半勺辣子，热汤管够。'},
+  skate:{id:'skate',name:'旱冰场',tier:3,size:'medium',build:21500,traffic:105,conv:.66,price:9,basePros:28,adapt:{school:1.45,home:1.05},icon:'🛼',color:'#355e90',desc:'一双四轮鞋，两盏彩灯，跟着鼓点倒滑。'},
+  karaoke:{id:'karaoke',name:'歌舞厅',tier:4,size:'medium',build:36000,traffic:88,conv:.6,price:28,basePros:36,adapt:{office:1.15,home:1},icon:'🎤',color:'#943f7e',desc:'迪斯科灯球一转，卡拉 OK 点歌单传到后排。'},
+  wedding:{id:'wedding',name:'婚纱影楼',tier:5,size:'medium',build:57000,traffic:28,conv:.44,price:180,basePros:43,adapt:{home:1.25,office:.94},icon:'💐',color:'#aa4564',special:'摄影师',desc:'窗边一套白纱，墙上挂着新人的放大彩照。'},
+  pc:{id:'pc',name:'电脑行',tier:5,size:'small',build:38000,traffic:35,conv:.45,price:90,basePros:38,adapt:{office:1.35,school:1,home:.6},icon:'🖥️',color:'#386e87',special:'技术员',desc:'组装兼容机，装软驱，顺带教客人用鼠标。'},
+  furniture:{id:'furniture',name:'家具城',tier:6,size:'large',build:245000,traffic:60,conv:.48,price:260,basePros:48,adapt:{home:1.4,office:1.14},icon:'🛋️',color:'#845231',special:'店长',desc:'组合柜、席梦思、折叠餐桌，送货三轮车排成队。'},
+  tea:{id:'tea',name:'老茶楼',tier:6,size:'medium',build:98000,traffic:130,conv:.63,price:34,basePros:44,adapt:{home:1.2,office:1.2},icon:'🍵',color:'#567338',desc:'竹椅、盖碗、收音机，老茶客一坐就是半天。'},
+  netbar:{id:'netbar',name:'小网吧',tier:6,year:1998,size:'medium',build:145000,traffic:175,conv:.75,price:32,basePros:50,adapt:{home:1,office:1.25},icon:'🖱️',color:'#275478',special:'技术员',desc:'拨号声响起，第一封电子邮件发给了远方的笔友。'},
+  travel:{id:'travel',name:'旅行社',tier:7,size:'small',build:85000,traffic:55,conv:.48,price:90,basePros:46,adapt:{office:1.25,home:1.1},icon:'🧳',color:'#2f7379',desc:'一面小红旗，硬座团、轮渡团说走就走。'},
+  music:{id:'music',name:'演艺中心',tier:7,size:'large',build:490000,traffic:210,conv:.65,price:105,basePros:54,adapt:{office:1.1,home:1},icon:'🎭',color:'#8a4256',special:'店长',desc:'工人合唱团和巡演乐队轮番登场。'},
+  mobile:{id:'mobile',name:'通信商城',tier:8,size:'medium',build:260000,traffic:95,conv:.48,price:128,basePros:50,adapt:{office:1.4,home:1},icon:'📞',color:'#27647a',special:'技术员',desc:'从大哥大到翻盖机，号码簿越来越厚。'},
+  expo:{id:'expo',name:'会展中心',tier:9,size:'large',build:1250000,traffic:280,conv:.55,price:118,basePros:58,adapt:{home:.85,office:1.5},icon:'🏛️',color:'#825337',special:'店长',desc:'展台铺上红绒布，样品和名片装了满满一皮箱。'},
+  tower:{id:'tower',name:'世纪大厦',tier:10,size:'large',build:2600000,traffic:315,conv:.7,price:128,basePros:62,adapt:{office:1.5,home:.95},icon:'🌇',color:'#915529',special:'店长',desc:'旋转餐厅和观光电梯，能看见当年起家的小铺。'}
+});
+
+// 新街区的客群按行业匹配，再给各家招牌生意单列强项。
+const SECTORS = {
+  retail:{name:'零售',shops:'xiaomaibu wenjudian baokanting zahuo wujin liangyou xiaochaoshi baihuo furniture',rates:{market:1.22,rail:.85,factory:1.16,college:.85,square:1.25,exhibition:.65}},
+  trade:{name:'手艺',shops:'xiuxiu xiuche lifadian caifeng jiadianweixiu zhensuo photo wedding',rates:{factory:1.15,yards:1.1,bus:.9,market:.94,garden:.84,square:.85,bank:.85}},
+  eat:{name:'餐饮',shops:'zaodiantan lengyin dapaidang mianbaofang dafandian douhua noodle tea',rates:{bus:1.18,rail:1.06,factory:1.25,ferry:.92,garden:1.15,venue:.85,college:1.04,square:1,exhibition:.95}},
+  play:{name:'文娱',shops:'taiqui luxiang jieji yinxiangdian yingcheng tape skate karaoke music',rates:{factory:.92,college:1.38,venue:1.2,garden:.75,square:1.2,hotel:.75}},
+  tech:{name:'通信',shops:'pager print pc netbar mobile',rates:{rail:.97,yards:.95,factory:.87,college:1.35,bank:1.25,exhibition:1.17,square:.8}},
+  service:{name:'商旅',shops:'lvguang pifabu dajiudian travel expo tower',rates:{rail:1.35,hotel:1.16,bus:.85,ferry:1.35,bank:1.08,exhibition:1.25}}
+};
+for(const [key,sector] of Object.entries(SECTORS)){
+  sector.shops = sector.shops.split(' ');
+  for(const id of sector.shops){
+    BIZ[id].sector = key;
+    Object.assign(BIZ[id].adapt,sector.rates);
+  }
+}
+for(const [id,rates] of Object.entries({
+  wenjudian:{college:1.55},baokanting:{rail:1.45,bus:1.3},xiaomaibu:{rail:1.3,bus:1},wujin:{yards:1.5},
+  xiuxiu:{rail:1.1},xiuche:{yards:1.6,bus:1.4},photo:{garden:1.6,ferry:1.35},wedding:{garden:1.6,hotel:1.35},
+  dapaidang:{venue:1.35,ferry:1.3},lengyin:{garden:1.5},tape:{rail:1},tea:{hotel:1.45,bank:1.3},
+  pifabu:{yards:1.55,factory:1.4,market:1.3},travel:{garden:1.45},pager:{bus:1.25},print:{exhibition:1.5},
+  karaoke:{hotel:1.4},mobile:{market:1.05},zhensuo:{college:.95,hotel:.8},furniture:{yards:1.2,bank:1.1}
+})) Object.assign(BIZ[id].adapt,rates);
+
+// 以 2×2 为单位编辑街道。大写字母是固定地块，重复数字是整栋，分割线是主路。
+const STREETS = {
+  wutong:{
+    name:'梧桐街',area:'城南',color:'#386f59',level:1,cost:0,rent:1,
+    intro:'校铃一响就是生意。留意旧校址的动静，转行时可以保留硬装。',
+    grid:['A A | 3 B','1 2 | 4 5','-','6 7 | 9 8','C C | 9 D'],
+    slots:{A:'school',B:'home',C:'office',D:'police'},
+    neighbors:{A:[1,2],B:[3,4,5],C:[6,7],D:[8]}, medium:[2,5,7,8]
+  },
+  station:{
+    name:'站前街',area:'城东',color:'#865337',level:2,cost:12000,rent:1.12,
+    intro:'绿皮车一到，半条街都是提着编织袋的旅客。赶早班车、卖快餐和修车最对路。',
+    grid:['A A | B 3 4','1 2 | 5 6 7','-','8 9 | 10 11 12','C 9 | D 13 E','C 14 | D 15 E'],
+    slots:{A:'rail',B:'bus',C:'hotel',D:'market',E:'home'},
+    neighbors:{A:[1,2],B:[3,4,5,6],C:[8,9,14],D:[10,11,13],E:[7,12,15]}, medium:[2,4,6,7,10,12,14]
+  },
+  mill:{
+    name:'建设路',area:'城北',color:'#9a4737',level:4,cost:95000,rent:.84,
+    intro:'纺织厂的汽笛管着上下班。租金低，职工爱实惠，批发部还能给全城的零售店配货。',
+    grid:['A A 1 | B B','2 3 4 | 5 6','7 8 C | 9 10','-','11 12 13 | 14 15','D D 13 | E E'],
+    slots:{A:'factory',B:'yards',C:'bus',D:'home',E:'market'},
+    neighbors:{A:[1,2,3],B:[5,6],C:[4,7,8,9,10],D:[11,12,13],E:[14,15]},medium:[1,3,4,6,7,9,12,14]
+  },
+  wharf:{
+    name:'沿江路',area:'江畔',color:'#346e89',level:6,cost:420000,rent:1.24,
+    intro:'轮渡、露天舞池和一江晚风。暑假游客多，文娱、婚纱和夜宵的生意兴旺。',
+    grid:['A A A | 1 B B','2 3 4 | 5 6 7','8 9 10 | 11 12 12','-','13 14 15 | 16 17 18','C C 19 | 20 21 D','C C E | F F D'],
+    slots:{A:'ferry',B:'garden',C:'venue',D:'hotel',E:'college',F:'home'},
+    neighbors:{A:[2,3,4,8,9],B:[1,5,6,7,11,12],C:[13,14],D:[17,18,21],E:[10,15,19],F:[16,20]},medium:[2,4,5,7,8,10,11,13,15,16,18,19,21]
+  },
+  plaza:{
+    name:'百花大道',area:'中心区',color:'#82527e',level:8,cost:1650000,rent:1.65,
+    intro:'广场钟声、展会和高楼。铺租最贵，商务客舍得花，适合做全城的总店。',
+    grid:['A A 1 | B B B','2 3 4 | 5 6 7','8 9 9 | 10 11 12','-','13 14 15 | 16 17 18','C 19 15 | 20 D D','C E E | F F 21'],
+    slots:{A:'office',B:'square',C:'college',D:'exhibition',E:'bank',F:'rail'},
+    neighbors:{A:[1,2,3,4,8],B:[5,6,7,9,10,11,12],C:[13,14],D:[16,17,18,21],E:[15,19],F:[20]},medium:[1,4,6,8,10,12,14,16,18,19,20,21]
+  }
+};
+const FIRST_STREET = 'wutong';
+const STREET_IDS = Object.keys(STREETS);
+const DOORS = [];
+const DOOR_SLOT = {};
+for(const [id,street] of Object.entries(STREETS)){
+  const rows = street.grid.filter(row=>row!=='-').map(row=>row.split(' '));
+  street.id = id;
+  street.size = (rows.length*2)+1;
+  street.roadX = rows[0].indexOf('|')*2+1;
+  street.roadY = street.grid.indexOf('-')*2+1;
+  const rects = {};
+  rows.forEach((row,j)=>row.forEach((t,i)=>{
+    if(t==='|') return;
+    const x = i*2+1-(i>row.indexOf('|')?1:0);
+    const y = j*2+1+(j>=street.grid.indexOf('-')?1:0);
+    const rect = rects[t] ||= [x,y,2,2];
+    rect[2] = Math.max(rect[2], x+2-rect[0]);
+    rect[3] = Math.max(rect[3], y+2-rect[1]);
+  }));
+  street.blocks = {};
+  street.doors = [];
+  for(const [label,rect] of Object.entries(rects)){
+    if(street.slots[label]){ street.blocks[label] = rect; continue; }
+    const number = Number(label);
+    const doorId = id===FIRST_STREET ? 'd'+number : id+'-'+number;
+    const size = rect[2]*rect[3]>4 ? 'large' : street.medium.includes(number)?'medium':'small';
+    const door = {id:doorId,number,street:id,size,name:label+'号'+(size==='large'?'整栋':'铺')};
+    const slot = Object.keys(street.neighbors).find(k=>street.neighbors[k].includes(number));
+    if(slot) DOOR_SLOT[doorId] = slot;
+    street.blocks[doorId] = rect;
+    street.doors.push(door);
+    DOORS.push(door);
+  }
+}
+const DOOR_INDEX = Object.fromEntries(DOORS.map(d=>[d.id,d]));
+const BLOCKS = STREETS.wutong.blocks;
 
 const RANDOM_FADS = [
   {title:'街机旋风', desc:'《街头霸王》火遍了全城，学生放学就往游戏厅钻，冷饮也跟着卖疯了。', biz:['jieji','lengyin'], boost:1.4},
@@ -108,11 +252,11 @@ const RANDOM_FADS = [
 ];
 
 const NAMES = ['王建国','李秀兰','张卫东','陈小红','刘志强','赵丽娟','孙德福','周小军','吴桂芳','郑国庆','冯春梅','许建军','何玉英','高志明','林小燕','罗大山','梁美华','宋德顺','唐晓东','谢桂兰'];
-const ROLE_POOL = ['店员','店员','店员','技术员','技术员','技术员','理发师','理发师','放映员','厨师','厨师','店长'];
+const ROLE_POOL = ['店员','店员','店员','技术员','技术员','技术员','理发师','理发师','放映员','厨师','厨师','店长','摄影师'];
 
 /* 供 Node 测试直接读取数据 */
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = { DAY_MS, SAVE_KEY, LEGACY_SAVE_KEY, STREET, RUMOR_DAY, MOVE_DAY, OFFICE_DELAY,
-    LEVELS, FAME_TIERS, HARD, EQUIP, SIZE_TYPES, ROLE_BASE, BUILDINGS, BIZ, DOORS, DOOR_SLOT,
+    LEVELS, GOALS, STREETS, SECTORS, FAME_TIERS, HARD, EQUIP, SIZE_TYPES, ROLE_BASE, BUILDINGS, BIZ, DOORS, DOOR_SLOT,
     RANDOM_FADS, NAMES, ROLE_POOL };
 }
