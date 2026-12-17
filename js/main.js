@@ -247,6 +247,9 @@ function handleCityAction(action,d){
     case 'do-look':
       afterAction(()=>renovate(activeStreet(),d.target,d.style),()=>showFinishedLook(d.target));break;
     case 'renewals': openRenewals();break;
+    case 'projects': openProjects(d.street,Number(d.index));break;
+    case 'project-until': closeModal();fastForward(false,Number(d.day));break;
+    case 'project-start': afterAction(()=>startProject(d.street,Number(d.index)),()=>openProjects(d.street));break;
     case 'look-batch': openLookBatch(d.group,d.style);break;
     case 'batch-confirm': confirmLookBatch(d.group,d.style);break;
     case 'do-batch':

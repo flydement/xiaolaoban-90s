@@ -52,7 +52,7 @@ function openIntro(){
     ${streetPanorama()}
     <p>收音机在播早间新闻，第一班客车刚进站。你把攒下的 <b>¥25,000</b> 揣进上衣口袋，梧桐街有四间小铺正在招租。</p>
     <div class="intro-goal"><b>第一笔生意</b>　点「＋ 开店」挑间小铺，两条专线都能升。三天后看 BP 机，沈校长有事找你。</div>
-    <div class="intro-badges">5 条街　·　128 个门面　·　50 种生意　·　双线 12 点　·　年度翻新</div>
+    <div class="intro-badges">5 条街　·　128 个门面　·　50 种生意　·　双线 12 点　·　年度翻新　·　10 项商圈企划</div>
     <div class="modal-actions"><button class="btn green" data-action="start-game">选第一间铺子 ›</button>
       <button class="btn" data-action="tour" data-origin="intro">试玩 1998 · 五街全开</button>
       <button class="btn cream" data-action="import-save">导入存档</button><span class="spacer"></span>
@@ -242,6 +242,7 @@ function tabHomeHTML(){
       <button class="btn cream" data-action="paper">${counterIcon('paper')}看晚报</button>
     </div>
     <button class="year-headline" data-action="contest"><span>${d.year} 街景评选</span><b>${contest.theme[0]}</b><small>${contestStatus(contest)} ›</small></button>
+    ${projectsShortcut()}
     ${state.order?orderShortcut():''}
     ${stamp?`<button class="stamp-tip" data-action="year" data-year="${stamp}">◎ ${stamp} · ${MEMORIES[stamp][0]} 可以盖章了 ›</button>`:''}
     ${next?`<button data-action="city" data-street="${next}" class="arrived">★ ${STREETS[next].name}开放招租 · ${money(STREETS[next].cost)} ›</button>`:''}
@@ -294,6 +295,7 @@ function tabHelpHTML(){
       <li>地图点「翻新」或直接进店、点固定建筑。1992 至 2000 年每年上新，每栋每年首次翻新七五折。店铺与紧邻建筑外观同款可多收 4%，原装不参与。可逐栋翻新，也可在翻新册按组施工。</li>
       <li>年度评选全城只能交一次稿，可在奖金与 90 天头版推荐中二选一。12 月 30 日截稿，有奖可领时会暂停一次。</li>
       <li>每种生意首次双 6 级会进入城南名店录。以后换装、转行或拆铺，留影仍在；同行收录 1 种、3 种、全部时，改装件分别优惠 5%、10%、20%。</li>
+      <li>从「经营」打开商圈企划。五条街各有两个目标；开店组合、选址或扩建满足要求的日子才算达标。通过后拿补助和限时推广。</li>
       <li>每月 30 天。月末支付房租、工资、进货和维护费，繁荣向目标靠拢 25%。价格、季节、周末、同行、街坊关系都会影响生意。</li>
       <li>转行保留产权、员工、外观和硬装，专线、设备、改装件、口碑和定价重置。拆店放弃产权、员工和专线，返还建店和硬装设备投入的 20%。</li>
       <li>本街同业店分流 16%，相近业态 6%，紧邻再加 4%，最多 65%。专线方向不同可减轻分流。外街同业每街加 4%。批发部能帮外街零售与餐饮店节省进货成本。</li>

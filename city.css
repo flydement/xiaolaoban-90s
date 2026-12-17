@@ -105,18 +105,17 @@ body:has(.modal-backdrop) #toasts{max-width:260px}
   .map-grid .lot small,.map-grid .district span{display:none}
   .map-grid .lot.trading b{margin-bottom:0}
   .map-grid .vacant b{margin:auto;border:0}
-  .map-grid .lot.trading small.attention{display:block;margin:0;font-size:8px}
-  .map-grid .lot.trading:has(small.attention) .shopfront{display:none}
-  .map-grid .lot.trading:has(small.attention) b{grid-row:2}
-  .map-grid .lot.trading:has(small.attention) small{grid-row:3}
+  /* 窄街图保留门头。在图角提示缺员或竞争，不用提示文字挤掉建筑。 */
+  .map-grid .lot.trading small.attention{display:grid;place-items:center;position:absolute;right:2px;bottom:14px;
+    margin:0;padding:0;width:12px;height:12px;font-size:0;line-height:1;border:1px solid #fff0cd;border-radius:2px;
+    background:#9b422b;color:#fff4dc}
+  .map-grid .lot.trading small.attention::before{content:"!";font-size:9px;line-height:1}
   .map-grid .lot.trading .long-take{display:none}
   .map-grid .lot.trading .short-take{display:inline}
   .map-grid .district .block-scene{margin:auto auto 0}
   .map-grid .district b{margin-bottom:auto}
 }
 @container(max-width:340px){
-  .map-grid .lot.trading .shopfront{display:none}
-  .map-grid .lot.trading b{grid-row:2}
   .map-grid .lot.trading b,.map-grid .lot-id{font-size:9px}
   .lot-id,.lot.trading b,.map-grid .district b,.lot.vacant b{font-size:9px;letter-spacing:-.2px}
   .map-grid .construction span{display:block;font-size:9px}

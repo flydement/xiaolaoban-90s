@@ -69,6 +69,10 @@ const url=pathToFileURL(path.resolve(__dirname,'..',process.env.XLB_ENTRY||'inde
         const bad=[];
         for(const id of STREET_IDS){
           selectStreet(id);render();
+          for(const tile of document.querySelectorAll('#mapGrid .trading,#mapGrid .district')){
+            const svg=tile.querySelector('svg.shop-scene,svg.block-scene'),r=svg?.getBoundingClientRect();
+            if(!r || r.width<20 || r.height<9 || svg.children.length<2) bad.push([id,'门头图案不可见',tile.dataset.shopBiz||tile.dataset.building,r?.height]);
+          }
           for(const selector of ['html','#mapHead','.hud-cell','.street-tab','.tab-body','#mapGrid button']){
             for(const e of document.querySelectorAll(selector)){
               const r=e.getBoundingClientRect();
@@ -85,8 +89,23 @@ const url=pathToFileURL(path.resolve(__dirname,'..',process.env.XLB_ENTRY||'inde
       if(issues.length) errors.push([width,issues.length,...issues.slice(0,3)]);
       if(process.env.XLB_SNAPSHOTS && [375,1280,1440].includes(width)) await page.screenshot({path:path.join(process.env.XLB_SNAPSHOTS,'capacity-'+width+'.png')});
     }
+    await page.setViewportSize({width:320,height:640});
+    const construction=await page.evaluate(()=>{
+      selectStreet('wutong');
+      state.buildingIds=['home','office','police'];
+      state.plot={name:'学校旧址',next:'office',daysLeft:12};
+      const store=streetShops()[0];
+      store.staff=[];
+      render();
+      const works=document.querySelector('.construction svg')?.getBoundingClientRect();
+      const warning=document.querySelector('#mapGrid [data-id="'+store.id+'"] .attention');
+      return {art:works?.height??0,warning:getComputedStyle(warning,'::before').content,
+        facade:warning.parentElement.querySelector('.shop-scene').getBoundingClientRect().height};
+    });
+    assert(construction.art>=9 && construction.facade>=9);
+    assert.equal(construction.warning,'"!"');
     if(errors.length)console.log('超出布局区域',JSON.stringify(errors));
     assert.deepEqual(errors,[]);
-    console.log('PASS 128 家双满店铺、整月预估与实收、读档、10 种视口 × 5 张扩建地图');
+    console.log('PASS 128 家双满店铺、整月预估与实收、读档、10 种视口 × 5 张扩建地图、在营及施工图案均可见');
   }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

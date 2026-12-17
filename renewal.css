@@ -434,3 +434,18 @@ body::after{opacity:.075}
 button{-webkit-tap-highlight-color:transparent}
 button:active:not(:disabled){filter:brightness(.95)}
 
+
+/* 商圈企划 */
+.project-shortcut{border-left-color:#286854;background:#ebf1d5;min-height:38px}
+.project-shortcut span{color:#28604c}
+.project-shortcut:hover{background:#e0eec4}
+.project-list{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(min(100%,255px),1fr))}
+.project-card{min-width:0;padding:12px;border:1px solid #b88c57;background:#fff4da;border-radius:6px}
+.project-card h3,.project-card p{margin:0 0 6px}
+.project-card p,.project-card li{font-size:13px;line-height:1.5;overflow-wrap:anywhere}
+.project-card ul{list-style:none;margin:8px 0;padding:0}
+.project-card li{display:flex;align-items:baseline;justify-content:space-between;gap:8px;border-bottom:1px dotted #bd9f76;padding:3px 0}
+.project-card li b{white-space:nowrap}
+.project-card .warn-text{color:#9b422b}
+.project-actions{margin-top:8px}
+.project-actions .btn,.project-switch .btn{min-height:38px;white-space:normal}

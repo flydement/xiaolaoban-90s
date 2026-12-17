@@ -50,7 +50,7 @@ function newState(){
     shops:[], nextShopId:1, streets:{wutong:newStreet()},
     buildingIds:['school','home','office','police'], plot:null,
     npcs:newContacts(),mail:{},link:null,monument:0,stamps:{},awards:{},masters:{},radioUntil:0,
-    order:null,lastOrder:null,ordersDone:0,
+    order:null,lastOrder:null,ordersDone:0,streetProjects:{},projectResults:{},
     candidates:makeCandidates(4),
     effects:[],flags:{},eventLog:[],monthly:[],
     nextRandomDay:45,fameBuff:0,selectedShopId:null,
@@ -198,6 +198,8 @@ function normalizeState(s){
     return sh;
   });
   s.masters=readMasters(s);
+  const projects=cleanProjects(s);
+  s.streetProjects=projects.active;s.projectResults=projects.results;
   if(!s.shops.some(shop=>shop.id===s.selectedShopId && shopStreet(shop)===s.ui.street)) s.selectedShopId=null;
   return s;
 }
@@ -517,6 +519,7 @@ function advanceDay(){
     state.link=null;
   }
   closeOrder();
+  tickProjects();
   publishNews();
   const due=contestDeadline();
   if(due){

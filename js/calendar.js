@@ -22,6 +22,10 @@ function agenda(start,end){
     }
   }
   if(state.order) add(state.order.start+ORDER_DAYS,'联销',orderBrief(state.order.key).title+' · 合同结算','data-action="orders"');
+  for(const [id,a] of Object.entries(state.streetProjects)){
+    const p=projectInfo(id,a.n);
+    add(a.start+p.days,'企划',STREETS[id].name+' · '+p.title+'结项','data-action="projects" data-street="'+id+'"');
+  }
   if(state.radioUntil>state.day) add(state.radioUntil,'广播','电台再次开放广告位','data-action="radio"');
   if(state.link) add(state.link.until,'巴士','联营巴士到期，可重新选线','data-action="city"');
   if(state.flags.rumor && !state.flags.schoolMoved) add(MOVE_DAY,'搬迁','梧桐街 · 学校搬迁传闻将有分晓','data-action="go-street" data-street="wutong"',true);

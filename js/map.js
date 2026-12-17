@@ -33,7 +33,7 @@ function mapBuildingHTML(slot){
   const pos=blockPosition(st.blocks[slot]);
   const numbers=st.neighbors[slot].join('·');
   const work=state.streets[id].works[slot], level=facilityLevel(id,slot);
-  if(!b) return `<button class="district construction" style="${pos}" data-action="open-building" data-building="plot"><b>学校旧址</b><span>施工剩 ${state.plot?.daysLeft||0} 天</span></button>`;
+  if(!b) return `<button class="district construction" style="${pos}" data-action="open-building" data-building="plot">${CONSTRUCTION_SCENE}<b>学校旧址</b><span>施工剩 ${state.plot?.daysLeft||0} 天</span></button>`;
   return `<button class="district ${key}${st.blocks[slot][2]===2?' slim-site':''} ${slot==='X'||slot==='Y'?'annex-plot':''}" style="${pos};--tone:${b.tone}" data-style="${publicStyle(id,slot,key)}" data-action="open-building" data-slot="${slot}" data-building="${key}">
     ${sitePortrait(id,slot)}<b>${buildingName(id,slot)}${level?'<i class="facility-stars" aria-label="'+level+' 级">'+'★'.repeat(level)+'</i>':''}${work?' ✦':''}</b>
     <span>${b.safe?'巡逻 '+patrolChance(id,slot)+'%':dailyTraffic(id,slot)+' 人/日'}</span><small>邻 ${numbers} 号</small>
@@ -59,7 +59,7 @@ function doorHTML(door){
   const daily=predictedDaily(shop);
   const short=daily<10000?'¥'+daily:'¥'+(daily/10000).toFixed(1)+'万';
   const title=door.number+'号 · '+b.name;
-  return `<button class="lot trading${annex?' annex-plot':''}${door.size==='large'?' large':''}${isFlagship(shop)?' flagship':''}${dualMaster(shop)?' master':''}" data-style="${storeStyle(shop)}" data-action="open-shop" data-id="${shop.id}" style="${pos};--tone:${b.color};--trim:${FACADES[storeStyle(shop)].trim};--wall:${FACADES[storeStyle(shop)].wall}" aria-label="${title} 每天 ${money(daily)} ${signal} ${FACADES[storeStyle(shop)].name} 专线 ${rank} 点">
+  return `<button class="lot trading${annex?' annex-plot':''}${door.size==='large'?' large':''}${isFlagship(shop)?' flagship':''}${dualMaster(shop)?' master':''}" data-style="${storeStyle(shop)}" data-action="open-shop" data-id="${shop.id}" data-shop-biz="${b.id}" style="${pos};--tone:${b.color};--trim:${FACADES[storeStyle(shop)].trim};--wall:${FACADES[storeStyle(shop)].wall}" aria-label="${title} 每天 ${money(daily)} ${signal} ${FACADES[storeStyle(shop)].name} 专线 ${rank} 点">
     <span class="lot-id"><span>${door.number}号 · </span>${b.name}</span>
     <span class="shopfront">${storefront(shop)}</span>
     <b><span class="long-take">${shortMoney(daily)}/日</span><span class="short-take">${short}</span></b>

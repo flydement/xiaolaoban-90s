@@ -173,7 +173,6 @@ b,strong{font-weight:800}
   .lot small{letter-spacing:-.45px}
 }
 @container(max-width:340px){
-  .shopfront{display:none}
   .trading b{margin-top:auto}
   .lot-id{font-size:9px}
   .vacant small{font-size:8px}

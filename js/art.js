@@ -113,6 +113,15 @@ function buildingScene(id,style='original'){
   return a+tree(9,47)+tree(112,48);
 }
 const SCENES=Object.fromEntries(Object.keys(BUILDINGS).map(id=>[id,pixelSVG(120,52,buildingScene(id),'block-scene')]));
+// 校址迁走后，施工图保留地块轮廓，避免地图上只剩一行文字。
+const CONSTRUCTION_SCENE=pixelSVG(120,52,
+  rect(0,42,120,10,'#ad8e64')+rect(13,43,44,3,'#79583d')+
+  rect(53,13,5,31,'#684735')+rect(21,11,74,4,'#d9a245')+
+  rect(21,8,5,3,'#af5a2b')+rect(83,15,1,15,'#493427')+
+  rect(78,29,10,3,'#493427')+rect(67,26,12,18,'#ad744b')+
+  series(4,i=>rect(15+25*i,33,3,16,'#704a36')+rect(15+25*i,35,19,6,'#eab64c')+
+    artPath('M'+(19+25*i)+' 35h5l-4 6h-5Z','#7d523b')),
+  'block-scene');
 // 窗内可用 45 × 19 像素。门面、招租清单共用柜台陈列，开店后一眼能看出行当。
 function displayWindow(b){
   const ink='#372f31',cream='#fff1ba',blue='#25566c',red='#bd402c',jade='#21665b',
