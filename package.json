@@ -1,0 +1,10 @@
+{
+  "name": "xiaolaoban-90s",
+  "version": "0.2.0",
+  "private": true,
+  "description": "小老板：一条街的 90 年代 —— 90 年代复古街区经营策略游戏本地版",
+  "scripts": {
+    "test": "node tests/check.mjs",
+    "serve": "python3 -m http.server 8080"
+  }
+}
