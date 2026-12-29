@@ -293,6 +293,9 @@ function tabHelpHTML(){
     <div class="action-grid"><button class="btn cream" data-action="goals">成长簿</button>
     <button class="btn cream" data-action="monument">世纪工程</button><button class="btn cream" data-action="album">纪念册</button></div>
     <ol class="help-list">
+      <li>经营页第一张卡片是主线。十章故事由 14 位街坊的委托、见面和生意串成，每章收尾二选一，影响一直留着。章节收尾、生意也达标，才能升下一级。</li>
+      <li>地图上一个小人约等于 25 人次。点「看人流图」看各段路的热度和每处地标带来的客流，店门口排的队就是来客数。</li>
+      <li>七条街共有 14 处老地标会改建。公示 30 天内可照市里方案、自己牵头，或出钱留住原样。施工期间没有客流，共建和翻新退一半。城市地图里有「街区变迁录」。</li>
       <li>点日期看六个月的挂历和街坊约定。选未来 30 天中的一天可以快进，最后回电日会停一下。</li>
       <li>打开晚报夹页签 14 天供销合同。全城每月可签一份，签后本街符合条件的店铺按实际流水累计。达标退押金、拿奖金，未达标扣押金。</li>
       <li>从经营页打开广播，为本街做 14 天广告。纪念册里有九件年代物品，每年开启新挑战，错过可补办。</li>

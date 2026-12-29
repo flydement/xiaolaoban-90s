@@ -12,8 +12,8 @@ const html=read('index.html')
     assert(!/<\/script/i.test(js),'脚本含未转义的结束标签 '+file);
     return '<script>\n'+js+'\n</script>';
   });
-assert(!/<(?:script|link|img)\b[^>]*(?:href|src)=/i.test(html),'存在未打包的外部引用');
+assert(!/<(?:script|link|img)\b[^>]*(?:href|src)=(?!["']data:)/i.test(html),'存在未打包的外部引用');
 mkdirSync(new URL('dist/',root),{recursive:true});
-const output=new URL('dist/小老板-城南五街.html',root);
+const output=new URL('dist/小老板-城南七街.html',root);
 writeFileSync(output,html);
 console.log('已生成离线单文件 '+fileURLToPath(output)+' · '+Math.ceil(Buffer.byteLength(html)/1024)+' KiB');
