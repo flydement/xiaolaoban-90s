@@ -81,6 +81,7 @@ function save(){
   try{
     localStorage.setItem(SAVE_KEY,JSON.stringify(state));
     storageWarned=false;
+    autoBackup();
   }catch(e){
     if(!storageWarned) toast('浏览器未能自动保存，请到说明页导出存档。','warn');
     storageWarned=true;
@@ -227,11 +228,17 @@ function normalizeState(s){
 }
 function load(){
   for(const key of [SAVE_KEY,PREVIOUS_SAVE_KEY,LEGACY_SAVE_KEY]){
+    let raw=null;
     try{
-      const raw=localStorage.getItem(key);
+      raw=localStorage.getItem(key);
       const loaded=raw && normalizeState(JSON.parse(raw));
       if(loaded) return loaded;
     }catch(e){ /* 独立尝试上一版，读取时不覆盖原档。 */ }
+    if(raw && key===SAVE_KEY){
+      keepBroken(raw);
+      const backup=loadBackup();
+      if(backup) return backup;
+    }
   }
   return null;
 }

@@ -37,12 +37,13 @@ function setRegionHTML(id, html, key){
   const el = document.getElementById(id);
   if(!el) return false;
   if(renderCache[key] === html) return false;
-  el.innerHTML = html;
+  patchHTML(el,html);
   renderCache[key] = html;
   return true;
 }
 
-function render(){
+function render(){ frozen(renderNow); }
+function renderNow(){
   if(!renderCache || !document.getElementById('hud') || !document.getElementById('mapGrid')){
     mountApp();
   }
@@ -70,14 +71,7 @@ function render(){
     renderCache.walkersSig = wSig;
   }
   setRegionHTML('sideTabs', sideTabsHTML(), 'tabs');
-  const tabEl = document.getElementById('tabBody');
-  const tabHtml = tabBodyHTML();
-  if(tabEl && renderCache.tabBody !== tabHtml){
-    const st = tabEl.scrollTop;
-    tabEl.innerHTML = tabHtml;
-    tabEl.scrollTop = st;
-    renderCache.tabBody = tabHtml;
-  }
+  setRegionHTML('tabBody', tabBodyHTML(), 'tabBody');
   if(renderCache.street!==st.id){ renderCache.street=st.id;homeView(); }
   if(deskChanged) syncViewport();
 }
@@ -100,7 +94,7 @@ function openResetConfirm(){
   openModal(
     '<div class="confirm-card">' +
       '<h2>重新开始一局？</h2>' +
-      '<p style="font-size:13px;line-height:1.7">当前存档会被清空，梧桐街回到 1992 年 3 月 1 日，资金 ¥25,000。</p>' +
+      '<p style="font-size:13px;line-height:1.7">梧桐街回到 1992 年 3 月 1 日，资金 ¥25,000。现在的进度会放进存档柜，反悔了可以换回来。</p>' +
       '<div class="confirm-actions">' +
         '<button class="btn red" data-action="do-reset"><span>确认重开</span></button>' +
         '<button class="btn cream" data-action="close-modal"><span>取消</span></button>' +
@@ -112,16 +106,8 @@ function openResetConfirm(){
 function exportSave(){
   save();
   try{
-    const blob = new Blob([JSON.stringify(state, null, 2)], {type:'application/json'});
-    const url = URL.createObjectURL(blob);
     const d = getDate(state.day);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = 'xiaolaoban-90s-' + d.year + '-' + d.month + '-' + d.day + '.json';
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(function(){ URL.revokeObjectURL(url); }, 1500);
+    downloadText(JSON.stringify(state, null, 2),'xiaolaoban-90s-' + d.year + '-' + d.month + '-' + d.day + '.json');
     toast('存档已导出','ok');
   }catch(e){ toast('导出失败，请检查浏览器权限','warn'); }
 }
@@ -135,13 +121,7 @@ function handleImportFile(file){
       const raw = JSON.parse(String(reader.result));
       const normalized = normalizeState(raw);
       if(!normalized){ toast('这个文件不是有效的小老板存档','warn'); return; }
-      state = normalized;
-      postLetters();
-      state.paused = true;
-      save();
-      closeModal();
-      render();
-      restoreDecision();
+      adoptSave(normalized);
       toast('存档已导入并暂停，点 1× 继续营业','ok');
     }catch(e){ toast('存档解析失败，请确认文件没有损坏','warn'); }
   };
@@ -277,6 +257,11 @@ function fastForward(month=false,target=null){
 function handleCityAction(action,d){
   const i=Number(d.index),id=Number(d.shop);
   switch(action){
+    case 'saves': openSaves();break;
+    case 'shelf-save': storeShelf(d.name);openSaves();break;
+    case 'shelf-over': confirmShelf(d.name);break;
+    case 'shelf-load': loadShelf(d.name);break;
+    case 'shelf-broken': downloadText(localStorage.getItem(shelfKey('broken')),'xiaolaoban-90s-broken.txt');break;
     case 'tour': startTour(d.origin==='intro');window.scrollTo(0,0);break;
     case 'exit-tour': endTour();window.scrollTo(0,0);break;
     case 'sandbox-entry': sandboxEntry(d.origin==='intro');break;
@@ -434,7 +419,7 @@ document.addEventListener('click', function(e){
   const el = e.target.closest('[data-action]');
   if(!el) return;
   const action = el.dataset.action;
-  if(tourReturn && ['reset-confirm','do-reset','export-save','import-save'].includes(action)) return;
+  if(tourReturn && (['reset-confirm','do-reset','export-save','import-save','saves'].includes(action)||action.startsWith('shelf-'))) return;
   if(state.ui.sound && !audioCtx) startSound();
   if(action === 'pan'){
     const box=el.getBoundingClientRect();
@@ -468,6 +453,7 @@ document.addEventListener('click', function(e){
   }
   else if(action === 'reset-confirm'){ openResetConfirm(); }
   else if(action === 'do-reset'){
+    putShelf('undo');autoMonth=null;
     try{ localStorage.removeItem(SAVE_KEY); localStorage.removeItem(PREVIOUS_SAVE_KEY); localStorage.removeItem(LEGACY_SAVE_KEY); }catch(err){}
     state = newState();
     closeModal(); render(); openIntro();
@@ -540,12 +526,14 @@ function init(){
     mountApp();
     render();
     restoreDecision();
-    toast(state.paused?'已读取存档，当前暂停':'已读取上次存档，继续营业','ok');
+    if(loadTrouble) toast(loadTrouble==='backup'?'上次存档损坏，已改用最近的自动备份。原文在存档柜里。':'上次存档损坏，已读取更早的版本。原文在存档柜里。','warn');
+    else toast(state.paused?'已读取存档，当前暂停':'已读取上次存档，继续营业','ok');
   } else {
     state = newState();
     mountApp();
     render();
     openIntro();
+    if(loadTrouble) toast('上次存档读不出来，原文已收进存档柜。','warn');
   }
   window.addEventListener('resize',syncViewport);
   const fileInput = document.getElementById('importFile');

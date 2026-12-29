@@ -314,6 +314,7 @@ function tabHelpHTML(){
       ${sandboxOn()?'<button class="btn teal" data-action="sandbox-console">沙盒控制台</button><button class="btn red" data-action="exit-tour">退出沙盒</button>':tourReturn?'<button class="btn green" data-action="exit-tour">退出试玩</button>':`
       <button class="btn" data-action="tour">试玩 1998 · 五街全开</button>
       <button class="btn cream" data-action="sandbox-entry">沙盒测试</button>
+      <button class="btn green" data-action="saves">存档柜</button>
       <button class="btn cream" data-action="export-save">导出存档</button>
       <button class="btn cream" data-action="import-save">导入存档</button>
       <button class="btn red" data-action="reset-confirm">重新开始一局</button>`}</div>
