@@ -30,6 +30,7 @@ function mountApp(){
       '</aside>' +
     '</div>';
   bindMapPane(app.querySelector('.map-scroll'));
+  bindEdgeSwipe(app.querySelector('.map-scroll'));
   renderCache = {hud:null, mapHead:null, mapGrid:null, groundSig:null, flow:null, walkersSig:null, tabs:null, tabBody:null};
 }
 
@@ -194,6 +195,40 @@ function bindMapPane(pane){
   window.addEventListener('pointerup',drop);
   window.addEventListener('pointercancel',drop);
   pane.addEventListener('click',e=>{ if(moved){ e.stopPropagation();e.preventDefault();moved=false; } },true);
+}
+/* 手机浏览器把贴着屏幕边缘起手的横滑当成“返回”。这一窄条里由地图自己接管手势：
+   拖动照样移图，上下拖到头就滚页面，轻点仍然算点击。 */
+const EDGE_SWIPE=28;
+function bindEdgeSwipe(pane){
+  let last=null,moved=false;
+  pane.addEventListener('touchstart',e=>{
+    last=null;
+    const t=e.touches[0];
+    if(e.touches.length!==1 || !e.cancelable || (t.clientX>EDGE_SWIPE && t.clientX<window.innerWidth-EDGE_SWIPE)) return;
+    e.preventDefault();
+    last={x:t.clientX,y:t.clientY};moved=false;
+  },{passive:false});
+  pane.addEventListener('touchmove',e=>{
+    if(!last) return;
+    if(e.cancelable) e.preventDefault();
+    const t=e.touches[0],dx=last.x-t.clientX,dy=last.y-t.clientY;
+    if(!moved && Math.hypot(dx,dy)<7) return;
+    moved=true;
+    const top=pane.scrollTop;
+    pane.scrollBy(dx,dy);
+    const rest=dy-(pane.scrollTop-top);
+    // 页面一滚，手指相对视口的位置不变，不用再修正起点。
+    if(Math.abs(rest)>=1) window.scrollBy(0,rest);
+    last={x:t.clientX,y:t.clientY};
+  },{passive:false});
+  pane.addEventListener('touchend',e=>{
+    if(last && !moved){
+      if(e.cancelable) e.preventDefault();
+      document.elementFromPoint(last.x,last.y)?.closest('[data-action]')?.click();
+    }
+    last=null;
+  });
+  pane.addEventListener('touchcancel',()=>{ last=null; });
 }
 // 缩放前后保持视野中心不动。
 function toggleZoom(){
@@ -403,6 +438,9 @@ function handleCityAction(action,d){
       break;
     }
     case 'train': afterAction(()=>trainStaff(id,Number(d.idx)),()=>openShopModal(id,'staff'));break;
+    case 'office': setOffice(d);openOffice();break;
+    case 'do-office': afterAction(()=>approveOffice(Number(d.price),Number(d.steps)),openOffice);break;
+    case 'ledger': setLedger(d.key,d.value);break;
     case 'talent-market': showTab('talent');break;
     case 'staff-plan': openStaffPlan(d.mode!=='all');break;
     case 'staff-street': afterAction(()=>staffStreet(d.street,d.mode!=='all'),closeModal);break;
@@ -503,6 +541,7 @@ document.addEventListener('keydown', function(e){
   else if(e.key.toLowerCase()==='c') openCalendar();
   else if(e.key.toLowerCase()==='r') openRenewals();
   else if(e.key.toLowerCase()==='g') openMasters();
+  else if(e.key.toLowerCase()==='b') openOffice();
   else if(e.code === 'Space'){
     e.preventDefault();
     if(state.paused) setSpeed(state.speed || 1); else setSpeed(0);

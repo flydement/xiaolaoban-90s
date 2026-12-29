@@ -1,0 +1,252 @@
+'use strict';
+
+/* 总账房：一次办完各店的升级、改装、招人培训、买铺，全城换装，空铺开店。
+   价格和门槛都沿用店内单次操作的规则，这里只负责挑先后、合并成一张单子。
+   账本的走势图和店铺排行也在这里。 */
+const OFFICE_SHOPS=4,OFFICE_PAYBACK=240;
+const OFFICE_VIEWS={grow:'升级置业',dress:'换装',open:'开新店'};
+const OFFICE_SHARES=[[.25,'稳着来'],[.5,'拿一半'],[.85,'放手干']];
+const OFFICE_KINDS={base:'硬装设备',route:'专线',fit:'改装件',staff:'招人培训',door:'买下铺面'};
+const DOOR_LEVEL={small:2,medium:3,large:5},OPEN_LEVEL={small:1,medium:2,large:4};
+const newOffice=()=>({view:'grow',scope:'city',share:.5,full:false,skip:[],style:null,group:'all'});
+let office=newOffice();
+
+function pendingBills(){ return state.closedCosts+state.shops.reduce((sum,s)=>sum+monthlyFixed(s)+s.monthStock,0); }
+// 先把本月月底要付的钱留出来，剩下的才算闲钱。
+function officeBudget(share=office.share){ return Math.max(0,Math.floor(Math.min(state.cash*share,state.cash-pendingBills()))); }
+
+// 按繁荣养到目标之后算月利，培训、买铺和装修的长期好处才比得出来。
+const settled=s=>({...s,prosperity:prosperityTarget(s)});
+function settledProfit(shop){ return forecast(settled(shop)).profit; }
+// 挑先后用的快算：未来 30 天里每三天取一天，旬、周和逢五逢十都能照顾到。
+function quickProfit(shop){
+  const s=settled(shop),ctx=quoteContext(s),keep=1-stockRate(s,ctx.network);
+  let sum=0;
+  for(let i=0;i<30;i+=3) sum+=dayQuote(s,state.day+i,ctx).daily;
+  return sum*3*keep-monthlyFixed(s);
+}
+
+// 一家店眼下能做的每一步：花多少、做完是什么样。
+function officeOptions(shop,skip=[]){
+  const list=[],use=k=>!skip.includes(k),b=bizOf(shop),si=staffInfo(shop);
+  const add=(kind,name,cost,after,label)=>list.push({kind,name,cost,after:{...shop,...after},label});
+  if(use('staff')){
+    if(!si.full) add('staff','招 1 人',0,{staff:shop.staff.concat(staffTerms(si.specialOk?'店员':b.special))},'hire');
+    else if(!si.specialOk){
+      // 满员却缺专业岗位：换掉服务最低的一位。
+      const out=shop.staff.reduce((low,p)=>p.service<low.service?p:low);
+      add('staff',out.name+' 换成'+b.special,0,{staff:shop.staff.filter(p=>p!==out).concat(staffTerms(b.special))},'hire');
+    }
+    const pupil=shop.staff.reduce((low,p)=>p.service<100&&(!low||p.service<low.service)?p:low,null);
+    if(pupil) add('staff','培训',trainPrice(pupil),{staff:shop.staff.map(p=>p===pupil?{...p,service:Math.min(100,p.service+10)}:p)},'train');
+  }
+  if(use('base')){
+    if(HARD[shop.hard+1]) add('base','硬装',hardCostOf(shop,shop.hard+1),{hard:shop.hard+1});
+    if(EQUIP[shop.equip+1]) add('base','设备',equipCostOf(shop,shop.equip+1),{equip:shop.equip+1});
+  }
+  if(use('route')) for(const index of [0,1]){
+    const p=routePlan(shop,index);
+    if(!p.reason||p.reason==='资金不足') add('route',RECIPES[shop.bizId][index].title,p.cost,{tracks:p.projected.tracks});
+  }
+  if(use('fit')) for(const slot of [0,1]){
+    if(!fitLevel(shop,slot)||shop.fitouts?.[slot]?.active>=0) continue;
+    for(const i of [0,1,2]){
+      const p=fitPlan(shop,slot,i);
+      add('fit',p.item.name,p.cost,{fitouts:p.projected.fitouts});
+    }
+  }
+  if(use('door')&&shop.rented&&state.level>=DOOR_LEVEL[shop.size]) add('door','买下铺面',purchasePrice(doorById(shop.doorId)),{rented:false});
+  return list;
+}
+// 最快回本的一步。“全部升满”时，不划算的步骤也收，只是排到后面；改装件仍须增利。
+function officeStep(shop,view,profit,room,o){
+  let best=null;
+  for(const step of officeOptions(view,o.skip)){
+    if(step.cost>room) continue;
+    const after=quickProfit(step.after),gain=after-profit;
+    const days=gain>0?step.cost*30/gain:1e9+step.cost;
+    if(o.full?step.kind==='fit'&&gain<=0:days>OFFICE_PAYBACK) continue;
+    if(!best||days<best.days) best={...step,shop,profit:after,gain,days};
+  }
+  return best;
+}
+function growPlan(o){ return frozen(()=>growPlanNow(o)); }
+function growPlanNow(o){
+  const budget=officeBudget(o.share),picks=new Map();
+  let room=budget;
+  const next=new Map((o.scope==='city'?state.shops:streetShops()).filter(s=>!closedFor(s)).map(s=>[s,officeStep(s,s,quickProfit(s),room,o)]));
+  for(;;){
+    let step=null;
+    for(const [shop,now] of next){
+      const s=now&&now.cost>room?officeStep(shop,picks.get(shop)?.after||shop,now.profit-now.gain,room,o):now;
+      if(s!==now) next.set(shop,s);
+      if(s&&(!step||s.days<step.days)) step=s;
+    }
+    if(!step) break;
+    const row=picks.get(step.shop)||{shop:step.shop,steps:[],cost:0};
+    row.steps.push(step);row.cost+=step.cost;row.after=step.after;
+    picks.set(step.shop,row);
+    room-=step.cost;
+    next.set(step.shop,officeStep(step.shop,step.after,step.profit,room,o));
+  }
+  const rows=[...picks.values()].map(r=>({...r,gain:settledProfit(r.after)-settledProfit(r.shop),name:shopLabel(r.shop),detail:growDetail(r)}));
+  return officeTotals(budget,rows,rows.reduce((n,r)=>n+r.steps.length,0));
+}
+function growDetail({shop,after,steps}){
+  const list=[],hires=steps.filter(s=>s.label==='hire').length,trains=steps.filter(s=>s.label==='train').length;
+  if(after.hard>shop.hard) list.push('硬装 '+after.hard+' 级');
+  if(after.equip>shop.equip) list.push('设备 '+after.equip+' 级');
+  for(const i of [0,1]) if(after.tracks[i]>shop.tracks[i]) list.push(RECIPES[shop.bizId][i].title+' '+after.tracks[i]+' 级');
+  list.push(...steps.filter(s=>s.kind==='fit').map(s=>s.name));
+  if(hires) list.push(after.staff.length>shop.staff.length?'招 '+hires+' 人':'换专业岗位');
+  if(trains) list.push('培训 '+trains+' 次');
+  if(shop.rented&&!after.rented) list.push('买下铺面');
+  return list.join(' · ');
+}
+function officeTotals(budget,rows,steps){
+  rows.sort((a,b)=>b.gain-a.gain);
+  return {budget,rows,steps,cost:rows.reduce((n,r)=>n+r.cost,0),gain:rows.reduce((n,r)=>n+r.gain,0)};
+}
+
+/* 换装：外墙加成只看日期，所以推荐未来 30 天平均加成最高的一款。钱不够时先换店铺。 */
+function facadeAverage(key){
+  let sum=0;
+  for(let i=0;i<30;i++) sum+=facadeRate(key,state.day+i);
+  return sum/30;
+}
+function bestFacade(){ return facadeKeys.filter(k=>k!=='original'&&facadeAvailable(k)).reduce((a,b)=>facadeAverage(b)>facadeAverage(a)?b:a); }
+function dressPlan(o){
+  const style=facadeAvailable(o.style)?o.style:bestFacade(),budget=officeBudget(o.share),plans=[];
+  let room=budget,total=0;
+  for(const id of o.scope==='city'?streetKeys():[activeStreet()]) plans.push(...renewalBatch(id,o.group,style).plans);
+  plans.sort((a,b)=>(b.t.shop?1:0)-(a.t.shop?1:0));
+  total=plans.length;
+  const picked=plans.filter(p=>p.cost<=room&&((room-=p.cost),true)),rows=[];
+  for(const id of streetKeys()){
+    const mine=picked.filter(p=>p.t.id===id);
+    if(!mine.length) continue;
+    const stores=mine.filter(p=>p.t.shop).length;
+    rows.push({plans:mine,name:STREETS[id].name,cost:mine.reduce((n,p)=>n+p.cost,0),gain:renewalEstimate(id,mine).profit,
+      detail:[stores?stores+' 家店铺':'',mine.length>stores?(mine.length-stores)+' 处固定建筑':''].filter(Boolean).join(' · ')});
+  }
+  return {...officeTotals(budget,rows,picked.length),style,total};
+}
+
+/* 开新店：空铺逐个试算全部已解锁业态，挑月利最高的。前面选中的店会先摆进街里，后面的同业分流才算得准。
+   成人场所有临检风险，不替老板做主。 */
+function openPlan(o){
+  const budget=officeBudget(o.share),real=state.shops,rows=[];
+  const doors=(o.scope==='city'?streetKeys():[activeStreet()]).flatMap(id=>streetLayout(id).doors)
+    .filter(d=>state.level>=OPEN_LEVEL[d.size]&&!shopByDoor(d.id));
+  let room=budget;
+  try{
+    state.shops=[...real];
+    for(const door of doors){
+      const best=frozen(()=>Object.values(BIZ).filter(b=>b.size===door.size&&b.build<=room&&!businessLock(b))
+        .map(b=>({b,plan:businessPlan(door,b)})).reduce((a,x)=>!a||x.plan.profit>a.plan.profit?x:a,null));
+      if(!best||best.plan.profit<=0||best.b.build*30/best.plan.profit>OFFICE_PAYBACK) continue;
+      room-=best.b.build;
+      state.shops.push({...best.plan.shop,id:-1-rows.length});
+      rows.push({door,b:best.b,cost:best.b.build,gain:best.plan.profit,name:STREETS[door.street].name+door.name,detail:'开'+best.b.name});
+    }
+  }finally{ state.shops=real; }
+  return {...officeTotals(budget,rows,rows.length),total:doors.length};
+}
+function officePlan(o=office){ return o.view==='dress'?dressPlan(o):o.view==='open'?openPlan(o):growPlan(o); }
+
+// 确认时重新核算，账目和看到的那张单子对不上就不付钱。
+function approveOffice(cost,steps,o=office){
+  const p=officePlan(o);
+  if(!p.steps||p.cost!==cost||p.steps!==steps||p.cost>state.cash) return false;
+  const where=o.scope==='city'?'全城':STREETS[activeStreet()].name;
+  if(o.view==='open'){
+    for(const r of p.rows) placeShop(r.door,r.b);
+  }else{
+    state.cash-=p.cost;
+    if(o.view==='dress') for(const plan of p.rows.flatMap(r=>r.plans)) setFacade(plan);
+    else for(const {shop,after} of p.rows){
+      const {hard,equip,rented,tracks,fitouts}=after;
+      Object.assign(shop,{hard,equip,rented,tracks:[...tracks],fitouts,staff:after.staff.map(p=>({...p,name:p.name||randName()}))});
+      registerMaster(shop);
+    }
+  }
+  const what=o.view==='dress'?p.steps+' 处换上「'+FACADES[p.style].name+'」':o.view==='open'?'新开 '+p.steps+' 家店':p.rows.length+' 家店办了 '+p.steps+' 项升级置业';
+  logEvent('账房',where+what+'，花费 '+money(p.cost)+'。');
+  toast('办妥 · '+what,'ok');
+  playCue('coin');
+  return true;
+}
+
+function setOffice(d){
+  if(Object.hasOwn(OFFICE_VIEWS,d.view)) office.view=d.view;
+  if(['street','city'].includes(d.scope)) office.scope=d.scope;
+  if(OFFICE_SHARES.some(([v])=>v===Number(d.share))) office.share=Number(d.share);
+  if(d.full) office.full=d.full==='1';
+  if(Object.hasOwn(OFFICE_KINDS,d.kind||'')) office.skip=office.skip.includes(d.kind)?office.skip.filter(k=>k!==d.kind):[...office.skip,d.kind];
+  if(facadeAvailable(d.style)) office.style=d.style;
+  if(Object.hasOwn(RENEW_GROUPS,d.group||'')) office.group=d.group;
+}
+function openOffice(){
+  if(state.shops.length<OFFICE_SHOPS){ toast('开到 '+OFFICE_SHOPS+' 家店，账房先生才上门','warn'); return; }
+  const o=office,p=officePlan(o),{view}=o;
+  const tabs=list=>`<div class="tabs shop-tabs">${list.map(([on,attr,label])=>`<button class="tab ${on?'active':''}" aria-pressed="${on}" data-action="office" ${attr}>${label}</button>`).join('')}</div>`;
+  const chips=list=>`<div class="office-chips">${list.map(([on,attr,label])=>`<button class="${on?'on':''}" aria-pressed="${on}" data-action="office" ${attr}>${label}</button>`).join('')}</div>`;
+  const back=(cost,gain)=>!cost?'不用本钱':gain>0?Math.max(1,Math.ceil(cost*30/gain))+' 天回本':'不回本';
+  const picks=view==='grow'?chips(Object.entries(OFFICE_KINDS).map(([k,label])=>[!o.skip.includes(k),`data-kind="${k}"`,label]))+
+      chips([[!o.full,'data-full="0"',OFFICE_PAYBACK+' 天内回本的'],[o.full,'data-full="1"','能升的全升满']]):
+    view==='dress'?chips(facadeKeys.filter(k=>k!=='original'&&facadeAvailable(k)).map(k=>[k===p.style,`data-style="${k}"`,
+      FACADES[k].name+(k===bestFacade()?' · 近月最旺':'')]))+chips(Object.entries(RENEW_GROUPS).map(([k,label])=>[k===o.group,`data-group="${k}"`,label])):'';
+  const verb={grow:'一键办理',dress:'一键换装',open:'一键开店'}[view];
+  const lead=!p.budget?'留出月底要付的钱，手头没有闲钱了。先营业几天再来。':
+    view==='grow'?p.steps?`${p.rows.length} 家店，共 ${p.steps} 项。`:o.skip.length===Object.keys(OFFICE_KINDS).length?'上面至少选一类。':'这笔预算里没有合适的升级。换个预算，或者去开新店。':
+    view==='dress'?p.steps?`${p.steps} 处换上「${FACADES[p.style].name}」（${FACADES[p.style].brief}流水 +${FACADES[p.style].rate}%）。${p.steps<p.total?'预算只够换这些，还差 '+(p.total-p.steps)+' 处。':''}`:p.total?'预算不够换一处。':'都已经是这一款了。':
+    p.steps?`${p.total} 间空铺，挑出 ${p.steps} 间开店。每家先配一名店员，开完可以回「升级置业」补齐。`:p.total?'剩下的空铺没有 '+OFFICE_PAYBACK+' 天内能回本的生意。':'没有能开的空铺。去扩建街坊或入驻新街。';
+  openModal(panelHead('总账房','资金 '+money(state.cash)+' · 本月待付 '+money(pendingBills())+'，已先留出')+
+    tabs(Object.entries(OFFICE_VIEWS).map(([k,label])=>[k===view,`data-view="${k}"`,label]))+
+    chips([[o.scope==='street','data-scope="street"',STREETS[activeStreet()].name],[o.scope==='city','data-scope="city"','全城'],
+      ...OFFICE_SHARES.map(([v,label])=>[v===o.share,`data-share="${v}"`,label+' '+shortMoney(officeBudget(v))])])+picks+
+    `<div class="info-banner">${lead}${p.steps?`预计每月${p.gain<0?'少赚':'多赚'} <b>${money(Math.abs(p.gain))}</b>，${back(p.cost,p.gain)}。`:''}</div>
+    <div class="modal-actions"><button class="btn green" data-action="do-office" data-price="${p.cost}" data-steps="${p.steps}" ${p.steps?'':'disabled'}>${verb} · ${money(p.cost)}</button>
+      <button class="btn cream" data-action="close-modal">先不办</button></div>
+    ${p.rows.map(r=>`<div class="upgrade-row office-row"><div class="upgrade-info"><b>${r.name}</b><span>${r.detail}</span></div>
+      <b class="office-sum ${r.gain<0?'loss':''}">${signed(r.gain)}/月<small>${r.cost?money(r.cost)+' · ':''}${back(r.cost,r.gain)}</small></b></div>`).join('')}
+    <p class="muted">${{grow:'月利按繁荣养到目标后估算，价格和门槛与店里相同。满员但缺专业岗位的店，会换掉服务最低的一位。定价和后门生意还得你自己拿主意。',
+      dress:'新外观会替换原来的款式。店铺和紧邻建筑同款，流水再加 4%。月利按未来 30 天试算。',
+      open:'按月利挑生意，已算上同街同业分流。成人场所不在代办之列。'}[view]}</p>`,'office');
+}
+function officeLink(){
+  if(state.shops.length<OFFICE_SHOPS) return '';
+  return '<button class="btn gold wide office-link" data-action="office">总账房 · 一键升级、换装、开店 ›</button>';
+}
+
+/* 月结走势：零线以上是赚，以下是亏。下方的月结表给出全部数字。 */
+function profitChartHTML(){
+  const data=state.monthly.slice(0,12).reverse();
+  if(data.length<2) return '';
+  const top=Math.max(0,...data.map(m=>m.profit)),low=Math.min(0,...data.map(m=>m.profit)),span=top-low||1;
+  const best=data.findIndex(m=>m.profit===top),last=data.length-1,zero=top/span*100;
+  return `<h4>净利润走势 · 近 ${data.length} 月</h4><div class="profit-chart" style="--zero:${zero}%">
+    ${data.map((m,i)=>{
+      const h=Math.abs(m.profit)/span*100,tag=i===last||(i===best&&top>0&&last-best>2);
+      return `<button class="${m.profit<0?'loss':''} ${i<data.length/2?'':'far'}" aria-label="${m.label} 利润 ${money(m.profit)}">
+        <i style="height:${h}%;${m.profit<0?'top:'+zero:'bottom:'+(100-zero)}%"></i>
+        ${tag?`<em style="bottom:${m.profit<0?100-zero:100-zero+h}%">${shortMoney(m.profit)}</em>`:''}
+        <span>${m.label}<br>营收 ${shortMoney(m.rev)}<br>支出 ${shortMoney(m.exp)}<br><b>利润 ${shortMoney(m.profit)}</b></span></button>`;}).join('')}
+    </div><div class="chart-ends"><span>${data[0].label}</span><span>${data[last].label}</span></div>`;
+}
+
+/* 店铺排行：本街或全城，赚得多的在前，或赔钱的在前。 */
+const ledger={scope:'street',worst:false,all:false};
+function setLedger(key,value){ ledger[key]=key==='scope'?value:value==='1';if(key!=='all') ledger.all=false;render(); }
+function ledgerHTML(){
+  const city=ledger.scope==='city',list=(city?state.shops:streetShops()).map(shop=>({shop,profit:forecast(shop).profit}));
+  list.sort((a,b)=>ledger.worst?a.profit-b.profit:b.profit-a.profit);
+  const lossy=list.filter(r=>r.profit<0).length,most=ledger.all?list.length:12;
+  const chip=(key,value,label,on)=>`<button class="tab ${on?'active':''}" aria-pressed="${on}" data-action="ledger" data-key="${key}" data-value="${value}">${label}</button>`;
+  return `<h4>店铺排行 · 预计未来 30 天利润</h4>
+    <div class="tabs shop-tabs ledger-tabs">${chip('scope','street',STREETS[activeStreet()].name,!city)}${chip('scope','city','全城',city)}${chip('worst',ledger.worst?'0':'1',ledger.worst?'差的在前':'好的在前',false)}</div>
+    ${lossy?`<div class="receipt"><b class="loss">${lossy} 家店预计亏本</b>，看看定价、缺人和同街同业。</div>`:''}
+    ${list.slice(0,most).map(({shop,profit})=>`<button class="store-line" data-action="open-shop" data-id="${shop.id}">
+      <span>${city?shopLabel(shop):doorById(shop.doorId).name+' · '+bizOf(shop).name}</span><b class="${profit<0?'loss':''}">${signed(profit)}</b></button>`).join('')||'<div class="empty-note">本街暂无店铺。</div>'}
+    ${list.length>12?`<button class="btn cream wide" data-action="ledger" data-key="all" data-value="${ledger.all?'0':'1'}">${ledger.all?'收起':'看全部 '+list.length+' 家'}</button>`:''}`;
+}

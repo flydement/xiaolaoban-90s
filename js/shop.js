@@ -69,6 +69,16 @@ function changeBusiness(doorId, bizId, commit){
   logEvent('转行',door.name+'从'+from+'改成'+b.name+'，投入 '+money(b.build)+'，预计月利润变化 '+signed(delta)+'。');
   playCue('coin'); checkLevel(); save(); render(); openShopModal(old.id);
 }
+function placeShop(door,b){
+  state.cash -= b.build;
+  const shop = businessPlan(door,b).shop;
+  shop.id = state.nextShopId++;
+  shop.builtDay = state.day;
+  shop.staff[0].name = randName();
+  state.shops.push(shop);
+  logEvent('开业', '在' + STREETS[door.street].name + door.name + '开了一家' + b.name + '，建店投入 ' + money(b.build) + '；先招了一名店员看店。');
+  return shop;
+}
 function buildShop(doorId, bizId){
   const door = doorById(doorId);
   const b = BIZ[bizId];
@@ -79,15 +89,9 @@ function buildShop(doorId, bizId){
   if(door.size==='large' && state.level<4){ toast('整栋要小老板 4 级才开放','warn'); return; }
   if(businessLock(b)){ toast('这个业态还没解锁','warn'); return; }
   if(state.cash < b.build){ toast('资金不足','warn'); return; }
-  state.cash -= b.build;
-  const shop = businessPlan(door,b).shop;
-  shop.id = state.nextShopId++;
-  shop.builtDay = state.day;
-  shop.staff[0].name = randName();
-  state.shops.push(shop);
+  const shop = placeShop(door,b);
   if(state.waitForShop){ state.waitForShop = false; state.paused = false; }
   state.selectedShopId = shop.id;
-  logEvent('开业', '在' + STREETS[door.street].name + door.name + '开了一家' + b.name + '，建店投入 ' + money(b.build) + '；先招了一名店员看店。');
   toast('🎉 ' + door.name + '的' + b.name + '开张了！','ok');
   playCue('coin');
   checkLevel();
@@ -122,8 +126,7 @@ function upgradeEquip(shopId){
 }
 function buyDoor(shopId){
   const shop = findShop(shopId); if(!shop || !shop.rented) return;
-  const allowed = (shop.size==='small' && state.level>=2) || (shop.size==='medium' && state.level>=3) || (shop.size==='large' && state.level>=5);
-  if(!allowed){ toast('等级不够，还不能买' + (shop.size==='large'?'整栋':'铺'),'warn'); return; }
+  if(state.level<DOOR_LEVEL[shop.size]){ toast('等级不够，还不能买' + (shop.size==='large'?'整栋':'铺'),'warn'); return; }
   const price = purchasePrice(doorById(shop.doorId));
   if(state.cash < price){ toast('资金不足','warn'); return; }
   state.cash -= price; shop.rented = false;
@@ -274,7 +277,7 @@ function shopFitoutsHTML(shop,f){
 }
 function shopBaseHTML(shop,f){
   const door=doorById(shop.doorId);
-  const level={small:2,medium:3,large:5}[shop.size],buy=purchasePrice(door);
+  const level=DOOR_LEVEL[shop.size],buy=purchasePrice(door);
   const rows=['hard','equip'].map(kind=>{
     const now=shop[kind],next=now+1;
     const hard=kind==='hard', table=hard?HARD:EQUIP;

@@ -257,7 +257,7 @@ function tabHomeHTML(){
     ${state.level>=9?'<button class="arrived" data-action="monument">世纪工程 · '+state.monument+'/3 ›</button>':''}
     <button class="goal-title" data-action="goals">${state.level<10?'冲刺 '+(state.level+1)+' 级 · '+LEVELS[state.level+1].title:'城市合伙人'} <small>成长簿 ›</small></button>
     ${goalRows(state.level+1)}
-    ${tipHTML()}
+    ${officeLink()}${tipHTML()}
     <button class="news-card" data-action="paper"><small>城南晚报　·　${d.month} 月</small>
       <strong>${issue[0]}</strong><span>${issue[2].split(' ').map(k=>BIZ[k].name).join('、')} +${issue[3]}%</span></button>
     ${state.order?'':orderShortcut()}
@@ -269,10 +269,9 @@ function tabHomeHTML(){
 }
 function tabReportHTML(){ return frozen(()=>tabReportHTMLNow()); }
 function tabReportHTMLNow(){
-  const rows=state.monthly.slice(0,8).map(m=>`<tr><td>${m.label}</td><td>${fmt(m.rev)}</td>
+  const rows=state.monthly.slice(0,12).map(m=>`<tr><td>${m.label}</td><td>${fmt(m.rev)}</td>
     <td>${fmt(m.exp)}</td><td class="${m.profit>=0?'pos':'neg'}">${fmt(m.profit)}</td></tr>`).join('');
-  const costs=state.closedCosts+state.shops.reduce((sum,s)=>sum+monthlyFixed(s)+s.monthStock,0);
-  const stores=streetShops().map(shop=>({shop,...forecast(shop)})).sort((a,b)=>b.profit-a.profit);
+  const costs=pendingBills();
   return `<h3>全城账本</h3>
     <div class="sum-grid">
       <div class="sum-cell"><span>累计利润</span><b>${money(state.cumProfit)}</b></div>
@@ -281,12 +280,11 @@ function tabReportHTMLNow(){
       <div class="sum-cell"><span>在营店铺</span><b>${state.shops.length} / ${Object.keys(state.streets).reduce((sum,id)=>sum+streetLayout(id).doors.length,0)}</b></div>
     </div>
     <div class="receipt">本月已收 <b>${money(state.monthRevenue)}</b><br>固定费用和已记进货 <b>${money(costs)}</b></div>
+    ${officeLink()}${profitChartHTML()}
     ${masterLink()}<h4>按街查看 · 本月已收 / 上月利润</h4>
     ${streetKeys().map(k=>`<button class="store-line" data-action="go-street" data-street="${k}"><b>${STREETS[k].name}</b><span>${shortMoney(state.streets[k].monthRevenue)} / ${state.streets[k].lastProfit==null?'—':shortMoney(state.streets[k].lastProfit)} ›</span></button>`).join('')}
-    <h4>${STREETS[activeStreet()].name} · 预计未来 30 天利润</h4>
-    ${stores.map(({shop,profit})=>`<button class="store-line" data-action="open-shop" data-id="${shop.id}">
-      <span>${doorById(shop.doorId).name} · ${bizOf(shop).name}</span><b class="${profit<0?'loss':''}">${signed(profit)}</b></button>`).join('')||'<div class="empty-note">本街暂无店铺。</div>'}
-    <h4>全城月结 · 近 8 月</h4>
+    ${ledgerHTML()}
+    <h4>全城月结 · 近 12 月</h4>
     ${rows?`<div class="table-scroll"><table class="month-table"><thead><tr><th>月份</th><th>营收</th><th>支出</th><th>利润</th></tr></thead><tbody>${rows}</tbody></table></div>`:'<div class="empty-note">月底会生成第一张报表。</div>'}
     <p class="tab-lead">每天记流水和进货，月底集中支付。装修、开店、共建及事件等一次性收支只计入现金。</p>`;
 }
@@ -305,6 +303,7 @@ function tabHelpHTML(){
       <li>点绿色空铺开店。看建筑上的邻铺编号，紧邻适配建筑有额外客流。点建筑可参与共建。</li>
       <li>每店专线 12 点，两条各 6 级，开业当天就能连升。3、4 级需对应硬装或设备达到 1、2 级，4 级起需满员，5 级起需专业岗位。两条线都能带客，每条给本街搭档 +12%，收到的加成最多 +24%。双 6 级专线月费八折，撤回一级返还 35%。</li>
       <li>店面页可定价，硬装、设备各 5 级。前店与后场各选 1 件行业改装，随硬装、设备在 1、3、5 级升档，买过可以免费换回。</li>
+      <li>开到 4 家店，经营页和账本里会出现「总账房」。一键升级硬装设备和专线、装改装件、招人培训、买铺，也能一键换装、一键开店。先留出月底要付的钱，再按你选的预算办。</li>
       <li>地图点「翻新」或直接进店、点固定建筑。1992 至 2000 年每年上新，每栋每年首次翻新七五折。店铺与紧邻建筑外观同款可多收 4%，原装不参与。可逐栋翻新，也可在翻新册按组施工。</li>
       <li>年度评选全城只能交一次稿，可在奖金与 90 天头版推荐中二选一。12 月 30 日截稿，有奖可领时会暂停一次。</li>
       <li>每种生意首次双 6 级会进入城南名店录。以后换装、转行或拆铺，留影仍在；同行收录 1 种、3 种、全部时，改装件分别优惠 5%、10%、20%。</li>
@@ -314,7 +313,7 @@ function tabHelpHTML(){
       <li>本街同业店分流 16%，相近业态 6%，紧邻再加 4%，最多 65%。专线方向不同可减轻分流。外街同业每街加 4%。批发部能帮外街零售与餐饮店节省进货成本。</li>
       <li>入驻费用一次付清。每条街单独计算知名度，老板升级按全城营业街合计。切换地图时所有店继续经营。</li>
       <li>传呼接单后要在 75 天内回电。好感 20 开后续，送礼间隔 30 天。超过 30 天没送礼，月底好感 −1。</li>
-      <li>空格暂停或继续，1、2、4 调速，M 打开城市地图，P 查看传呼，C 翻挂历，R 翻新，G 看名店录，Esc 关闭普通窗口。选择事件时暂停。</li>
+      <li>空格暂停或继续，1、2、4 调速，M 打开城市地图，P 查看传呼，C 翻挂历，R 翻新，G 看名店录，B 开总账房，Esc 关闭普通窗口。选择事件时暂停。</li>
     </ol>
     <div class="modal-actions"><button class="btn cream" data-action="sound">${state.ui.sound?'关闭提示音':'开启提示音'}</button>
       ${sandboxOn()?'<button class="btn teal" data-action="sandbox-console">沙盒控制台</button><button class="btn red" data-action="exit-tour">退出沙盒</button>':tourReturn?'<button class="btn green" data-action="exit-tour">退出试玩</button>':`

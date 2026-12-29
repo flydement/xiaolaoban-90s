@@ -6,6 +6,16 @@
 
 ![1992 年春天，梧桐街的文具店、早点摊和修车铺](docs/screenshot.png)
 
+## v0.10 · 总账房
+
+- **一键办理**：开到 4 家店后，从经营页或账本打开（快捷键 B）。本街或全城的硬装、设备、专线、改装件、招人培训和买铺，合成一张单子一次办完；可以分类勾选，也可以选「能升的全升满」。
+- **一键换装**：全城或本街的店铺与固定建筑换成同一款，默认推荐未来 30 天加成最高的外观。
+- **一键开店**：空铺逐间试算，挑回本快的生意开张，已算上同业分流。
+- **账本**：近 12 个月利润走势、全城店铺排行、预计亏本的店数。
+- **手机**：在屏幕边缘拖地图不再容易触发浏览器返回。桌面首屏能看到完整的街道切换栏。
+
+[总账房](docs/office.png)
+
 ## v0.9 · 世道（成人向，默认关闭）
 
 标题页点「我已满 18 岁，打开」，或在「说明 → 世道内容设置」里开关。关着的时候，数值、事件和主线与原来一样。
@@ -144,6 +154,7 @@
 | 操作 | 键盘 |
 | --- | --- |
 | 暂停或继续 | 空格 |
+| 打开总账房 | B |
 | 调整速度 | 1、2、4 |
 | 城市地图、传呼机、挂历 | M、P、C |
 | 街景翻新、城南名店录 | R、G |
@@ -167,7 +178,7 @@ npm run build
 - `npm test` 覆盖地图与商铺配置、全部专线、经济结算、翻新与改装试算、年度评选、名店留影、跨街供货、合同、街坊剧情、挂历、存档兼容和试玩隔离。`tests/campaign.mjs` 使用固定随机种子按正常经营动作从 ¥25,000 推进到 2000 年，检查五街、10 级、世纪工程和九件年代收藏。
 - 测试按组并行，约 20 秒。推送后 GitHub Actions 会跑同一套逻辑与浏览器测试，并附上离线单文件。
 - 可选的 `npm run test:browser` 需要本机安装 Google Chrome 并能通过 Node.js 加载 `playwright`。环境缺少 Playwright 时可运行 `npm install --no-save --package-lock=false playwright`。测试用独立浏览器环境断网运行，检查五张地图、操作流程和存档导入导出；触屏检查包括完成结局、返回开局、接听传呼和新增翻新流程。容量测试将七街的 268 间门面填满，在 10 种视口下检查布局和日结。使用 `XLB_ENTRY=dist/小老板-城南七街.html npm run test:browser` 检查单文件版本。可将 `XLB_SNAPSHOTS` 设为截图目录。若 Chrome 不在默认位置，设置 `XLB_CHROME` 为可执行文件路径。
-- 街道平面在 `plans.js`，地图与小地图在 `map.js`，行人车辆和人流图在 `crowd.js`，地标变迁在 `sites.js`，主线在 `story.js`，存档柜在 `saves.js`，局部更新在 `patch.js`。
+- 街道平面在 `plans.js`，地图与小地图在 `map.js`，行人车辆和人流图在 `crowd.js`，总账房和账本图表在 `office.js`，地标变迁在 `sites.js`，主线在 `story.js`，存档柜在 `saves.js`，局部更新在 `patch.js`。
 - `js/data.js` 定义地图和业态，`city.js` 和 `crafts.js` 处理街道与专线，`engine.js` 管理时间、账目与存档。人物、事件、年代和合同分别在 `chronicle.js`、`happenings.js`、`era.js`、`orders.js`。试玩配置在 `tour.js`，页面与操作由其余脚本和两份样式表实现。
 
 [设计原稿](docs/design.md) 保留最早的规划和原始数值。历史参考包括[飞书设计文档](https://my.feishu.cn/docx/Nb4AdYuA3oUd5kxqn4YcwtjinDI)与[早期在线原型](https://ecnwsishkvik.doubao.link/app/app_17m4r6rmary)。
