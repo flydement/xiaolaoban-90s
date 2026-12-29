@@ -70,6 +70,8 @@ test(function scenarios(){
   state.buildingIds = ['home','office','office','police'];
   state.flags.officeBuilt = true;
   state.cumProfit = 800000;
+  // 这里只看生意的成长曲线，主线另测。
+  state.story=storyAt(STORY_LAST);
   // 依次用当级可租的铺面与业态，通过真实月结累积繁荣。
   for(let level=1;level<=5;level++){
     state.shops = [];

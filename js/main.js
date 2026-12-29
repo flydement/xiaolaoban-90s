@@ -338,6 +338,11 @@ function handleCityAction(action,d){
     case 'exit': if(state.streets[d.street]) moveToStreet(d.street);else openCity(d.street);break;
     case 'focus-property': focusProperty(d.target);break;
     case 'zoom': toggleZoom(); break;
+    case 'story': openStory(d.chapter?Number(d.chapter):undefined); break;
+    case 'story-talk': openStoryTalk(d.npc); break;
+    case 'story-talked': afterAction(()=>finishTalk(d.npc),()=>openStory()); break;
+    case 'story-end': closeModal(); presentStoryEnd(Number(d.chapter)); break;
+    case 'call-letter': afterAction(()=>callLetter(d.key),()=>openPerson(storyInfo(d.key).id)); break;
     case 'site': closeModal(); presentSite(d.street,d.slot); break;
     case 'go-site': focusSite(d.street,d.slot); break;
     case 'changes': openChanges(); break;
@@ -454,6 +459,7 @@ document.addEventListener('click', function(e){
   else if(action === 'event-choice'){
     const evt=pendingEvent;
     resolveEvent(el.dataset.choice);
+    if(evt?.id==='story') openStory();
     if(evt?.id==='site-done' && el.dataset.choice==='go') focusSite(...evt.scene.split(':'));
   }
   else if(action === 'start-game'){

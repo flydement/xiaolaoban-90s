@@ -352,7 +352,7 @@ function linkRate(id,day=state.day){
   if(!l || day>=l.until || (id!==l.a && id!==l.b)) return 0;
   const other=id===l.a?l.b:l.a;
   const mix=new Set(streetShops(other).map(s=>bizOf(s).sector)).size;
-  return mix===0?0:6+mix*2+(state.npcs.chair.favor>=50?4:0);
+  return mix===0?0:6+mix*2+(state.npcs.chair.favor>=50?4:0)+storyPerk('link');
 }
 
 // 结局是可继续经营的城市纪念工程，不依赖特定年份，也不清空存档。
@@ -362,7 +362,7 @@ const MONUMENT = [
   {title:'点亮世纪广场',cost:5000000,condition:'老板 10 级并经营一座世纪大厦',test:()=>state.level>=10 && state.shops.some(s=>s.bizId==='tower')}
 ];
 function monumentCost(i){
-  return Math.round(MONUMENT[i].cost*(1-favorRate('mayor',0,20)/100));
+  return Math.round(MONUMENT[i].cost*(1-(favorRate('mayor',0,20)+storyPerk('monument'))/100));
 }
 function investMonument(i){
   if(state.level<9 || i!==state.monument || !MONUMENT[i]?.test() || state.cash<monumentCost(i)) return false;

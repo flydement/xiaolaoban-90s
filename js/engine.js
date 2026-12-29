@@ -67,7 +67,7 @@ function newState(){
     cumProfit:0, totalRevenue:0, todayRevenue:0, monthRevenue:0,
     shops:[], nextShopId:1, streets:{wutong:newStreet()},
     buildingIds:['school','home','office','police'], plot:null,
-    npcs:newContacts(),mail:{},link:null,monument:0,stamps:{},awards:{},masters:{},radioUntil:0,
+    npcs:newContacts(),mail:{},story:newStory(),link:null,monument:0,stamps:{},awards:{},masters:{},radioUntil:0,
     order:null,lastOrder:null,ordersDone:0,streetProjects:{},projectResults:{},
     candidates:makeCandidates(4),
     effects:[],flags:{},eventLog:[],monthly:[],
@@ -134,6 +134,7 @@ function normalizeState(s){
   }
   s.streets=streets;
   s.awards=readAwards(s);
+  s.story=readStory(s);
   const l=s.link;
   s.link=l && STREET_IDS.includes(l.a) && STREET_IDS.includes(l.b) && streets[l.a] && streets[l.b] &&
     l.a!==l.b && numberOr(l.until)>s.day ? {a:l.a,b:l.b,until:l.until}:null;
@@ -256,7 +257,7 @@ function famePoints(buildings=streetBuildings(),shops=streetShops(),id=activeStr
     pts += Math.max(0,s.prosperity)*w;
   }
   for(const key of buildings) pts+=BUILDINGS[key].bpros*.5;
-  if(shops.length) pts+=favorRate('reporter',20,15)+state.monument*12+Object.keys(state.stamps).length*5;
+  if(shops.length) pts+=favorRate('reporter',20,15)+state.monument*12+Object.keys(state.stamps).length*5+storyPerk('fame');
   for(const [slot,w] of Object.entries(state.streets[id]?.works||{})){
     if(slotBuilding(id,slot,buildings)===w.building) pts+=w.level*12;
   }
@@ -266,7 +267,8 @@ function famePoints(buildings=streetBuildings(),shops=streetShops(),id=activeStr
 }
 function eligibleLevel(){
   const progress=cityProgress();
-  return GOALS.reduce((lv,g,i)=>g && Object.entries(g).every(([k,n])=>progress[k]>=n)?i:lv,1);
+  // 生意达标，主线也要走到那一章。
+  return GOALS.reduce((lv,g,i)=>g && i<=currentChapter() && Object.entries(g).every(([k,n])=>progress[k]>=n)?i:lv,1);
 }
 function npcFavorName(v){
   if(v>=80) return '盟友';
@@ -277,7 +279,7 @@ function npcFavorName(v){
 function rentOf(shop){
   if(!shop.rented) return 0;
   const id=shop.doorId?shopStreet(shop):activeStreet();
-  const discount=favorRate('director',0,10)+favorRate('landlord',5,5)+(workBreakdown(id).rent||0)*8;
+  const discount=storyPerk('rent')+favorRate('director',0,10)+favorRate('landlord',5,5)+(workBreakdown(id).rent||0)*8;
   return Math.round(SIZE_TYPES[shop.size].rent*STREETS[id].rent*(1-discount/100));
 }
 function staffInfo(shop){
@@ -370,7 +372,7 @@ function dayQuote(shop,day=state.day,ctx=quoteContext(shop),advert=1){
   const link=linkRate(id,day);
   const era=eraRate(shop,day), season=seasonRate(shop,day), event=eventMult(shop,day);
   const fit=fitSales(shop,day,ctx,advert),facade=facadeRate(storeStyle(shop),day);
-  const market=1+(network.chain+network.referral+social+work+link+fit+facade+ctx.match)/100;
+  const market=1+(network.chain+network.referral+social+work+link+fit+facade+ctx.match+storySector(bizOf(shop).sector))/100;
   const daily=Math.round(base*env*(1+craft/100)*market*(1-network.competition/100)*event*advert*(1+(era+season)/100));
   return {daily:Math.max(0,daily),env,craft,work,link,era,season,event,fit,facade};
 }
@@ -379,13 +381,13 @@ function predictedDaily(shop,buildings,shops){
 }
 const STOCK_RATES={retail:.42,trade:.14,eat:.31,play:.11,tech:.36,service:.25};
 function stockRate(shop,network=streetNetwork(shop,state.shops)){
-  const saving=network.supply+favorRate('supplier',15,10)+hasMode(shop,'industry')*3;
+  const saving=network.supply+storyPerk('stock')+favorRate('supplier',15,10)+hasMode(shop,'industry')*3;
   const stock=fitModifiers(shop).find(f=>f.key==='stock');
   return STOCK_RATES[bizOf(shop).sector]*(1-saving/100)*(1-(stock?.power||0)/100)/priceInfo(shop).price;
 }
 function monthlyFixed(shop){
   const b=bizOf(shop);
-  const wages=Math.round(shop.staff.reduce((a,x)=>a+x.salary,0)*(1-favorRate('foreman',0,5)/100));
+  const wages=Math.round(shop.staff.reduce((a,x)=>a+x.salary,0)*(1-(favorRate('foreman',0,5)+storyPerk('wage'))/100));
   const util=Math.round(b.build*.01*(1-(workBreakdown(shopStreet(shop)).supply||0)*.12));
   const maint=Math.round(b.build*EQUIP[shop.equip].maint*(1-hasMode(shop,'mechanic')*.14));
   return rentOf(shop)+wages+util+maint+routeTotals(shop).fee;
@@ -559,6 +561,7 @@ function advanceDay(){
   }
   checkScheduled();
   postLetters();
+  tickStory();
   if(!modalOpen) maybeRandomEvent();
   checkLevel();
   save();
@@ -790,6 +793,8 @@ function resolveEvent(choice){
     toast('学校已经搬走，靠学生客流的店要尽快转型','warn');
   } else if(evt.id === 'office_open'){
     toast('写字楼落成，办公客的生意要来了','ok');
+  } else if(evt.id==='story'){
+    settleStory(evt.scene,choice);
   } else if(evt.id==='site'){
     settleSite(evt.scene,choice);
   }
@@ -811,6 +816,7 @@ function restoreDecision(){
     case 'fad': return presentFad(RANDOM_FADS[d.fad]);
     case 'site': if(presentSite(...String(d.scene).split(':'))) return;break;
     case 'site-done': if(presentSiteDone(...String(d.scene).split(':'))) return;break;
+    case 'story': if(presentStoryEnd(Number(d.scene))) return;break;
     case 'rumor': return presentRumor();
     case 'school_move':
     case 'office_open': return presentStreetChange(d.id);

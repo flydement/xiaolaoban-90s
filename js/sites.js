@@ -90,7 +90,7 @@ function siteSpec(id,slot){ return SITES[id]?.[slot]; }
 function siteCost(id,slot,plan){
   if(!plan) return 0;
   const base=BUILDINGS[STREETS[id].slots[slot]].bpros*170*Math.max(2,STREETS[id].level)**1.35;
-  return round50(base*(plan===1?1:.7)*(1-favorRate('mayor',0,10)/100));
+  return round50(base*(plan===1?1:.7)*(1-favorRate('mayor',0,10)/100)*(storyPass(id)?.8:1));
 }
 
 // 地块上现在是什么：有改建记录就看记录，否则是图纸上的原建筑。学校看旧字段。
@@ -316,4 +316,3 @@ function openChanges(){
     `<p class="muted">入驻一条街后，那里的老地标会陆续公示改建。照市里的方案、自己牵头或出钱留住，三选一，选定后不再更改。</p>
     <div class="change-list">${siteRows()}</div>`);
 }
-function storyPass(){ return false; }

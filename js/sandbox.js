@@ -47,6 +47,10 @@ function sandboxFill(ids,pattern='mix'){
     }
   }
 }
+function sandboxTop(){
+  state.level=GOALS.length-1;
+  if(currentChapter()<STORY_LAST) state.story=storyAt(STORY_LAST);
+}
 function sandboxMax(ids){
   for(const id of ids){
     const st=state.streets[id];if(!st)continue;
@@ -71,14 +75,14 @@ function sandboxAction(key){
   // 只有白名单内的显式操作会有副作用，正式和 1998 剧本即使伪造点击也无效。
   switch(key){
     case 'cash':state.cash+=1000000;break;
-    case 'level':state.level=GOALS.length-1;break;
+    case 'level':sandboxTop();break;
     case 'roads':sandboxOpenAll();break;
     case 'fill':sandboxFill([activeStreet()]);break;
     case 'rivals':sandboxFill([activeStreet()],'same');break;
     case 'max-street':sandboxMax([activeStreet()]);break;
-    case 'max-all':state.level=GOALS.length-1;sandboxMax(streetKeys());break;
+    case 'max-all':sandboxTop();sandboxMax(streetKeys());break;
     case 'stress':
-      state.level=GOALS.length-1;sandboxOpenAll();sandboxFill(streetKeys());sandboxMax(streetKeys());break;
+      sandboxTop();sandboxOpenAll();sandboxFill(streetKeys());sandboxMax(streetKeys());break;
     case 'incident':{
       const key=Object.keys(DISTRICT_INCIDENTS).find(k=>DISTRICT_INCIDENTS[k].street===activeStreet());
       if(!crisisPlan(key,'wait'))return false;

@@ -39,10 +39,10 @@ function pagerFace(){
     <span class="pager-keys"><i class="${n?'blink':''}"></i>BP 机 ›</span></button>`;
 }
 function storyRow(key){
-  const m=state.mail[key],{id,person,story}=storyInfo(key);
+  const m=state.mail[key],{id,person,story}=storyInfo(key),main=STORY_LETTERS.get(key)===currentChapter();
   const progress=goalProgress(story.goal);
   return `<button class="mail-row" data-action="person" data-npc="${id}">
-    ${portrait(id)}<span><b>${person.name} · ${story.title}</b>
+    ${portrait(id)}<span><b>${main?mainTag():''}${person.name} · ${story.title}</b>
       <small>${progress.label} ${progress.now}/${progress.need}</small></span>
     <span class="reply ${progress.met?'ready':''}">${mailBadge(key)}<small>还剩 ${m.until-state.day} 天</small></span>
   </button>`;
@@ -94,7 +94,7 @@ function openPerson(id){
       <button class="btn tiny cream" data-action="gift" data-npc="${id}" data-kind="normal" ${cool||state.cash<80?'disabled':''}>水果 ¥80 · +5</button>
       <button class="btn tiny green" data-action="gift" data-npc="${id}" data-kind="pref" ${cool||state.cash<200?'disabled':''}>${p.gift} ¥200 · +12</button>
       <span class="muted">${cool?cool+' 天后可再送':'每 30 天送一次'}</span></div>
-    ${chapterHTML(id+'0')}${chapterHTML(id+'1')}
+    ${storyVisitHTML(id)}${chapterHTML(id+'0')}${chapterHTML(id+'1')}
     <div class="modal-actions"><button class="btn cream" data-action="pager">传呼记录</button><button class="btn teal" data-action="contacts">名录</button></div>`);
 }
 function tabNpcsHTML(){
@@ -105,7 +105,7 @@ function tabNpcsHTML(){
       const p=PEOPLE[id],npc=state.npcs[id],met=knows(id);
       const current=id+(state.mail[id+'0']?.status==='done'?1:0);
       return `<button class="contact-row ${met?'':'future'}" data-action="${met?'person':'city'}" data-npc="${id}" data-street="${p.street}">
-        ${portrait(id)}<span><b>${p.name} · ${p.job}</b><small>${mailBadge(current)}</small></span>
+        ${portrait(id)}<span><b>${storyWants(id)?mainTag():''}${p.name} · ${p.job}</b><small>${mailBadge(current)}</small></span>
         <small>${met?npcFavorName(npc.favor)+' '+npc.favor:'去看看'} ›</small></button>`;
     }).join('')}`;
 }
@@ -144,8 +144,9 @@ function openMonument(){
   const final=state.monument===MONUMENT.length;
   const recap=final?`<div class="ending">${streetPanorama()}
     <h3>那年春天，只有一间铺子</h3>
-    <p>${getDate(numberOr(f.endingDay,state.day)).str}，广场的钟敲了十二下。五条街的店招一起亮起来。收音机里，晓燕正在读一封从梧桐街寄来的信。</p>
+    <p>${getDate(numberOr(f.endingDay,state.day)).str}，广场的钟敲了十二下。七条街的店招一起亮起来。收音机里，晓燕正在读一封从梧桐街寄来的信。</p>
     <p>“你说等生意好了，就把老街画进城里的地图。今天我坐上最后一班车，看见了那块招牌。”</p>
+    ${epilogueHTML()}
     <b>${fmt(f.endingShops)} 家店 · ${fmt(f.endingItems)} 件街坊纪念品 · 总流水 ${money(f.endingRevenue)}</b>
     <div class="modal-actions"><button class="btn gold" data-action="album">翻纪念册</button><button class="btn green" data-action="close-modal">继续经营</button></div></div>`:'';
   openModal(panelHead('世纪工程 · '+state.monument+'/3','老板 9 级开放 · 每完成一步，所有营业街知名度 +12')+recap+

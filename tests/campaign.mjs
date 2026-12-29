@@ -1,6 +1,6 @@
 import {test} from './harness.mjs';
 
-// 只用正式开店、雇人、升级、入驻、日结及工程动作，不改资金、等级或时钟。
+// 只用正式开店、雇人、升级、入驻、日结、主线及工程动作，不改资金、等级或时钟。
 test(function campaign(){
   state=newState();
   const plan={
@@ -10,6 +10,28 @@ test(function campaign(){
     wharf:{1:'mianbaofang',2:'tea',3:'photo',4:'wedding',5:'dapaidang',6:'tape',7:'skate',8:'karaoke',9:'caifeng',10:'taiqui',11:'noodle',12:'music'},
     plaza:{1:'mobile',2:'print',3:'pc',4:'wedding',5:'travel',6:'xiaochaoshi',7:'yinxiangdian',8:'tea',9:'expo',10:'karaoke',15:'tower'}
   };
+  // 新街按尺寸轮着开，凑满本街前十间。
+  const fill={small:[],medium:[],large:[]};
+  for(const id of ['wenjudian','noodle','photo','print','lengyin','tape','xiaochaoshi','dapaidang','luxiang','baihuo']) fill[BIZ[id].size].push(id);
+  for(const id of ['academy','west']){
+    const used={small:0,medium:0,large:0};
+    plan[id]=Object.fromEntries(STREETS[id].doors.slice(0,10).map(d=>[d.number,fill[d.size][used[d.size]++%fill[d.size].length]]));
+  }
+  // 主线照玩家的走法：见面、接委托、做到了就交付，收尾交给弹窗。
+  function playStory(){
+    const n=currentChapter();
+    for(const {t,met} of storyTasks()){
+      if(met) continue;
+      if(t.talk) finishTalk(t.talk);
+      if(t.letter){
+        if(state.mail[t.letter]?.status==='later') callLetter(t.letter);
+        if(t.letter==='chair0' && !state.link && state.streets.mill) connectStreets('station','mill');
+        answerLetter(t.letter,'take');answerLetter(t.letter,'complete');
+      }
+    }
+    chapters[n-1]??=state.day;
+  }
+  const chapters=[];
   function nextDay(){
     advanceDay();
     if(pendingEvent){
@@ -27,7 +49,7 @@ test(function campaign(){
   const reached=[];
   for(let day=0;day<=360*7;day++){
     if(day%15===0){
-      for(const id of CLASSIC_STREET_IDS){
+      for(const id of STREET_IDS){
         if(!state.streets[id] && state.cash>STREETS[id].cost*1.25) openStreet(id);
         if(!state.streets[id]) continue;
         selectStreet(id);
@@ -52,6 +74,7 @@ test(function campaign(){
         }
         if(craftRank(s)<5 && state.cash>reserve+routeCost(s,0,1+s.tracks[0])) investRoute(s.id,0);
       }
+      playStory();
       if(state.level>=9) investMonument(state.monument);
     }
     if(state.level!==last){
@@ -62,12 +85,16 @@ test(function campaign(){
     nextDay();
   }
   console.table(reached.map(([level,day,shops,fame,cash])=>({level,day,shops,fame,cash})));
+  console.log('各章开始于',chapters.join('、'));
   assert.equal(reached.at(-1)[0],10);
   assert.equal(state.monument,3);
-  assert.equal(streetKeys().length,5);
+  assert.equal(streetKeys().length,7);
+  assert.equal(currentChapter(),STORY_LAST);
+  assert.equal(Object.keys(state.story.picks).length,STORY_LAST-1);
+  assert(epilogueHTML().includes(STORY[9].end.picks[0].echo));
   assert.equal(state.cash>=0,true);
   assert(state.flags.endingShops>=28);
-  console.log('PASS 正常开局五街经营至世纪工程，第',state.day,'天');
+  console.log('PASS 正常开局走完十章主线，七街经营至世纪工程，第',state.day,'天');
   const ending=state.flags.endingDay;
   // 赶上年代变迁，用老店转型，补收错过的纪念品。
   while(getDate(state.day).year<=2000){

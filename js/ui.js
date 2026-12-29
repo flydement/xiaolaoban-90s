@@ -52,6 +52,7 @@ function openIntro(){
     ${streetPanorama()}
     <p>收音机在播早间新闻，第一班客车刚进站。你把攒下的 <b>¥25,000</b> 揣进上衣口袋，梧桐街有四间小铺正在招租。</p>
     <div class="intro-goal"><b>第一笔生意</b>　点「＋ 开店」挑间小铺，两条专线都能升。三天后看 BP 机，沈校长有事找你。</div>
+    <div class="intro-goal"><b>一张街图</b>　房东钱阿婆手里有半张没画完的城南街图。跟着「主线」把剩下的街一块块找齐，十章故事陪你升到 10 级。</div>
     <div class="intro-badges">${STREET_IDS.length} 条街　·　${CITY_DOOR_COUNT} 个门面　·　50 种生意　·　双线 12 点　·　14 项商圈企划</div>
     <div class="modal-actions"><button class="btn green" data-action="start-game">选第一间铺子 ›</button>
       <button class="btn" data-action="tour" data-origin="intro">试玩 1998 · 五街全开</button>
@@ -169,7 +170,11 @@ function goalRows(level,compact=false){
     return `<div class="goal-row ${ok?'achieved':''}"><span>${GOAL_LABELS[key]}</span>
       ${compact?'':`<div class="bar"><i style="width:${Math.max(0,Math.min(100,value*100/n))}%"></i></div>`}
       <b>${ok?'✓ ':''}${format(value)} / ${format(n)}</b></div>`;
-  }).join('');
+  }).join('')+storyGoalRow(level);
+}
+function storyGoalRow(level){
+  const n=level-1,ok=currentChapter()>n;
+  return `<button class="goal-row story-goal ${ok?'achieved':''}" data-action="story"><span>主线</span><b>${ok?'✓ ':''}第${chapterNo(n)}章${ok||n===currentChapter()?' · '+STORY[n].title:''}${n===currentChapter()?' ›':''}</b></button>`;
 }
 function openGoals(){ return frozen(()=>openGoalsNow()); }
 function openGoalsNow(){
@@ -233,7 +238,7 @@ function tabHomeHTML(){
   const next=STREET_IDS.find(k=>!state.streets[k] && STREETS[k].level<=state.level);
   const pending=pendingLetters(),p=pending.find(k=>state.mail[k].status==='active')||pending[0];
   const contest=streetContest();
-  return `${pagerFace()}
+  return `${storyCardHTML()}${pagerFace()}
     ${p?storyRow(p):''}
     <div class="action-grid shortcuts">
       <button class="btn cream" data-action="city">${counterIcon('city')}全城图</button>

@@ -68,6 +68,7 @@ function startTour(intro=false){
     }
   }
   state.masters=readMasters(state);
+  state.story=storyAt(STORY_LAST);
   for(const [i,id] of Object.keys(PEOPLE).entries()){
     const npc=state.npcs[id];
     npc.favor=i%2?54:68;
