@@ -9,6 +9,15 @@ const TOUR_SHOPS={
   wharf:{1:'lengyin',2:'tea',3:'photo',4:'wedding',5:'dapaidang',6:'tape',7:'skate',8:'karaoke',9:'travel',10:'taiqui',11:'noodle',12:'music',13:'jieji',14:'douhua',17:'pc',20:'mianbaofang'},
   plaza:{1:'mobile',2:'print',3:'pc',4:'wedding',5:'travel',6:'xiaochaoshi',7:'yinxiangdian',8:'tea',9:'expo',10:'karaoke',11:'baokanting',14:'skate',17:'pager'}
 };
+// 1998 年各街已经走过一轮改建，沿江路正在公示大桥方案。
+const tourSite=(id,slot,plan)=>({stage:'done',plan,paid:0,day:1500,now:plan===2?STREETS[id].slots[slot]:SITES[id][slot].plans[plan].to,...(plan===2?{kept:true}:{})});
+const TOUR_SITES={
+  get wutong(){return {B:tourSite('wutong','B',2)};},
+  get station(){return {B:tourSite('station','B',0),D:tourSite('station','D',0)};},
+  get mill(){return {A:tourSite('mill','A',2),B:tourSite('mill','B',0)};},
+  get wharf(){return {C:tourSite('wharf','C',2),A:{stage:'notice',plan:null,until:2300}};},
+  get plaza(){return {A:tourSite('plaza','A',0),B:tourSite('plaza','B',2)};}
+};
 function startTour(intro=false){
   if(tourReturn || pendingEvent) return;
   tourReturn={original:state,intro,sequence:candSeq};
@@ -22,6 +31,7 @@ function startTour(intro=false){
   for(const [n,id] of CLASSIC_STREET_IDS.entries()){
     state.streets[id]={...newStreet(),openedDay:n*300};
     // 暑期巡街时就能看到不同年份的实景，保留原装铺面和扩建区供试改。
+    state.streets[id].sites=TOUR_SITES[id];
     const styles=['jade','stripe','arcade','lightbox','alloy','neon','glass'];
     const looks=state.streets[id].looks;
     for(const [i,slot] of Object.keys(STREETS[id].slots).entries()){

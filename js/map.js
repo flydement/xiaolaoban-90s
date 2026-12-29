@@ -11,7 +11,7 @@ function blockPosition([x,y,w,h]){
 }
 function buildingName(id,slot){
   const key=slotBuilding(id,slot);
-  return id===FIRST_STREET && slot==='A' && key==='office'?'新写字楼':BUILDINGS[key]?.name||'学校旧址';
+  return id===FIRST_STREET && slot==='A' && key==='office'?'新写字楼':BUILDINGS[key]?.name||BUILDINGS[STREETS[id].slots[slot]].name+'旧址';
 }
 // 十格人头表：一格 60 人次，满格就是全城最旺的地标。
 function gaugeHTML(people){
@@ -26,9 +26,12 @@ function mapBuildingHTML(slot){
   const pos=blockPosition(st.blocks[slot]);
   const numbers=st.neighbors[slot].join('·');
   const work=state.streets[id].works[slot], level=facilityLevel(id,slot);
-  if(!b) return `<button class="district construction" style="${pos}" data-action="open-building" data-building="plot">${CONSTRUCTION_SCENE}<b>学校旧址</b><span>施工剩 ${state.plot?.daysLeft||0} 天</span></button>`;
+  if(!b){
+    const plan=siteStatus(id,slot);
+    return `<button class="district construction${phaseClass(slot)}" style="${pos}" data-action="open-building" data-slot="${slot}" data-building="plot">${CONSTRUCTION_SCENE}<b>${buildingName(id,slot)}</b><span>${plan?.to?BUILDINGS[plan.to].name+' · ':''}施工剩 ${plan?.days||0} 天</span></button>`;
+  }
   return `<button class="district ${key}${phaseClass(slot)}" style="${pos};--tone:${b.tone}" data-style="${publicStyle(id,slot,key)}" data-action="open-building" data-slot="${slot}" data-building="${key}">
-    ${sitePortrait(id,slot)}<b>${buildingName(id,slot)}${level?'<i class="facility-stars" aria-label="'+level+' 级">'+'★'.repeat(level)+'</i>':''}${work?' ✦':''}</b>
+    ${sitePortrait(id,slot)}${siteFlagHTML(id,slot)}<b>${buildingName(id,slot)}${level?'<i class="facility-stars" aria-label="'+level+' 级">'+'★'.repeat(level)+'</i>':''}${work?' ✦':''}</b>
     <span>${b.safe?'巡逻 '+patrolChance(id,slot)+'%':dailyTraffic(id,slot)+' 人/日'}</span>${b.safe?'':gaugeHTML(dailyTraffic(id,slot))}<small>邻 ${numbers} 号</small>
   </button>`;
 }
@@ -90,11 +93,7 @@ function mapGridHTML(){
 }
 function openBuildingInfo(key,slot){
   const id=activeStreet(),st=streetLayout(id);
-  if(key==='plot'){
-    openModal(panelHead('学校旧址 · 施工中','还有 '+state.plot.daysLeft+' 天落成')+
-      '<div class="info-banner">学生客源已移出本街，1、2 号铺暂时失去紧邻加成。新楼竣工后，两间铺面将迎来办公客群。可提前转行做打字复印或商务快印。</div>');
-    return;
-  }
+  if(key==='plot') return openPlot(id,slot||'A');
   if(!st.slots[slot]||key!==slotBuilding(id,slot)) return;
   const b=BUILDINGS[key],name=buildingName(id,slot), f=facilityPlan(id,slot);
   const fit=Object.values(BIZ).filter(x=>x.adapt[key]).sort((a,c)=>c.adapt[key]-a.adapt[key]);
@@ -116,13 +115,14 @@ function openBuildingInfo(key,slot){
   openModal(panelHead(name,st.name+' · '+b.group+' · 资金 '+money(state.cash))+
     `<div class="source-view">${sitePortrait(id,slot)}<div><b>${b.safe?'联防巡逻 · '+patrolChance(id,slot)+'% 概率提前化解纠纷':'今日客流 '+dailyTraffic(id,slot)+' 人 · 消费力 ×'+b.consume}</b>
       <p>${b.safe?'巡逻队有机会在纠纷发生前赶到。巡逻概率最高 98%。':b.desc}</p>基础人流 ${b.traffic} · 建筑繁荣 ${b.bpros}</div></div>
+      ${siteNoticeHTML(id,slot)}
       ${lookShortcut(renewalTarget(id,slot))}
       <div class="section-title">设施升级 · 独立于共建</div>
-      <div class="upgrade-row"><div class="upgrade-info"><b>${FACILITY_STAGES[f.now]} · Lv.${f.now}/3</b><span>${facilityBenefit(key)}${key==='school'?'。学校搬迁返还一半设施投入':''}</span></div>
+      <div class="upgrade-row"><div class="upgrade-info"><b>${FACILITY_STAGES[f.now]} · Lv.${f.now}/3</b><span>${facilityBenefit(key)}${siteMoving(id,slot)?'。改建时返还一半设施投入':''}</span></div>
       <button class="btn teal" data-action="facility" data-slot="${slot}" ${f.reason?'disabled':''}>${f.reason||('升至 '+FACILITY_STAGES[f.next]+' · '+money(f.cost))}</button></div>
       <div class="section-title">街坊共建 · 二选一</div>
       <div class="path-grid">${plans}</div>
-      <p class="muted">同一地块仅能选一项，共 3 级。升 2、3 级需本街运营 2、3 家店。${key==='school'?'如遇搬迁，项目终止并退还一半投入。':''}</p>
+      <p class="muted">同一地块仅能选一项，共 3 级。升 2、3 级需本街运营 2、3 家店。${siteMoving(id,slot)?'如遇改建，项目终止并退还一半投入。':''}</p>
       <div class="section-title">相邻门面</div>${adj}
       <div class="section-title">适配业态</div><div class="breakdown">${fit.map(x=>`<span>${x.name} ×${x.adapt[key]}</span>`).join('')||'治安设施不提供客流。'}</div>
       <div class="modal-note">有紧邻加成时，环境指数额外增加 0.12 × 适配倍率。</div>`);
@@ -131,7 +131,7 @@ function workConfirm(slot,index){
   const id=activeStreet(),p=workPlan(id,slot,index);
   if(!p||p.reason) return;
   openModal(panelHead('共建「'+p.name+'」',STREETS[id].name+' · '+buildingName(id,slot))+`
-    <div class="info-banner">投入 ${money(p.cost)}，剩余 ${money(state.cash-p.cost)}。每级${workDescription(p.mode)}，本街知名度 +12。${p.level===1?'选定后无法改建另一方案。':''}${p.building==='school'?'学校搬迁将退回一半投入。':''}</div>
+    <div class="info-banner">投入 ${money(p.cost)}，剩余 ${money(state.cash-p.cost)}。每级${workDescription(p.mode)}，本街知名度 +12。${p.level===1?'选定后无法改建另一方案。':''}${siteMoving(id,slot)?'这里改建时将退回一半投入。':''}</div>
     <div class="confirm-actions"><button class="btn green" data-action="do-work" data-slot="${slot}" data-index="${index}">确认共建</button>
     <button class="btn cream" data-action="open-building" data-building="${p.building}" data-slot="${slot}">返回</button></div>`);
 }
@@ -172,6 +172,7 @@ function openCity(id=activeStreet()){
     <div class="section-title">联营巴士 ${projects}</div>
     <div class="muted">两条营业街互送客流 60 天。双方流水各加 6%，对街每有一个行业再加 2%。同时只能开一条线。</div>
     <div class="modal-actions">${routes||'选择一条营业街，并在另一条街也开店，就能发车。'}</div>
+    <button class="btn cream wide" data-action="changes">街区变迁录 · 七街 14 处地标 ›</button>
     <div class="section-title">街道账本</div>
     ${streetKeys().map(k=>`<button class="store-line" data-action="go-street" data-street="${k}"><b>${STREETS[k].name} ›</b><span>上日 ${shortMoney(state.streets[k].todayRevenue)}</span><span>上月利润 ${state.streets[k].lastProfit==null?'—':shortMoney(state.streets[k].lastProfit)}</span></button>`).join('')}`);
 }

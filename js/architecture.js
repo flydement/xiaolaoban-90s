@@ -4,6 +4,8 @@
 function artPath(d,color){return '<path fill="'+color+'" d="'+d+'"/>';}
 function artLine(d,color,width=1){return '<path fill="none" stroke="'+color+'" stroke-width="'+width+'" d="'+d+'"/>';}
 function artDisc(x,y,r,color){return '<circle cx="'+x+'" cy="'+y+'" r="'+r+'" fill="'+color+'"/>';}
+const TYRE='#262423', HUB='#c9c3ab';
+function wheelArt(x,y,r){ return artDisc(x,y,r,TYRE)+artDisc(x,y,r*.45,HUB); }
 function shopCanopy(key,brand,rank){
   const {trim:t,light:l,wall:w}=FACADES[key];
   const dark='#342d32',cream='#fff1c6';
@@ -284,6 +286,54 @@ function annexScene(id,f){
       art+=towerArt(12,23,98,24,wall,trim,9,2)+towerArt(29,10,62,37,wall,trim,6,3)+
         rect(41,2,38,44,trim)+series(4,i=>rect(45,5+i*7,30,4,i===1?light:'#8fbcd2'))+
         rect(46,31,28,16,blue)+rect(59,31,2,16,light)+rect(15,25,24,10,ruby)+pixelSign('FAX',27,33,light,8);
+      break;
+    // 改建后的新地标。
+    case 'terminal':
+      art+=artPath('M4 20Q60 -6 116 20v5H4Z',trim)+artPath('M8 20Q60 -2 112 20Z',light)+rect(8,24,104,22,wall)+
+        series(8,i=>rect(11+i*13,26,10,17,blue)+rect(11+i*13,26,10,4,'#94cdd0'))+rect(38,8,44,12,ruby)+pixelSign('客 运 枢 纽',60,17,light,7)+
+        '<g transform="translate(10 32) scale(.75)">'+coach(0,0)+'</g><g transform="translate(64 32) scale(.75)">'+coach(0,0,true)+'</g>';
+      break;
+    case 'bazaar':
+      art+=rect(8,14,104,32,wall)+rect(6,11,108,5,trim)+rect(26,2,68,12,ruby)+pixelSign('小 商 品 城',60,11,'#ffe89a',9)+
+        series(16,i=>rect(9+i%8*13,18+Math.floor(i/8)*14,11,11,i%3?ink:blue)+rect(9+i%8*13,18+Math.floor(i/8)*14,11,3,[ruby,trim,'#3a7d6a',amber][i%4])+
+          (i%3?rect(11+i%8*13,24+Math.floor(i/8)*14,3,4,amber)+rect(15+i%8*13,23+Math.floor(i/8)*14,3,5,light):''))+
+        rect(8,31,104,1,trim);
+      break;
+    case 'mall':
+      art+=rect(10,12,100,34,wall)+rect(38,4,44,42,trim)+rect(42,8,36,30,'#8fc2cf')+series(3,i=>rect(42,15+i*8,36,1,light))+series(3,i=>rect(50+i*9,8,1,30,light))+
+        artLine('M44 37L58 23M62 37L76 23',ink,2)+rect(12,16,24,9,ruby)+pixelSign('购物',24,23,light,7)+rect(84,16,24,9,ruby)+pixelSign('中心',96,23,light,7)+
+        series(2,i=>rect(13+i*72,29,22,15,blue)+rect(16+i*72,32,5,12,light)+rect(25+i*72,33,5,11,amber))+rect(48,38,24,8,ink)+rect(59,38,2,8,light);
+      break;
+    case 'estate':
+      art+=series(3,i=>{const x=8+i*36,y=[8,3,10][i];return rect(x,y,31,46-y,i%2?light:wall)+rect(x-1,y-2,33,4,trim)+
+        series(4,j=>series(3,k=>rect(x+3+k*9,y+5+j*8,7,5,(i+j+k)%3?blue:amber)+rect(x+3+k*9,y+10+j*8,7,1,trim)))+rect(x+13,39,6,7,ink);})+
+        rect(40,43,42,3,trim)+rect(47,37,28,6,ruby)+pixelSign('新 苑',61,43,light,6);
+      break;
+    case 'bridge':
+      art=rect(0,34,120,18,'#37848c')+series(7,i=>rect(4+i*17,40+i%3*4,9,1,'#a9e2d5'))+
+        rect(30,3,6,43,trim)+rect(84,3,6,43,trim)+rect(28,1,10,4,ruby)+rect(82,1,10,4,ruby)+
+        artLine('M0 27L33 5Q60 34 87 5l33 22',light,2)+series(9,i=>rect(3+i*14,[19,10,8,20,25,20,8,10,19][i],1,28-[19,10,8,20,25,20,8,10,19][i],light))+
+        rect(0,28,120,5,wall)+rect(0,33,120,2,ink)+rect(12,24,14,4,ruby)+rect(14,22,9,2,light)+rect(62,24,14,4,amber)+rect(64,22,9,2,light)+pixelSign('过江大桥',60,46,light,8);
+      return art;
+    case 'campus':
+      art+=towerArt(8,22,104,25,wall,trim,12,2)+rect(40,4,40,43,light)+rect(38,2,44,4,trim)+series(4,i=>series(4,j=>rect(44+i*9,9+j*6,6,4,blue)))+
+        artDisc(60,-1,1,ruby)+rect(33,33,54,3,trim)+series(5,i=>rect(36+i*12,36,3,11,light))+rect(42,29,36,7,ruby)+pixelSign('师 范 大 学',60,35,light,6);
+      break;
+    case 'telecom':
+      art+=rect(12,24,96,22,wall)+rect(38,8,40,38,trim)+series(5,i=>rect(41,11+i*6,34,4,i%2?'#a9d0dd':'#7fb0c4'))+
+        rect(57,-1,2,9,ink)+artLine('M50 5l8-6 8 6M53 2h10',ruby,1)+artDisc(88,18,6,light)+artDisc(88,18,3,trim)+rect(87,18,2,7,ink)+
+        rect(14,28,22,8,'#1f7a55')+pixelSign('电信',25,35,light,7)+rect(80,28,25,8,'#1f7a55')+pixelSign('IC 卡',92,35,light,6)+
+        series(2,i=>rect(15+i*68,37,18,9,blue));
+      break;
+    case 'stadium':
+      art+=artPath('M6 24Q60 -8 114 24v6H6Z',trim)+artPath('M12 23Q60 -3 108 23Z',light)+artLine('M34 11L30 24M60 4V24M86 11L90 24',trim,1)+
+        rect(9,26,102,20,wall)+series(12,i=>rect(11+i*8.4,31,5,15,i%2?blue:ink))+rect(40,24,40,11,ruby)+pixelSign('文 化 宫',60,32,light,8)+
+        artDisc(60,13,5,'#d9702f')+artLine('M55 13h10M60 8v10',ink,1);
+      break;
+    case 'logistics':
+      art+=artPath('M6 20L18 8h84l12 12Z',trim)+rect(8,20,104,26,wall)+rect(34,10,52,9,blue)+pixelSign('配 送 中 心',60,17,light,7)+
+        series(4,i=>rect(12+i*25,25,21,20,ink)+series(4,j=>rect(13+i*25,26+j*3,19,2,i%2?'#7e8b8d':'#9aa7a5'))+rect(14+i*25,39,8,6,'#b98a4c')+rect(23+i*25,37,8,8,'#d0a565'))+
+        rect(76,33,30,11,ruby)+rect(98,35,9,9,amber)+wheelArt(82,45,3)+wheelArt(100,45,3);
       break;
   }
   return art+tree(8,47)+tree(111,47);

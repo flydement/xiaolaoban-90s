@@ -117,9 +117,10 @@ function normalizeState(s){
     st.openedDay=bounded(old?.openedDay,0,s.day);
     st.expanded=old?.expanded===true;
     st.belt=st.expanded && old?.belt===true;
+    st.sites=readSites(old?.sites,id,s.day);
     for(const slot of Object.keys(streetLayout(id,st).slots)){
       const w=old?.works?.[slot];
-      const key=slotBuilding(id,slot,id===FIRST_STREET?s.buildingIds:Object.values(streetLayout(id,st).slots),st);
+      const key=slotNow(id,slot,st,s.buildingIds);
       const f=old?.facilities?.[slot];
       const look=key && readFacade(old?.looks?.[slot],s.day,key);
       if(look) st.looks[slot]=look;
@@ -174,6 +175,7 @@ function normalizeState(s){
     day:numberOr(l.day),date:safeText(l.date),type:safeText(l.type),text:safeText(l.text)
   }));
   s.nextRandomDay=numberOr(s.nextRandomDay,45);
+  s.nextSiteDay=bounded(s.nextSiteDay,0,s.day+SITE_GAP);
   function staff(p){
     const role=Object.hasOwn(ROLE_BASE,p.role)?p.role:'店员';
     return {name:safeText(p.name),role,service:bounded(numberOr(p.service,70),1,100),
@@ -258,6 +260,7 @@ function famePoints(buildings=streetBuildings(),shops=streetShops(),id=activeStr
   for(const [slot,w] of Object.entries(state.streets[id]?.works||{})){
     if(slotBuilding(id,slot,buildings)===w.building) pts+=w.level*12;
   }
+  for(const s of Object.values(state.streets[id]?.sites||{})) if(s.stage==='done' && s.plan) pts+=SITE_LEAD_FAME;
   for(const slot of Object.keys(streetLayout(id).slots)) pts+=facilityLevel(id,slot,slotBuilding(id,slot,buildings))*8;
   return Math.max(0,Math.round(pts));
 }
@@ -337,7 +340,7 @@ function priceInfo(shop){
   const mode=shop.priceMode||'standard';
   const option=PRICES[mode];
   const upscale=serviceBonusOf(shop)>=12 && staffInfo(shop).specialOk && shop.hard>=2;
-  const neighborhood=shopBuildings(shop).some(k=>['market','home','factory','school','college'].includes(k));
+  const neighborhood=hasSource(shopBuildings(shop),['market','home','factory','school','college']);
   const count=mode==='premium'?(upscale ? .93:.63):mode==='value'?(neighborhood?1.28:1.16):1;
   return {...option,count};
 }
@@ -406,10 +409,12 @@ function forecastOf(shop,looks){
   }
   const fixed=monthlyFixed(shop),cost=fixed+stock;
   const result={daily,cost,stock,fixed,revenue,profit:revenue-cost};
-  if(ctx.id===FIRST_STREET && ((state.flags.rumor && !state.flags.schoolMoved) || state.plot)){
-    const site=buildings.filter(id=>id!=='school');
-    result.site=predictedDaily(shop,site,shops);
-    result.office=predictedDaily(shop,[...site,'office'],shops);
+  // 本街有地标要动：分别按施工期和落成后再算一遍当日流水。
+  const change=openSites().find(s=>s.id===ctx.id);
+  if(change){
+    result.site=predictedDaily(shop,supposeSite(change.id,change.slot,null),shops);
+    result.after=predictedDaily(shop,supposeSite(change.id,change.slot,change.status.to),shops);
+    result.next=BUILDINGS[change.status.to].name;
   }
   return result;
 }
@@ -583,27 +588,7 @@ function checkScheduled(){
     state.buildingIds = state.buildingIds.filter(id=>id!=='school');
     state.plot = {name:'学校旧址', daysLeft:OFFICE_DELAY, next:'office'};
     state.flags.schoolMoved = true;
-    const w=state.streets.wutong.works.A;
-    if(w){
-      const refund=Math.round(w.paid*.5);
-      state.cash+=refund;
-      delete state.streets.wutong.works.A;
-      logEvent('共建','学校搬迁，返还共建款 '+money(refund)+'。');
-    }
-    const look=state.streets.wutong.looks.A;
-    if(look){
-      const refund=Math.round(look.paid*.5);
-      state.cash+=refund;
-      delete state.streets.wutong.looks.A;
-      logEvent('翻新','旧校舍停用，返还上次翻新款 '+money(refund)+'。');
-    }
-    const facility=state.streets.wutong.facilities.A;
-    if(facility){
-      const refund=Math.round(facility.paid*.5);
-      state.cash+=refund;
-      delete state.streets.wutong.facilities.A;
-      logEvent('设施','旧校舍停用，返还设施款 '+money(refund)+'。');
-    }
+    closePlot(FIRST_STREET,'A','旧校舍');
     logEvent('环境', '学校搬迁：学校建筑组移出梧桐街，原址进入施工期，依赖学校的店铺客流明显下滑。');
     presentStreetChange('school_move');
     return;
@@ -619,6 +604,7 @@ function checkScheduled(){
       return;
     }
   }
+  tickSites();
 }
 
 function maybeRandomEvent(){
@@ -804,6 +790,8 @@ function resolveEvent(choice){
     toast('学校已经搬走，靠学生客流的店要尽快转型','warn');
   } else if(evt.id === 'office_open'){
     toast('写字楼落成，办公客的生意要来了','ok');
+  } else if(evt.id==='site'){
+    settleSite(evt.scene,choice);
   }
   closeModal();
   postLetters();checkLevel();
@@ -821,10 +809,13 @@ function restoreDecision(){
     case 'district-crisis': return presentCrisis(d.scene);
     case 'local': if(Object.hasOwn(SCENES_BY_STREET,d.scene)) return presentScene(d.scene);break;
     case 'fad': return presentFad(RANDOM_FADS[d.fad]);
+    case 'site': if(presentSite(...String(d.scene).split(':'))) return;break;
+    case 'site-done': if(presentSiteDone(...String(d.scene).split(':'))) return;break;
     case 'rumor': return presentRumor();
     case 'school_move':
     case 'office_open': return presentStreetChange(d.id);
   }
+  delete state.decision;
 }
 
 function presentStreetChange(id){

@@ -2,7 +2,7 @@
 
 /* 模拟永远读取门牌所属街道。切换视图只改 ui.street。 */
 function newStreet(){
-  return {expanded:false,belt:false,facilities:{},works:{},looks:{},todayRevenue:0,monthRevenue:0,closedCosts:0,lastProfit:null,openedDay:0};
+  return {expanded:false,belt:false,facilities:{},works:{},looks:{},sites:{},todayRevenue:0,monthRevenue:0,closedCosts:0,lastProfit:null,openedDay:0};
 }
 function activeStreet(){ return state.ui.street||FIRST_STREET; }
 function streetKeys(){ return STREET_IDS.filter(id=>state.streets[id]); }
@@ -42,17 +42,13 @@ function streetBuildings(id=activeStreet()){
   return memo('buildings:'+id,()=>buildingsOf(id));
 }
 function buildingsOf(id){
-  return id===FIRST_STREET
-    ? [...state.buildingIds,...(state.streets[id]?.expanded?STREET_EXPANSION[id].sources:[]),...(state.streets[id]?.belt?Object.values(STREET_BELTS[id].slots):[])]
-    : Object.values(streetLayout(id).slots);
+  const plan={};
+  for(const slot of Object.keys(streetLayout(id).slots)) plan[slot]=slotNow(id,slot);
+  return buildingList(plan);
 }
 function shopBuildings(shop){ return streetBuildings(shopStreet(shop)); }
 function slotBuilding(id,slot,buildings=streetBuildings(id),street=state.streets[id]){
-  if(id===FIRST_STREET && slot==='A'){
-    if(buildings.includes('school')) return 'school';
-    return buildings.filter(k=>k==='office').length>1 ? 'office' : null;
-  }
-  return streetLayout(id,street).slots[slot];
+  return buildings.plan?buildings.plan[slot]:slotNow(id,slot,street,buildings);
 }
 function expansionPlan(id){
   const ex=STREET_EXPANSION[id],st=state.streets[id];
@@ -163,7 +159,7 @@ function sourceFactor(id,day=state.day){
     case 'pier': return (rest?1.27:1)*([6,7,8].includes(d.month)?1.2:1);
     case 'cinema': return rest?1.5:1;
     case 'hub': return d.day>=15&&d.day<=19?1.7:1;
-    default:return 1;
+    default:return BUILDINGS[id].base?sourceFactor(BUILDINGS[id].base,day):1;
   }
 }
 
@@ -195,7 +191,16 @@ const WORKS = {
   college:[['社团节','play'],['校内电脑室','tech']],
   square:[['节日夜市','weekend'],['百货橱窗','retail']],
   exhibition:[['订货专场','flow'],['客商接待','service']],
-  bank:[['职员通勤车','workday'],['商户租贴','rent']]
+  bank:[['职员通勤车','workday'],['商户租贴','rent']],
+  terminal:[['夜班长途','flow'],['候车小卖部','eat']],
+  bazaar:[['外地客专场','fair'],['统一进货台','supply']],
+  mall:[['节日橱窗','weekend'],['地下美食街','eat']],
+  estate:[['物业便民箱','regular'],['装修样板间','trade']],
+  bridge:[['桥头夜景灯','summer'],['观光停车场','flow']],
+  campus:[['校园广播周','play'],['大学生勤工店','retail']],
+  telecom:[['缴费一条龙','workday'],['公用电话亭','tech']],
+  stadium:[['周末联赛','weekend'],['散场夜宵档','eat']],
+  logistics:[['配货早市','supply'],['司机之家','service']]
 };
 const WORK_EFFECTS = {
   flow:'本建筑客流 +15%',workday:'工作日本街流水 +5%',weekend:'休息日本街流水 +15%',
@@ -250,7 +255,7 @@ function trafficOf(id,slot,day,buildings,looks){
   if(!key) return 0;
   const work=state.streets[id]?.works[slot];
   const flow=work?.building===key && WORKS[key][work.index][1]==='flow' ? work.level*.15 : 0;
-  return Math.round(BUILDINGS[key].traffic*sourceFactor(key,day)*(1+flow+facilityLevel(id,slot,key)*.09+facadeRate(publicStyle(id,slot,key,looks),day)/100));
+  return Math.round(BUILDINGS[key].traffic*sourceFactor(key,day)*(1+flow+(state.streets[id]?.sites?.[slot]?.kept?SITE_KEPT_FLOW:0)+facilityLevel(id,slot,key)*.09+facadeRate(publicStyle(id,slot,key,looks),day)/100));
 }
 function workRate(s,day,buildings){
   const w=workBreakdown(shopStreet(s),buildings);

@@ -236,6 +236,13 @@ function focusProperty(slot){
   target.focus({preventScroll:true});
   target.classList.add('just-renewed');
 }
+function focusSite(id,slot){
+  if(!state.streets[id]) return;
+  closeModal();
+  moveToStreet(id);
+  centerSlot(slot);
+  document.querySelector('#mapGrid .district[data-slot="'+slot+'"]')?.focus({preventScroll:true});
+}
 function focusExpansion(id,belt=false){
   if(!state.streets[id]?.expanded) return;
   moveToStreet(id);
@@ -331,6 +338,9 @@ function handleCityAction(action,d){
     case 'exit': if(state.streets[d.street]) moveToStreet(d.street);else openCity(d.street);break;
     case 'focus-property': focusProperty(d.target);break;
     case 'zoom': toggleZoom(); break;
+    case 'site': closeModal(); presentSite(d.street,d.slot); break;
+    case 'go-site': focusSite(d.street,d.slot); break;
+    case 'changes': openChanges(); break;
     case 'flow': state.ui.flow=!state.ui.flow; render(); break;
     case 'goals': openGoals(); break;
     case 'pager': openPager(); break;
@@ -441,7 +451,11 @@ document.addEventListener('click', function(e){
   else if(action === 'open-demolish'){ openDemolishConfirm(Number(el.dataset.shop)); }
   else if(action === 'do-demolish'){ demolishShop(Number(el.dataset.shop)); }
   else if(action === 'assign-candidate'){ assignCandidate(el.dataset.cand); }
-  else if(action === 'event-choice'){ resolveEvent(el.dataset.choice); }
+  else if(action === 'event-choice'){
+    const evt=pendingEvent;
+    resolveEvent(el.dataset.choice);
+    if(evt?.id==='site-done' && el.dataset.choice==='go') focusSite(...evt.scene.split(':'));
+  }
   else if(action === 'start-game'){
     state.waitForShop = true; state.paused = true; state.speed = 1; closeModal(); save(); render();
     toast('先选一家店，开张后自动计时','ok');

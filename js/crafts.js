@@ -208,7 +208,7 @@ function routeInfo(shop,index,buildings=shopBuildings(shop),shops=state.shops,da
   const staff = staffInfo(shop);
   const units = shop.staff.length;
   const rank = shop.tracks?.[index]||0;
-  let strength = rule.needs ? Number(rule.needs.some(k=>buildings.includes(k))) : 0;
+  let strength = rule.needs ? Number(hasSource(buildings,rule.needs)) : 0;
   let extra = 0, status = '', detail = rule.text;
   switch(type){
     case 'school':
@@ -220,7 +220,7 @@ function routeInfo(shop,index,buildings=shopBuildings(shop),shops=state.shops,da
     case 'tour': if(strength && weekend) extra=4; break;
     case 'regular':
       strength=shop.priceMode==='premium' ? .15:1;
-      if(buildings.includes('home')) extra=1;
+      if(hasSource(buildings,['home'])) extra=1;
       break;
     case 'weekend': strength=Number(weekend); break;
     case 'summer': strength=Number(month>=5 && month<=9); break;

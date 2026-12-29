@@ -86,6 +86,12 @@ function buildingScene(id,style='original'){
         rect(50,15,20,5,blue)+rect(20,35,82,3,tile);
       return a;
     case 'garden':
+      a+=rect(0,38,120,9,'#7fa958')+'<path d="M62 47q8-8 28-8t28 8Z" fill="#4a93a4"/>'+rect(74,43,22,1,'#a7e7db')+
+        tree(12,40)+tree(108,38)+'<path d="M20 20L40 6l20 14Z" fill="'+tile+'"/>'+rect(18,19,44,3,dark)+rect(38,3,4,4,'#ffcf5c')+
+        series(4,i=>rect(22+i*11,22,3,21,i%3?'#8c3b2a':tile))+rect(20,37,40,2,'#8c3b2a')+rect(18,42,44,4,wall)+
+        '<path d="M66 45q12-13 26 0" fill="none" stroke="'+cream+'" stroke-width="3"/>'+rect(70,27,24,8,blue)+rect(81,35,2,8,dark)+pixelSign('江滨公园',82,33,cream,5)+
+        series(6,i=>rect(4+i*3,44,2,2,['#e35d4f','#f5d45e','#fff'][i%3]));
+      break;
     case 'square':
       a+=tree(24,37)+tree(36,42)+tree(80,41)+tree(93,36)+rect(21,41,78,5,blue)+rect(26,41,68,2,'#a7e7db')+
         '<path d="M59 40Q56 8 38 26M61 40Q64 8 82 26M60 38V5" fill="none" stroke="#f8fff0" stroke-width="3"/>'+

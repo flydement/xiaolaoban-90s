@@ -40,7 +40,7 @@ function projectChecks(id,p,shops=streetShops(id)){
   const sectors=new Set(selected.map(s=>bizOf(s).sector));
   const checks=p.groups.map(g=>({label:SECTORS[g].name+'至少有一间',now:Number(sectors.has(g)),need:1}));
   checks.push({label:'上述行业的不同生意（同业不重复）',now:new Set(selected.map(s=>s.bizId)).size,need:p.unique});
-  if(p.near) checks.push({label:'上述行业紧邻'+p.near.map(key=>BUILDINGS[key].name).join('或'),now:selected.filter(s=>p.near.includes(adjacentBuildingId(s.doorId))).length,need:p.nearCount});
+  if(p.near) checks.push({label:'上述行业紧邻'+p.near.map(key=>BUILDINGS[key].name).join('或'),now:selected.filter(s=>[adjacentBuildingId(s.doorId)].some(k=>k&&(p.near.includes(k)||p.near.includes(buildingBase(k))))).length,need:p.nearCount});
   if(p.skilled) checks.push({label:'上述行业店铺：任一专线≥3 级且满员',now:selected.filter(s=>Math.max(...s.tracks)>=3 && staffInfo(s).full).length,need:p.skilled});
   if(p.expanded) checks.push({label:'街区已扩建',now:Number(state.streets[id].expanded),need:1});
   return checks;

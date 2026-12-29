@@ -64,7 +64,7 @@ function openIntro(){
 function signed(n){ return (n<0?'−':'+') + money(Math.abs(n)); }
 function outlook(f){
   if(f.site===undefined) return '';
-  return `<div class="outlook">日流水试算 · 施工期 ${money(f.site)} → 新写字楼 ${money(f.office)}</div>`;
+  return `<div class="outlook">日流水试算 · 施工期 ${money(f.site)} → 建成${f.next} ${money(f.after)}</div>`;
 }
 function assignCandidate(candId){
   const idx = state.candidates.findIndex(c=>c.id===candId);
@@ -136,18 +136,13 @@ function tabTalentHTML(){
 }
 
 function tabEventsHTML(){
-  let warn = '';
-  if(state.plot){
-    warn += '<div class="warn-item">🏗️ <b>学校旧址施工中</b><br>还有 ' + state.plot.daysLeft + ' 天，新写字楼落成。趁这段时间想好做哪类客人的生意。</div>';
-  } else if(state.buildingIds.indexOf('school')!==-1){
-    if(state.flags.rumor && state.day < MOVE_DAY){
-      warn += '<div class="warn-item"><b>⚠️ 预警：学校可能要搬</b><br>街坊传闻学校将迁往新城区，约 ' + (MOVE_DAY - state.day) + ' 天后见分晓。靠学生客流吃饭的店，提前想好退路。</div>';
-    } else {
-      warn += '<div class="warn-item">👂 目前没有可靠预警。校长的传呼里有学校近况。</div>';
-    }
-  } else if(!state.plot) {
-    warn += '<div class="warn-item">🏢 学校已搬迁，新写字楼已落成。街道客群结构已经改变。</div>';
-  }
+  const warn=openSites().map(({id,slot,status:s})=>{
+    const name=STREETS[id].name+' · '+BUILDINGS[STREETS[id].slots[slot]].name;
+    const text=s.school&&s.stage==='notice'?'街坊传闻学校要搬到新城区，约 '+s.days+' 天后见分晓。靠学生客流吃饭的店，提前想好退路。':
+      s.stage==='build'?'改建'+BUILDINGS[s.to].name+'，还有 '+s.days+' 天落成。趁这段时间想好做哪类客人的生意。':
+      s.plan==null?'改建方案公示中，还剩 '+s.days+' 天。你还没递意见。':'意见已递交，'+s.days+' 天后开工改建'+BUILDINGS[s.to].name+'。';
+    return `<button class="warn-item" data-action="${s.stage==='notice'&&s.plan==null&&!s.school?'site':'go-site'}" data-street="${id}" data-slot="${slot}"><b>${s.stage==='build'?'🏗️':'⚠️'} ${name}</b><br>${text}</button>`;
+  }).join('')+'<button class="btn cream wide" data-action="changes">街区变迁录 ›</button>';
   const effs = activeEffects().map(e=>
     '<div class="effect-item"><span>' + e.label + '</span><span>剩 ' + (e.untilDay - state.day) + ' 天</span></div>'
   ).join('');
@@ -192,11 +187,14 @@ function deskHTML(){
       <b>${st.name}</b><small>${open?streetShops(k).length+'/'+streetLayout(k).doors.length+' 在营':state.level>=st.level?'可入驻':st.level+' 级'}</small></button>`;
   }).join('');
   let news='';
-  if(id===FIRST_STREET && state.flags.rumor && !state.flags.schoolMoved){
-    const site=streetBuildings().filter(k=>k!=='school');
-    const loss=streetShops().reduce((sum,s)=>sum+predictedDaily(s)-predictedDaily(s,site),0);
-    news='学校搬迁传闻 · 还剩 '+(MOVE_DAY-state.day)+' 天。若搬迁，今日客流下预计每天少收 '+money(loss)+'。';
-  }else if(id===FIRST_STREET && state.plot) news='旧址施工中 · 新写字楼还有 '+state.plot.daysLeft+' 天落成。';
+  const change=openSites().find(s=>s.id===id);
+  if(change){
+    const {slot,status:s}=change,from=BUILDINGS[STREETS[id].slots[slot]].name;
+    const loss=s.stage==='notice'?-siteImpact(id,slot,null):0;
+    news=s.stage==='build'?buildingName(id,slot)+'施工中 · '+BUILDINGS[s.to].name+'还有 '+s.days+' 天落成。':
+      (s.school?'学校搬迁传闻':from+(s.plan==null?'改建公示':'即将改建'))+' · 还剩 '+s.days+' 天。'+(loss>=1?'开工后预计每天少收 '+money(loss)+'。':'');
+    news+=s.stage==='notice'&&s.plan==null&&!s.school?` <button class="btn tiny gold" data-action="site" data-street="${id}" data-slot="${slot}">拿主意</button>`:'';
+  }
   const closing=contestDeadline();
   const deadline=closing?`<button class="due-banner" data-action="compare-street" data-street="${closing.id}">今天截稿 · ${STREETS[closing.id].name}${contestStatus(closing)} ›</button>`:'';
   return `${mapNavigator()}${deadline}<nav class="street-tabs" aria-label="选择街道">${streets}</nav>${news?'<div class="bulletin">'+news+'</div>':''}`;

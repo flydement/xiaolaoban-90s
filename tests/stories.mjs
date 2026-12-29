@@ -1,9 +1,9 @@
 import {test} from './harness.mjs';
 
 test(function storyPaths(){
-  assert.equal(Object.keys(PEOPLE).length,12);
-  assert.equal(STORY_KEYS.length,24);
-  assert.equal(new Set(STORY_KEYS.map(k=>storyInfo(k).story.item)).size,24);
+  assert.equal(Object.keys(PEOPLE).length,14);
+  assert.equal(STORY_KEYS.length,28);
+  assert.equal(new Set(STORY_KEYS.map(k=>storyInfo(k).story.item)).size,28);
   for(const finish of ['complete','sponsor']){
     state=newState();
     state.cash=1e8;
@@ -16,7 +16,10 @@ test(function storyPaths(){
       wharf:{1:'mianbaofang',2:'tea',3:'photo'},
       plaza:{1:'mobile',2:'print',3:'pc',4:'wedding',9:'expo'}
     };
-    for(const id of CLASSIC_STREET_IDS){
+    for(const id of ['academy','west']){
+      setup[id]=Object.fromEntries(STREETS[id].doors.filter(d=>d.size==='small').slice(0,4).map(d=>[d.number,'xiaomaibu']));
+    }
+    for(const id of STREET_IDS){
       if(id!=='wutong') assert(openStreet(id));
       selectStreet(id);
       for(const [n,biz] of Object.entries(setup[id])){
@@ -33,13 +36,14 @@ test(function storyPaths(){
       assert(investWork(id,'B',0));
     }
     assert(investWork('wharf','B',0));
+    assert(investWork('west','A',0)&&investWork('west','E',0));
     assert(connectStreets('wutong','station'));
     buyDoor(1);closeModal();
     assert(selectStreet('plaza'));
     // 跨日、跨街推进，不同人物按各自日期来信。当日接听交付，另一局走出资分支。
     for(let day=1;day<=150;day++){
       advanceDay();
-      if(pendingEvent) resolveEvent('ok');
+      if(pendingEvent) resolveEvent(pendingEvent.id==='site'?'later':'ok');
       for(const key of pendingLetters()){
         const {id,stage,story,person}=storyInfo(key);
         assert.equal(letterDue(key),day,key);
@@ -73,7 +77,7 @@ test(function storyPaths(){
       }
       if(day%30===0){save();state=load();}
     }
-    assert.equal(finishedLetters(),24);
+    assert.equal(finishedLetters(),28);
     assert.equal(mailCount(),0);
     assert.equal(activeStreet(),'plaza');
     for(const id of Object.keys(PEOPLE)){
@@ -81,7 +85,7 @@ test(function storyPaths(){
       openPerson(id);closeModal();
     }
   }
-  console.log('PASS 12 位街坊、24 篇传呼的真实到期日、条件、两条结案分支、纪念品和读档');
+  console.log('PASS 14 位街坊、28 篇传呼的真实到期日、条件、两条结案分支、纪念品和读档');
 });
 
 test(function deadlines(){

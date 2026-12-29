@@ -28,8 +28,12 @@ function agenda(start,end){
   }
   if(state.radioUntil>state.day) add(state.radioUntil,'广播','电台再次开放广告位','data-action="radio"');
   if(state.link) add(state.link.until,'巴士','联营巴士到期，可重新选线','data-action="city"');
-  if(state.flags.rumor && !state.flags.schoolMoved) add(MOVE_DAY,'搬迁','梧桐街 · 学校搬迁传闻将有分晓','data-action="go-street" data-street="wutong"',true);
-  if(state.plot) add(state.day+state.plot.daysLeft,'落成','梧桐街 · 新写字楼竣工','data-action="go-street" data-street="wutong"');
+  for(const {id,slot,status:s} of openSites()){
+    const name=STREETS[id].name+' · '+BUILDINGS[STREETS[id].slots[slot]].name,go=`data-action="go-site" data-street="${id}" data-slot="${slot}"`;
+    if(s.stage==='build') add(state.day+s.days,'落成',STREETS[id].name+' · '+(s.school?'新写字楼':BUILDINGS[s.to].name)+'竣工',go);
+    else if(s.school) add(MOVE_DAY,'搬迁','梧桐街 · 学校搬迁传闻将有分晓',go,true);
+    else add(state.day+s.days,s.plan==null?'公示':'开工',name+(s.plan==null?'改建公示截止':'开工改建'+BUILDINGS[s.to].name),s.plan==null?`data-action="site" data-street="${id}" data-slot="${slot}"`:go,s.plan==null);
+  }
   for(const e of activeEffects()){
     if(e.label.startsWith('电台 · ')) add(e.untilDay,'广播',e.label+' 结束','data-action="radio"');
   }

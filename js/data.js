@@ -103,10 +103,24 @@ const EXPANSION_SOURCES = [
   ['hub','商务服务站','📠',260,1.32,'办展人员、商务客',90,55,'#526693','订货会期间加开公用传真和打字柜台。','exhibition']
 ];
 CITY_SOURCES.push(...EXPANSION_SOURCES);
+// 改建后才会出现的新地标。base 是同类老建筑：适配业态、淡旺季都从它那里继承。
+const LANDMARK_SOURCES = [
+  ['terminal','客运枢纽','🚏',470,1.08,'换乘旅客、长途司机',74,52,'#2f6f73','铁路公路一站换乘，逢赶集日加开班车。','bus'],
+  ['bazaar','小商品城','🧦',510,.98,'批发商、赶集街坊',63,54,'#a4502f','三层档口，逢五、十外地客来打包进货。','market'],
+  ['mall','购物中心','🛍',500,1.28,'逛街客、家庭',85,64,'#8a4a78','自动扶梯和冷气，周末全家出门逛。','square'],
+  ['estate','商品房小区','🏘',420,1.16,'新住户、装修队',82,50,'#b0643f','新住户多，休息日添置家当。','home'],
+  ['bridge','过江大桥','🌁',450,1.10,'过江客、司机、游人',74,56,'#3f6480','两岸的人走路就能过江，寒暑假游客更多。','rail'],
+  ['campus','师范大学','🏫',500,.98,'大学生、教授',81,62,'#2f6b78','升格后扩招，开学季最忙，寒暑假清静。','college'],
+  ['telecom','电信大楼','📡',330,1.38,'办号的市民、商户',90,58,'#41618f','装机、放号、交话费，展会期间更忙。','hub'],
+  ['stadium','文化宫','🏀',370,1.16,'球迷、舞迷、学生',74,55,'#8b5a2f','周末有比赛和舞会，散场后一条街都是人。','cinema'],
+  ['logistics','配送中心','📦',380,1.12,'司机、配货员、批发商',66,48,'#8a7234','工作日整天有车进出，配货单贴满黑板。','yards']
+];
+CITY_SOURCES.push(...LANDMARK_SOURCES);
 
 for(const [id,name,icon,traffic,consume,group,police,bpros,tone,desc,art] of CITY_SOURCES){
   BUILDINGS[id]={id,name,icon,traffic,consume,group,police,bpros,tone,desc,art};
 }
+for(const source of LANDMARK_SOURCES) BUILDINGS[source[0]].base=source.at(-1);
 
 const BIZ = {
   xiaomaibu:{id:'xiaomaibu', name:'小卖部', tier:1, size:'small', build:3000, traffic:100, conv:0.75, price:4, basePros:10, adapt:{school:1.3, home:1.0}, icon:'🏪', color:'#c9793a', desc:'汽水、瓜子、玻璃弹珠，学生和街坊天天来。'},
@@ -206,7 +220,11 @@ for(const b of Object.values(BIZ)){
   for(const [source,fit] of Object.entries(EXPANSION_FIT)){
     if(fit[b.sector] && !b.adapt[source]) b.adapt[source]=fit[b.sector];
   }
+  for(const {id,base} of Object.values(BUILDINGS)) if(base && b.adapt[base]) b.adapt[id]=b.adapt[base];
 }
+Object.assign(BIZ.mobile.adapt,{telecom:1.5});Object.assign(BIZ.pager.adapt,{telecom:1.42});
+Object.assign(BIZ.furniture.adapt,{estate:1.55,logistics:1.3});Object.assign(BIZ.wujin.adapt,{estate:1.35});
+Object.assign(BIZ.parcelshop.adapt,{logistics:1.5});Object.assign(BIZ.uniform.adapt,{bazaar:1.35});
 
 
 // 街道的经营参数。门牌、路网和街景的平面图在 plans.js。

@@ -25,7 +25,11 @@ const PEOPLE = {
   chair:{name:'董瑞丰',job:'商会会长',street:'wharf',gift:'老钢笔',look:'tie',color:'#846038',
     perk:'50 好感联营巴士两街各多 +4%，80 好感连锁店再加 5%',say:'一张车票两头做生意，总比各家守着自家橱窗好。'},
   mayor:{name:'许明华',job:'市长',street:'plaza',gift:'地方志',look:'glasses',color:'#43687a',
-    perk:'50 好感，百花大道流水 +10%，80 好感世纪工程省 20%',say:'要是二十年后回到这里，你希望还能看见什么？'}
+    perk:'50 好感，百花大道流水 +10%，80 好感世纪工程省 20%',say:'要是二十年后回到这里，你希望还能看见什么？'},
+  dean:{name:'罗启明',job:'师范教务主任',street:'academy',gift:'英雄墨水',look:'spectacles',color:'#5b6a9c',
+    perk:'50 好感，职校南街流水 +8%，80 好感再加 4%',say:'粉笔灰落在肩膀上，别拍，拍了还会落。'},
+  developer:{name:'梁少平',job:'新城开发经理',street:'west',gift:'大哥大皮套',look:'tie',color:'#9a6a34',
+    perk:'50 好感，西郊新城流水 +8%，80 好感再加 4%',say:'图纸上这儿是条河。别急，明年就挖。'}
 };
 function newContacts(){
   return Object.fromEntries(Object.keys(PEOPLE).map(id=>[id,{favor:0,lastGiftDay:-99}]));
@@ -38,12 +42,14 @@ function favorRate(id,first,extra=0){
 function socialRate(shop,buildings,network){
   const id=shopStreet(shop), b=bizOf(shop);
   let r=0;
-  if(['school','college'].some(k=>b.adapt[k] && buildings.includes(k))) r+=favorRate('principal',8);
+  if(['school','college'].some(k=>b.adapt[k] && hasSource(buildings,[k]))) r+=favorRate('principal',8);
   if(b.sector==='play') r+=favorRate('radio',8,5);
   if(id==='station') r+=favorRate('master',8,4);
   if(id==='mill') r+=favorRate('foreman',10);
   if(id==='wharf') r+=favorRate('captain',10,5);
   if(id==='plaza') r+=favorRate('mayor',10);
+  if(id==='academy') r+=favorRate('dean',8,4);
+  if(id==='west') r+=favorRate('developer',8,4);
   if(network.chain) r+=favorRate('chair',0,5);
   return r;
 }
@@ -97,6 +103,14 @@ const LETTERS = {
   mayor:[
     {after:7,title:'广场钟声',line:'新广场看着敞亮，周围还没什么人气。把小生意也请进来，别只留大楼。',goal:['count','plaza',4],alt:'办一回惠民集市',item:'广场奠基章',finish:'下班路上的人把空广场走出了一条抄近的小道。'},
     {after:80,title:'给未来的信',line:'市志最后一页留给了店家。选几块真正能留住人的招牌，写写它们是怎么做起来的。',goal:['flag','all',4],alt:'整理城市口述史',item:'千禧年首日封',finish:'市志还留着一页空白，等小城的下一代来写。'}
+  ],
+  dean:[
+    {after:6,title:'晚自习的灯',line:'九点半熄灯，学生们还舍不得走。校门口要是有几家亮到十点的铺子，我也好跟家长交代。',goal:['count','academy',3],alt:'装两盏路灯',item:'借书证',finish:'传达室的大爷说，熄灯以后，校门口比校园里还亮堂。'},
+    {after:58,title:'第一份工',line:'毕业分配的名额少了一半，孩子们得自己找事做。你那边要是有老师傅肯带，我把最踏实的几个送过去。',goal:['skill','all',6],alt:'印五百份简历',item:'派遣证',finish:'年底聚餐，六个徒弟凑钱请罗主任吃了一顿，没让他掏钱。'}
+  ],
+  developer:[
+    {after:5,title:'样板间没人看',line:'楼盖好了，晚上亮灯的窗户数得过来。没有铺子，人家不敢搬。你带个头吧。',goal:['count','west',4],alt:'包一趟看房车',item:'售楼处沙盘小树',finish:'头一批住户搬来那天，先问的不是学校，是哪儿有早点。'},
+    {after:62,title:'二十年后的房子',line:'图纸上写着“设计年限七十年”。我想让住进来的人二十年后还愿意住。先把底下的街做扎实。',goal:['work','west',3],alt:'种一排香樟',item:'小区平面图',finish:'香樟才齐腰高。梁经理在图纸背面写了一行字：等它长大。'}
   ]
 };
 

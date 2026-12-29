@@ -158,7 +158,7 @@ test(function allArtwork(){
     assert(images.every(s=>!/(undefined|NaN)/.test(s)),bizId);
     assert.equal(new Set(images).size,11,bizId);
   }
-  console.log('PASS 10 款年度图纸和原装外观，27 种固定建筑 × 4 档设施、50 种店铺全部绘制且有区别');
+  console.log('PASS 10 款年度图纸和原装外观，36 种固定建筑 × 4 档设施、50 种店铺全部绘制且有区别');
 });
 
 test(function renewalAccounting(){

@@ -382,3 +382,21 @@ button:active:not(:disabled){filter:brightness(.95)}
 .project-card .warn-text{color:#9b422b}
 .project-actions{margin-top:8px}
 .project-actions .btn,.project-switch .btn{min-height:38px;white-space:normal}
+
+/* 街区变迁录。 */
+.change-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,330px),1fr));gap:7px}
+.change-row{display:grid;grid-template-columns:78px 12px 78px 1fr;align-items:center;gap:6px;padding:6px;border:1.5px solid #8d7857;background:#fbf1d9;color:var(--ink);text-align:left;cursor:pointer;min-width:0}
+.change-row:hover{background:#ffe9b0}
+.change-row .block-scene{width:100%;display:block}
+.change-row i{font-style:normal;font-weight:900;color:#8b6b41}
+.change-row .unknown{display:grid;place-items:center;height:34px;border:1.5px dashed #b09a72;color:#8b7751;font-weight:900}
+.change-row b,.change-row small{display:block;line-height:1.35}
+.change-row b{font-size:13px}
+.change-row small{font-size:12px;color:#5f5240}
+.change-row.quiet{opacity:.72}
+.change-row.notice{border-color:#b7301b;background:#fdebd0}
+.change-row.build{border-color:#a8641c;background:#f8e3b8}
+.change-row.done{border-color:#2f6d57}
+button.warn-item{display:block;width:100%;color:var(--ink);text-align:left;cursor:pointer;font-size:12px}
+.info-banner.warn{border-color:#a8371f;background:#fde3c9;color:var(--ink);font-weight:600}
+.evt-body .block-scene{display:block;width:min(100%,300px);margin:0 auto 8px}

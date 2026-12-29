@@ -50,8 +50,6 @@ function knotArt(kind,size,seed,wet=false){
 }
 
 // 侧面车辆，车头朝右，轮子落在最下面一行。
-const TYRE='#262423', HUB='#c9c3ab';
-function wheelArt(x,y,r){ return artDisc(x,y,r,TYRE)+artDisc(x,y,r*.45,HUB); }
 function bikeWheel(x){ return `<circle cx="${x}" cy="13" r="2.8" fill="none" stroke="${TYRE}"/>`; }
 function riderArt(x,shirt,cap){
   return rect(x+1,0,4,2,cap)+rect(x+1,2,4,2,'#f0c79a')+rect(x,4,5,5,shirt)+rect(x+4,5,4,1,'#f0c79a')+
