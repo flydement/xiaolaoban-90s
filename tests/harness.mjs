@@ -9,7 +9,8 @@ const src=[...html.matchAll(/<script src="js\/(.+?)\.js"/g)].map(m=>m[1]).filter
 export function readData(...names){
   return vm.runInNewContext(src+'\n;({'+names.join()+'})',{console,performance,localStorage:{getItem(){},setItem(){}},document:{getElementById(){}}});
 }
-export function test(fn){
+// extra 里的值会作为全局量进到沙箱里。
+export function test(fn,extra={}){
   const store = new Map();
   let seed=912;
   const math=Object.create(Math);
@@ -17,6 +18,6 @@ export function test(fn){
   vm.runInNewContext(src+'\n('+fn.toString()+')()',{
     console,assert,performance,Math:math,
     localStorage:{getItem:k=>store.get(k),setItem:(k,v)=>store.set(k,v),removeItem:k=>store.delete(k)},
-    document:{getElementById:id=>id==='toasts'?null:{}},render(){}
+    document:{getElementById:id=>id==='toasts'?null:{}},render(){},...extra
   },{filename:fn.name+'.js'});
 }

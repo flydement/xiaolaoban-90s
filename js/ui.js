@@ -54,6 +54,8 @@ function openIntro(){
     <div class="intro-goal"><b>第一笔生意</b>　点「＋ 开店」挑间小铺，两条专线都能升。三天后看 BP 机，沈校长有事找你。</div>
     <div class="intro-goal"><b>一张街图</b>　房东钱阿婆手里有半张没画完的城南街图。跟着「主线」把剩下的街一块块找齐，十章故事陪你升到 10 级。</div>
     <div class="intro-badges">${STREET_IDS.length} 条街　·　${CITY_DOOR_COUNT} 个门面　·　50 种生意　·　双线 12 点　·　14 项商圈企划</div>
+    <div class="intro-goal adult"><b>成人向内容　${shadyOn()?'已打开':'未打开'}</b>　帮派、赌博、骗局、下岗、严打和夜场，照着那个年代写。没有露骨文字和画面。
+      <button class="btn tiny ${shadyOn()?'cream':'red'}" data-action="shady-intro">${shadyOn()?'关掉':'我已满 18 岁，打开'}</button></div>
     <div class="modal-actions"><button class="btn green" data-action="start-game">选第一间铺子 ›</button>
       <button class="btn" data-action="tour" data-origin="intro">试玩 1998 · 五街全开</button>
       <button class="btn cream" data-action="sandbox-entry" data-origin="intro">沙盒测试</button>
@@ -238,7 +240,7 @@ function tabHomeHTML(){
   const next=STREET_IDS.find(k=>!state.streets[k] && STREETS[k].level<=state.level);
   const pending=pendingLetters(),p=pending.find(k=>state.mail[k].status==='active')||pending[0];
   const contest=streetContest();
-  return `${storyCardHTML()}${pagerFace()}
+  return `${storyCardHTML()}${shadyCardHTML()}${pagerFace()}
     ${p?storyRow(p):''}
     <div class="action-grid shortcuts">
       <button class="btn cream" data-action="city">${counterIcon('city')}全城图</button>
@@ -294,6 +296,7 @@ function tabHelpHTML(){
     <button class="btn cream" data-action="monument">世纪工程</button><button class="btn cream" data-action="album">纪念册</button></div>
     <ol class="help-list">
       <li>经营页第一张卡片是主线。十章故事由 14 位街坊的委托、见面和生意串成，每章收尾二选一，影响一直留着。章节收尾、生意也达标，才能升下一级。</li>
+      <li>「世道」是可以关掉的成人向内容。每条街有治安，低于 50 流水下降；全城有风声，越高越容易被查。有些店能开后门多赚，站前街和建设路的歌舞厅、演艺中心还能开午夜场，节目、演员、分成和保安都由你定。收看场费的会上门，交、报案、联防或硬顶都行。茶楼二楼能借钱，月息 10%，也能押大小。</li>
       <li>地图上一个小人约等于 25 人次。点「看人流图」看各段路的热度和每处地标带来的客流，店门口排的队就是来客数。</li>
       <li>七条街共有 14 处老地标会改建。公示 30 天内可照市里方案、自己牵头，或出钱留住原样。施工期间没有客流，共建和翻新退一半。城市地图里有「街区变迁录」。</li>
       <li>点日期看六个月的挂历和街坊约定。选未来 30 天中的一天可以快进，最后回电日会停一下。</li>
@@ -317,6 +320,7 @@ function tabHelpHTML(){
       ${sandboxOn()?'<button class="btn teal" data-action="sandbox-console">沙盒控制台</button><button class="btn red" data-action="exit-tour">退出沙盒</button>':tourReturn?'<button class="btn green" data-action="exit-tour">退出试玩</button>':`
       <button class="btn" data-action="tour">试玩 1998 · 五街全开</button>
       <button class="btn cream" data-action="sandbox-entry">沙盒测试</button>
+      <button class="btn cream" data-action="shady">世道内容设置</button>
       <button class="btn green" data-action="saves">存档柜</button>
       <button class="btn cream" data-action="export-save">导出存档</button>
       <button class="btn cream" data-action="import-save">导入存档</button>

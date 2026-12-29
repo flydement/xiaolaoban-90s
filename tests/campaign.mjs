@@ -2,7 +2,7 @@ import {test} from './harness.mjs';
 
 // 只用正式开店、雇人、升级、入驻、日结、主线及工程动作，不改资金、等级或时钟。
 test(function campaign(){
-  state=newState();
+  state=newState();state.shady.on=SHADY;
   const plan={
     wutong:{1:'xiaomaibu',3:'zaodiantan',4:'xiuxiu',6:'zahuo',2:'taiqui',5:'luxiang',7:'noodle',8:'skate',9:'dajiudian'},
     station:{1:'baokanting',2:'taiqui',3:'lengyin',4:'noodle',5:'photo',6:'xiaochaoshi',7:'dapaidang',8:'wenjudian',9:'baihuo',10:'zhensuo',11:'xiuche',13:'liangyou'},
@@ -23,6 +23,7 @@ test(function campaign(){
     for(const {t,met} of storyTasks()){
       if(met) continue;
       if(t.talk) finishTalk(t.talk);
+      if(t.rogue && !pendingEvent && presentDragon(t.rogue)){ resolveEvent(pendingEvent.choices.find(c=>c.choice==='pick1').choice);assert(!modalOpen); }
       if(t.letter){
         if(state.mail[t.letter]?.status==='later') callLetter(t.letter);
         if(t.letter==='chair0' && !state.link && state.streets.mill) connectStreets('station','mill');
@@ -137,4 +138,5 @@ test(function campaign(){
   assert.deepEqual(shopByDoor('d5').tracks,[6,6]);
   assert.equal(state.cash>=0,true);
   console.log('PASS 1992 年创业到千禧，老店转型、招聘技术员并收齐 9 件年代纪念品');
-});
+  if(SHADY) console.log('世道',JSON.stringify(state.shady));
+},{SHADY:!!process.env.XLB_SHADY});

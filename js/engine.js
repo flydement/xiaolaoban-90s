@@ -71,7 +71,7 @@ function newState(){
     order:null,lastOrder:null,ordersDone:0,streetProjects:{},projectResults:{},
     candidates:makeCandidates(4),
     effects:[],flags:{},eventLog:[],monthly:[],
-    nextRandomDay:45,fameBuff:0,selectedShopId:null,
+    nextRandomDay:45,fameBuff:0,shady:newShady(),selectedShopId:null,
     closedCosts:0,ledgerVersion:1,ui:{tab:'home',street:FIRST_STREET,sound:false}
   };
 }
@@ -136,6 +136,7 @@ function normalizeState(s){
   s.streets=streets;
   s.awards=readAwards(s);
   s.story=readStory(s);
+  s.shady=readShady(s.shady,s);
   const l=s.link;
   s.link=l && STREET_IDS.includes(l.a) && STREET_IDS.includes(l.b) && streets[l.a] && streets[l.b] &&
     l.a!==l.b && numberOr(l.until)>s.day ? {a:l.a,b:l.b,until:l.until}:null;
@@ -168,7 +169,7 @@ function normalizeState(s){
   s.mail=mail;
   s.effects=(Array.isArray(s.effects)?s.effects:[]).filter(e=>e && e.untilDay>s.day && Number.isFinite(e.mult)).map(e=>({
     label:safeText(e.label),street:STREET_IDS.includes(e.street)?e.street:null,biz:Array.isArray(e.biz)?e.biz:null,
-    mult:e.mult,untilDay:numberOr(e.untilDay)
+    ...(Number.isSafeInteger(e.shop)?{shop:e.shop}:{}),mult:e.mult,untilDay:numberOr(e.untilDay)
   }));
   s.monthly=(Array.isArray(s.monthly)?s.monthly:[]).filter(Boolean).slice(0,24).map(m=>({
     label:safeText(m.label),rev:numberOr(m.rev),exp:numberOr(m.exp),profit:numberOr(m.profit)
@@ -195,6 +196,7 @@ function normalizeState(s){
   s.shops=s.shops.filter(sh=>{
     if(!sh || !Object.hasOwn(BIZ,sh.bizId)||!Object.hasOwn(DOOR_INDEX,sh.doorId)||used.has(sh.doorId)) return false;
     const door=doorById(sh.doorId);
+    if(BIZ[sh.bizId].adult && !NIGHT_STREETS.includes(door.street)) return false;
     if(door.size!==BIZ[sh.bizId].size||!hasOpenDoor(door,streets)) return false;
     used.add(sh.doorId);
     return true;
@@ -218,8 +220,12 @@ function normalizeState(s){
     sh.lastProfit=numberOr(sh.lastProfit,null);
     sh.staff=Array.isArray(sh.staff)?sh.staff.filter(p=>p?.name).slice(0,SIZE_TYPES[sh.size].slots).map(staff):[];
     sh.rented=sh.rented!==false;
+    sh.club=NIGHT_BIZ.includes(sh.bizId)?readClub(sh.club):null;
+    sh.side=!!sh.side && Object.hasOwn(SIDES,sh.bizId);
+    sh.night=!!sh.night && NIGHT_BIZ.includes(sh.bizId) && NIGHT_STREETS.includes(doorById(sh.doorId).street);
     return sh;
   });
+  cleanTroupe(s);
   s.masters=readMasters(s);
   const projects=cleanProjects(s);
   s.streetProjects=projects.active;s.projectResults=projects.results;
@@ -330,7 +336,7 @@ function activeEffects(day=state.day){
 function eventMult(shop,day=state.day){
   let m=1;
   for(const e of activeEffects(day)){
-    if(e.street && e.street!==shopStreet(shop)) continue;
+    if(e.street && e.street!==shopStreet(shop) || e.shop && e.shop!==shop.id) continue;
     if(!e.biz || e.biz.includes(shop.bizId)) m*=e.mult;
   }
   return m;
@@ -379,9 +385,10 @@ function dayQuote(shop,day=state.day,ctx=quoteContext(shop),advert=1){
   const link=linkRate(id,day);
   const era=eraRate(shop,day), season=seasonRate(shop,day), event=eventMult(shop,day);
   const fit=fitSales(shop,day,ctx,advert),facade=facadeRate(storeStyle(shop),day);
-  const market=1+(network.chain+network.referral+social+work+link+fit+facade+ctx.match+storySector(bizOf(shop).sector))/100;
+  const back=sideRate(shop)+nightRate(shop),order=orderRate(id);
+  const market=1+(back+order+network.chain+network.referral+social+work+link+fit+facade+ctx.match+storySector(bizOf(shop).sector))/100;
   const daily=Math.round(base*env*(1+craft/100)*market*(1-network.competition/100)*event*advert*(1+(era+season)/100));
-  return {daily:Math.max(0,daily),env,craft,work,link,era,season,event,fit,facade};
+  return {daily:Math.max(0,daily),env,craft,work,link,era,season,event,fit,facade,back,order};
 }
 function predictedDaily(shop,buildings,shops){
   return dayQuote(shop,state.day,quoteContext(shop,buildings,shops)).daily;
@@ -431,7 +438,7 @@ function businessSetup(door,biz,old){
   const initial=old||{doorId:door.id,size:door.size,rented:true,hard:0,
     staff:[{role:'店员',service:70,salary:600}],monthRevenue:0,monthStock:0};
   const shop={...initial,bizId:biz.id,equip:0,repBonus:0,prosperity:biz.basePros,priceMode:'standard',
-    tracks:[0,0],builtDay:state.day};
+    tracks:[0,0],builtDay:state.day,side:false,night:false,club:null};
   shop.fitouts=readFitouts(null,shop);
   return shop;
 }
@@ -506,6 +513,7 @@ function settleMonth(){
   const endedDay = state.day - 1;
   const mIdx = Math.floor(endedDay/30);
   const ml = monthLabelFromIndex(mIdx);
+  shadyMonth();
   let exp = state.closedCosts;
   for(const st of Object.values(state.streets)){
     st.lastProfit=st.monthRevenue-st.closedCosts;
@@ -537,6 +545,7 @@ function settleMonth(){
   });
   if(state.monthly.length>24) state.monthly.length = 24;
   state.monthRevenue = 0;
+  shadyAfterMonth();
   // 人情自然回落
   for(const k in state.npcs){
     const n = state.npcs[k];
@@ -569,6 +578,7 @@ function advanceDay(){
   checkScheduled();
   postLetters();
   tickStory();
+  tickShady();
   if(!modalOpen) maybeRandomEvent();
   checkLevel();
   save();
@@ -800,6 +810,8 @@ function resolveEvent(choice){
     toast('学校已经搬走，靠学生客流的店要尽快转型','warn');
   } else if(evt.id === 'office_open'){
     toast('写字楼落成，办公客的生意要来了','ok');
+  } else if(['shady','dragon','toll','smash','sweep','night','wish'].includes(evt.id)){
+    settleShady(evt,choice);
   } else if(evt.id==='story'){
     settleStory(evt.scene,choice);
   } else if(evt.id==='site'){
@@ -824,6 +836,7 @@ function restoreDecision(){
     case 'site': if(presentSite(...String(d.scene).split(':'))) return;break;
     case 'site-done': if(presentSiteDone(...String(d.scene).split(':'))) return;break;
     case 'story': if(presentStoryEnd(Number(d.scene))) return;break;
+    case 'shady': case 'dragon': case 'toll': case 'smash': case 'sweep': case 'night': case 'wish': if(restoreShady(d)) return;break;
     case 'rumor': return presentRumor();
     case 'school_move':
     case 'office_open': return presentStreetChange(d.id);

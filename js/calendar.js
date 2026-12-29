@@ -34,6 +34,10 @@ function agenda(start,end){
     else if(s.school) add(MOVE_DAY,'搬迁','梧桐街 · 学校搬迁传闻将有分晓',go,true);
     else add(state.day+s.days,s.plan==null?'公示':'开工',name+(s.plan==null?'改建公示截止':'开工改建'+BUILDINGS[s.to].name),s.plan==null?`data-action="site" data-street="${id}" data-slot="${slot}"`:go,s.plan==null);
   }
+  if(shadyOn()){
+    if(state.shady.loan) for(let d=Math.ceil((state.day+1)/30)*30;d<end;d+=30) add(d,'利息','九哥的账 · '+money(state.shady.loan.sum*LOAN_RATE),'data-action="shady"');
+    for(let d=Math.ceil(start/30)*30;d<end;d+=30) if(getDate(d).month===SWEEP_MONTH) add(d,'整治','治安整顿月，临检概率翻倍','data-action="shady"');
+  }
   for(const e of activeEffects()){
     if(e.label.startsWith('电台 · ')) add(e.untilDay,'广播',e.label+' 结束','data-action="radio"');
   }

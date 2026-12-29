@@ -106,6 +106,7 @@ function cityProgressNow(){
   };
 }
 function businessLock(b){
+  if(b.adult && adultLock(b)) return adultLock(b);
   if(b.tier>state.level) return b.tier+' 级解锁';
   if(b.year && getDate(state.day).year<b.year) return b.year+' 年开业';
   return '';

@@ -16,7 +16,7 @@ function readMasters(s){
       equip:bounded(r.equip,0,EQUIP.length-1),parts:[0,1].map(i=>bounded(r.parts?.[i],-1,2))};
   }
   for(const shop of s.shops){
-    if(dualMaster(shop) && !result[shop.bizId]) result[shop.bizId]=shopSnapshot(shop,s.day);
+    if(!bizOf(shop).adult && dualMaster(shop) && !result[shop.bizId]) result[shop.bizId]=shopSnapshot(shop,s.day);
   }
   return result;
 }
@@ -25,7 +25,7 @@ function masterDiscount(sector){
   return total===ids.length?20:total>=3?10:total?5:0;
 }
 function registerMaster(shop){
-  if(!dualMaster(shop)||state.masters[shop.bizId]) return;
+  if(bizOf(shop).adult||!dualMaster(shop)||state.masters[shop.bizId]) return;
   state.masters[shop.bizId]=shopSnapshot(shop,state.day);
   const b=bizOf(shop);
   logEvent('名店',shopLabel(shop)+'双线满级，登上城南名店录。'+SECTORS[b.sector].name+'行业改装件优惠 '+masterDiscount(b.sector)+'%。');

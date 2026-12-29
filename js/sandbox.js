@@ -16,7 +16,7 @@ function startSandbox(mode,intro=false){
   tourReturn={original,intro,sequence,mode:'sandbox',checkpoint:null};
   if(mode==='copy') state=JSON.parse(JSON.stringify(original));
   else{
-    state=newState();
+    state=newState();state.shady.on=original.shady.on;
     Object.assign(state,{day:2280,cash:1000000,nextRandomDay:2310,buildingIds:['office','home','office','police'],
       flags:{schoolMoved:true,officeBuilt:true,rumor:true}});
     state.streets[FIRST_STREET].openedDay=state.day;
@@ -98,6 +98,12 @@ function sandboxAction(key){
       render();if(!modalOpen) openSandbox();
       return true;
     }
+    case 'shady':state.paused=true;return stageShady();
+    case 'night':{
+      const s=nightClubs().find(s=>shopStreet(s)===activeStreet()),keys=Object.keys(NIGHT_SCENES);
+      state.paused=true;
+      return !!s && presentNight(keys[(keys.indexOf(state.shady.nightLast)+1)%keys.length],s.id);
+    }
     case 'snapshot':tourReturn.checkpoint={state:JSON.parse(JSON.stringify(state)),sequence:candSeq};break;
     case 'restore':{
       const point=tourReturn.checkpoint;if(!point)return false;
@@ -120,9 +126,9 @@ function openSandbox(){
     ['cash','增加 ¥100 万'],['level','老板升到最高级'],['roads','开七街及两期道路'],
     ['fill','本街空铺补齐'],['rivals','本街空铺布置同业'],['max-street','本街店铺设施拉满'],
     ['max-all','全城现有店铺设施拉满'],['stress','全城满铺满级压测'],
-    ['incident','演练本街突发事件'],['site','推进本街地标改建'],['snapshot','设临时检查点'],['restore','恢复检查点']
+    ['incident','演练本街突发事件'],['site','推进本街地标改建'],['shady','演练本街世道事件'],['night','演练本街夜场事件'],['snapshot','设临时检查点'],['restore','恢复检查点']
   ].map(([key,title])=>'<button class="btn '+(key==='stress'?'gold':'cream')+'" data-action="sandbox-act" data-mode="'+key+'" '+
-    ((key==='site'&&!Object.keys(SITES[id]).some(k=>state.streets[id].sites[k]?.stage!=='done')||key==='restore'&&!tourReturn.checkpoint||key==='incident'&&!state.streets[id].expanded)?'disabled':'')+'>'+title+'</button>').join('');
+    ((key==='site'&&!Object.keys(SITES[id]).some(k=>state.streets[id].sites[k]?.stage!=='done')||key==='restore'&&!tourReturn.checkpoint||key==='shady'&&!shadyOn()||key==='night'&&!nightClubs().some(s=>shopStreet(s)===id)||key==='incident'&&!state.streets[id].expanded)?'disabled':'')+'>'+title+'</button>').join('');
   openModal(panelHead('沙盒控制台',STREETS[id].name+' · '+n+' 间在营 · 全城 '+all+' 间 · '+money(state.cash))+
     '<div class="info-banner">沙盒进度不会保存。拉满包括硬装、设备、双专线、员工和公共设施。满铺压测只补空铺，已开的店不会被替换。跨日仍会跑真实日结及事件。</div>'+
     '<div class="action-grid sandbox-controls">'+controls+'</div>'+

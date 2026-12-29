@@ -158,6 +158,7 @@ function walkersHTML(){
     }
   }
   people.sort((a,b)=>a[0]-b[0]);
+  const onlookers=streetFolk(id,roads);
 
   const vehicle=(kind,art,r,side,rev,speed,offset,rest)=>`<span class="street-vehicle ${kind}${r.flat?'':' north'}${rev?' rev':''}" style="--lane:${(r.mid+side).toFixed(2)};--from:${r.from-1};--to:${r.from+r.length};--rest:${rest};${timing(r.length*speed,offset)}">${art}</span>`;
   const avenues=roads.filter(r=>r.wide>1),main=avenues.find(r=>r.flat)||roads.find(r=>r.flat)||roads[0];
@@ -172,7 +173,7 @@ function walkersHTML(){
   const works=streetBuildings(id).some(k=>['factory','yards','workshop','logistics','market','bazaar','depot'].includes(k));
   const plan=STREET_PLANS[id],strip=(kind,art,[,x,y,w,h],dur)=>`<span class="street-vehicle ${kind}" style="--lane:${y-1+h/2+.4};--from:${x-11};--to:${x+w+1};--rest:.5;${timing(dur,9)}">${art}</span>`;
   const rail=plan.scenery.find(s=>s[0]==='rail'),river=plan.scenery.find(s=>s[0]==='river');
-  return people.map(p=>p[1]).join('')+bikes.join('')+
+  return people.map(p=>p[1]).join('')+onlookers+bikes.join('')+
     vehicle('delivery-bike',cargoTrikeArt(month),main,right(main),false,1.1,3,.31)+
     vehicle('motorbike',lane.flat?motorbikeArt():bikeFromAbove(1,true),lane,left(lane),true,.55,5,.62)+
     cars.join('')+
@@ -182,10 +183,43 @@ function walkersHTML(){
     (rail?strip('train-sprite',sprite(330,34,series(3,i=>`<g transform="translate(${i*110} 0) scale(1.7)">${coach(0,0,true)}</g>`)),rail,30):'')+
     (river?strip('boat-sprite',sprite(120,48,'<g transform="scale(2)">'+artPath('M2 12h56l-9 11H12Z','#263e54')+rect(12,5,34,8,'#fff1c3')+rect(20,0,8,6,'#ac482d')+series(5,i=>rect(15+i*6,7,4,3,'#356076'))+'</g>'),river,52):'');
 }
+// 治安看得见：乱的街口蹲着几个穿花衬衫的，安稳的街有联防巡逻，整治期间停着边三轮。他们不算客流。
+function thugArt(x,n){
+  return rect(x+1,15,6,1,'#0000003d')+rect(x+2,0,4,2,'#2f2621')+rect(x+2,2,4,3,'#f0c79a')+rect(x+2,3,4,1,'#1c1a20')+
+    rect(x+1,5,6,5,['#a8486a','#c0892f','#3d6f8e'][n%3])+rect(x+2,6,1,1,'#ffe7a0')+rect(x+5,8,1,1,'#ffe7a0')+rect(x+3,5,2,1,'#f2c04a')+
+    rect(x,6,1,4,'#f0c79a')+rect(x+7,6,1,4,'#f0c79a')+rect(x+2,10,2,5,'#2b2a33')+rect(x+4,10,2,5,'#36343f')+(n===0?rect(x+7,7,2,1,'#fff')+rect(x+9,7,1,1,'#e35d4f'):'');
+}
+function guardArt(x){
+  return rect(x+1,15,6,1,'#0000003d')+rect(x+1,0,6,2,'#2f5d3e')+rect(x+3,0,2,1,'#e35d4f')+rect(x+2,2,4,3,'#f0c79a')+rect(x+1,5,6,5,'#3f7450')+
+    rect(x+1,6,2,2,'#c8412c')+rect(x+6,6,1,4,'#f0c79a')+rect(x+2,10,2,5,'#2c5339')+rect(x+4,10,2,5,'#2c5339')+rect(x+7,8,3,1,'#333');
+}
+function sidecarBikeArt(){
+  return sprite(32,18,wheelArt(5,15,3)+wheelArt(19,15,3)+wheelArt(27,15,3)+artPath('M4 12h8l2 2h4l2-6h2v3l-1 4H6Z','#2f5d3e')+rect(4,9,9,2,'#2b2420')+
+    artPath('M18 9h12l1 5H18Z','#3f7450')+rect(20,7,8,2,'#2c5339')+rect(8,1,5,3,'#2f5d3e')+rect(10,4,3,1,'#f0c79a')+rect(7,5,6,5,'#3f7450')+rect(11,6,5,1,'#f0c79a')+
+    rect(22,2,4,2,'#2f5d3e')+rect(22,4,4,2,'#f0c79a')+rect(21,6,6,3,'#3f7450')+rect(17,5,2,2,'#e35d4f'));
+}
+function streetFolk(id,roads){
+  if(!shadyOn()) return '';
+  const n=orderOf(id),r=roads.filter(r=>r.flat).sort((a,b)=>b.length*b.wide-a.length*a.wide)[0];
+  if(!r) return '';
+  // 只站在空位上：避开路口、斑马线和路边的树（每四格一棵）。
+  const isRoad=crossTiles(r.plan.roads),cross=i=>isRoad(r.x+i,r.y-1)||isRoad(r.x+i,r.y+r.h);
+  const free=series2(r.length,i=>i).filter(i=>i>1 && i<r.length-2 && i%4!==1 && ![-1,0,1].some(k=>cross(i+k)));
+  if(!free.length) return '';
+  const at=(kind,tag,art,x,side)=>`<span class="bystander ${kind}${side<0?' upper':''}" data-tag="${tag}" style="left:calc(var(--u) * ${r.from+free[Math.floor((free.length-1)*x)]});top:calc(var(--u) * ${(r.mid+side*(r.wide/2-.12)+(side<0?.42:0)).toFixed(2)})">${art}</span>`;
+  const knot=k=>sprite(8+k*9,16,series(k,i=>thugArt(1+i*9,i)));
+  let out='';
+  if(n<50) out+=at('thugs','混混',knot(3),.3,-1);
+  if(n<42) out+=at('thugs','混混',knot(2),.62,1);
+  if(n<34) out+=at('thugs','混混',knot(3),.9,-1);
+  if(n>=75) out+=at('guards','联防',sprite(22,16,guardArt(1)+guardArt(11)),.4,-1);
+  if(sweeping()) out+=at('sidecar','整治',sidecarBikeArt(),.5,1);
+  return out;
+}
 function series2(n,fn){ return Array.from({length:n},(_,i)=>fn(i)); }
 function walkersSignature(){
   const st=streetLayout(),d=getDate(state.day),wet=d.month>=6&&d.month<=8&&state.day%5<2;
-  return [st.id,st.phase,streetBuildings().join(),Math.round(totalFootTraffic()/100),linkRate(st.id),d.year,d.month,wet].join('|');
+  return [st.id,st.phase,streetBuildings().join(),Math.round(totalFootTraffic()/100),linkRate(st.id),d.year,d.month,wet,shadyOn()?[orderOf(st.id)<34,orderOf(st.id)<42,orderOf(st.id)<50,orderOf(st.id)>=75,sweeping()].map(Number).join(''):''].join('|');
 }
 
 /* 店里的客人：按当日流水和客单价折算，站在橱窗前。 */

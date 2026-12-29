@@ -276,7 +276,7 @@ function storefront(shop,style=storeStyle(shop),day=state.day){
 }
 
 function portrait(id){
-  const {look,color}=PEOPLE[id];
+  const {look,color}=PEOPLE[id]||ROGUES[id];
   const dark='#3b2a28',light='#ffd59f',hair=look==='granny'?'#b8aea7':dark;
   const long=['granny','bun','bob','headset','sailor'].includes(look);
   let p=rect(0,0,32,32,color)+rect(0,21,32,11,'#24181433')+
@@ -287,6 +287,7 @@ function portrait(id){
     rect(5,28,8,4,color)+rect(19,28,8,4,color);
   if(['glasses','spectacles','granny','camera'].includes(look)) p+='<path fill="none" stroke="#322d29" d="M10 14h5v4h-5zM17 14h5v4h-5zM15 15h2"/>';
   if(['cap','train','sailor','flat'].includes(look)) p+=rect(6,4,20,5,look==='sailor'?'#fff6d5':color)+rect(8,8,16,3,dark)+rect(14,5,4,3,'#ffc857');
+  if(look==='shades') p+=rect(9,12,14,2,dark)+rect(10,13,5,4,'#1c1a20')+rect(17,13,5,4,'#1c1a20')+rect(11,14,2,1,'#6d7486')+rect(18,14,2,1,'#6d7486')+rect(12,25,8,1,'#f2c04a')+rect(11,24,1,1,'#f2c04a')+rect(20,24,1,1,'#f2c04a')+rect(15,26,2,2,'#f2c04a');
   if(look==='headset') p+=rect(4,12,4,8,'#252e41')+rect(24,12,4,8,'#252e41')+rect(8,2,16,2,'#c8c6c6')+rect(22,19,3,3,dark)+rect(18,21,5,2,dark);
   if(look==='bun') p+=rect(12,1,8,4,hair)+rect(12,3,8,1,'#ef9c48');
   if(look==='bob') p+=rect(8,7,16,4,dark)+rect(17,9,5,3,dark);

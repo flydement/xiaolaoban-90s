@@ -41,7 +41,8 @@ const STORY=[null,
     open:'街图上职校南街那块是空的，边上有行小字：问罗。师范学院只有一位姓罗的老师。教过钱小满画图的，也是他。',
     tasks:[{open:'academy',text:'入驻职校南街'},
       {letter:'dean0',text:'让罗主任校门口的灯亮起来'},
-      {talk:'police',text:'请严所长查一查户口底册',lines:[['police','钱小满，八〇年迁出，迁往地那栏写的是“船上”。我干了二十年，头一回见这么写的。'],['me','船叫什么名字？'],['police','底册上没有。不过你问的是船，这事归江边的人管。']]}],
+      {talk:'police',text:'请严所长查一查户口底册',lines:[['police','钱小满，八〇年迁出，迁往地那栏写的是“船上”。我干了二十年，头一回见这么写的。'],['me','船叫什么名字？'],['police','底册上没有。不过你问的是船，这事归江边的人管。']]},
+      {rogue:'tea',text:'去赴龙哥的茶局'}],
     end:{title:'一张没交的作业',line:'罗主任从讲台抽屉里拿出一张图，右上角打了个红勾，没写分数。“这是他的毕业设计，画的就是这条街。他说等回来再让我打分。”',
       picks:[{label:'请罗主任把分数补上',note:'老师傅们来给你捧场 · 工匠店流水 +4%',perk:{sector:'trade',rate:4},done:'罗主任写了个九十九，想了想，又写上：扣一分，迟交。',echo:'罗主任把那张九十九分的图讲了十年，每年都有学生问，扣的那一分后来补上没有。'},
         {label:'请学生用电脑重画一遍',note:'机房向你敞开 · 通信店流水 +4%',perk:{sector:'tech',rate:4},done:'机房通宵亮着。学生们说线条太稳了，不像手画的，又一笔笔把抖的地方添了回去。',echo:'那是学院机房存下的第一份图纸，文件名到现在还叫 xiaoman。'}]}},
@@ -65,7 +66,8 @@ const STORY=[null,
     open:'信递到了市里，回电话的是许市长本人。“新的城市地图明年付印。你们说的那几条街，图上确实没有。来百花大道，咱们当面说。”',
     tasks:[{open:'plaza',text:'入驻百花大道'},
       {letter:'mayor0',text:'帮许市长让广场有人气'},
-      {talk:'reporter',text:'让陈见海把街图拍下来',lines:[['reporter','五块图，五种纸。我拍了一卷，只有一张能用，那张里有你的手。'],['me','把手裁掉吧。'],['reporter','不裁。没有手，人家以为是老古董。有手，才知道还有人在画。']]}],
+      {talk:'reporter',text:'让陈见海把街图拍下来',lines:[['reporter','五块图，五种纸。我拍了一卷，只有一张能用，那张里有你的手。'],['me','把手裁掉吧。'],['reporter','不裁。没有手，人家以为是老古董。有手，才知道还有人在画。']]},
+      {rogue:'last',text:'和龙哥把最后一面见完'}],
     end:{title:'规划局的长桌',line:'五块旧图拼在规划局的长桌上。许市长弯着腰看了很久，拿起笔，在新图纸的空白处画下了第六块。“百花大道，我来补。还差一块。”',
       picks:[{label:'请市长把钟楼也画上去',note:'世纪工程提前立项 · 三步造价各省一成',perk:{monument:10},done:'许市长在广场中间画了个小方块，标上：钟，待建。',echo:'钟楼的第一张草图，是许市长在开会时画的，旁边还记着食堂的菜单。'},
         {label:'请市长把店名一家家写上去',note:'地图上有了你的店 · 每条营业街知名度 +20',perk:{fame:20},done:'比例尺不够，写不下。许市长说，那就把比例尺改了。',echo:'那一版地图的比例尺很怪，因为要写得下每一家店的名字。'}]}},
@@ -118,6 +120,10 @@ function storyTask(n,t){
     const met=!!state.story.talks[n+':'+t.talk];
     return {met,note:met?'已见面':knows(t.talk)?PEOPLE[t.talk].job+' · 等你去':'先入驻'+STREETS[PEOPLE[t.talk].street].name};
   }
+  if(t.rogue){
+    const met=state.shady.dragon[t.rogue]!=null;
+    return {met,note:met?'已经了结':dragonReady(t.rogue)?'世道 · 他在等你':'先赴龙哥的茶局'};
+  }
   if(t.flag) return {met:!!state.flags[t.flag],note:state.flags[t.flag]?'已搬迁':t.wait()};
   if(t.sites){
     const now=decidedSites();
@@ -128,7 +134,9 @@ function storyTask(n,t){
 function decidedSites(){
   return Object.values(state.streets).reduce((n,st)=>n+Object.values(st.sites).filter(s=>s.stage!=='notice'||s.plan!=null).length,0);
 }
-function storyTasks(n=currentChapter()){ return STORY[n].tasks.map(t=>({t,...storyTask(n,t)})); }
+// 世道关着的时候，龙哥那两场戏不算进主线。
+function chapterTasks(n){ return STORY[n].tasks.filter(t=>!t.rogue||shadyOn()); }
+function storyTasks(n=currentChapter()){ return chapterTasks(n).map(t=>({t,...storyTask(n,t)})); }
 function storyReady(){
   const n=currentChapter();
   return !!STORY[n].end && storyTasks(n).every(t=>t.met);
@@ -156,7 +164,7 @@ function callLetter(key){
 }
 function finishTalk(id){
   const n=currentChapter(),key=n+':'+id;
-  if(!STORY[n].tasks.some(t=>t.talk===id) || !knows(id) || state.story.talks[key]) return false;
+  if(!chapterTasks(n).some(t=>t.talk===id) || !knows(id) || state.story.talks[key]) return false;
   state.story.talks[key]=1;
   state.npcs[id].favor=Math.min(100,state.npcs[id].favor+4);
   logEvent('主线','见了'+PEOPLE[id].name+'，好感 +4。');
@@ -209,6 +217,7 @@ function storyTaskHTML({t,met,note}){
       act=!knows(id)?'data-action="city" data-street="'+person.street+'"|去看看':state.mail[t.letter]?.status==='later'?'data-action="call-letter" data-key="'+t.letter+'"|现在就去找':'data-action="person" data-npc="'+id+'"|去见面';
     }
     else if(t.talk) act=knows(t.talk)?'data-action="story-talk" data-npc="'+t.talk+'"|去聊聊':'data-action="city" data-street="'+PEOPLE[t.talk].street+'"|去看看';
+    else if(t.rogue) act='data-action="dragon" data-scene="'+(dragonReady(t.rogue)?t.rogue:'tea')+'"|去见他';
     else if(t.sites) act='data-action="changes"|变迁录';
     else if(t.monument) act='data-action="monument"|去投资';
   }
@@ -218,7 +227,7 @@ function storyTaskHTML({t,met,note}){
 function openStory(n=currentChapter()){
   n=bounded(n,1,currentChapter());
   const c=STORY[n],now=n===currentChapter(),pick=c.end?.picks[state.story.picks[n]];
-  const talks=c.tasks.filter(t=>t.talk && state.story.talks[n+':'+t.talk]);
+  const talks=chapterTasks(n).filter(t=>t.talk && state.story.talks[n+':'+t.talk]);
   const before=n>1?STORY[n-1].end.picks[state.story.picks[n-1]]:null;
   openModal(panelHead('第'+chapterNo(n)+'章 · '+c.title,'主线《一张没画完的街图》 · '+STREETS[c.street].name)+
     `<div class="story-open">${portrait(c.who)}<div>${before?`<p class="muted">${before.done}</p>`:''}<p>${c.open}</p></div></div>
@@ -233,19 +242,19 @@ function openStory(n=currentChapter()){
 }
 function mainTag(){ return '<em class="main-tag">主线</em>'; }
 function storyVisitHTML(id){
-  const n=currentChapter(),t=STORY[n].tasks.find(t=>t.talk===id);
+  const n=currentChapter(),t=chapterTasks(n).find(t=>t.talk===id);
   if(!t||state.story.talks[n+':'+id]) return '';
   return `<button class="story-visit" data-action="story-talk" data-npc="${id}">${mainTag()}<b>${t.text}</b> ›</button>`;
 }
 function storyWants(id){
   const n=currentChapter();
-  return STORY[n].tasks.some(t=>(t.talk===id||t.letter?.slice(0,-1)===id) && !storyTask(n,t).met);
+  return chapterTasks(n).some(t=>(t.talk===id||t.letter?.slice(0,-1)===id) && !storyTask(n,t).met);
 }
 function talkHTML(lines){
   return `<div class="story-talk">${lines.map(([who,line])=>who==='me'?`<div class="me"><p>${line}</p></div>`:`<div>${portrait(who)}<p><b>${PEOPLE[who].name}</b>${line}</p></div>`).join('')}</div>`;
 }
 function openStoryTalk(id){
-  const n=currentChapter(),t=STORY[n].tasks.find(t=>t.talk===id);
+  const n=currentChapter(),t=chapterTasks(n).find(t=>t.talk===id);
   if(!t||!knows(id)) return;
   openModal(panelHead(t.text,'第'+chapterNo(n)+'章 · '+STORY[n].title)+talkHTML(t.lines)+
     `<div class="confirm-actions"><button class="btn green" data-action="story-talked" data-npc="${id}">记下了</button></div>`);
@@ -260,5 +269,6 @@ function epilogueHTML(){
   }
   if(kept.length) lines.push('有些东西没有变：'+kept.join('、')+'。');
   if(changed.length) lines.push('有些地方认不出了：'+changed.join('、')+'。阿婆说，认不出也好，说明有人住。');
+  lines.push(...shadyEpilogue());
   return `<div class="epilogue">${storyMapHTML()}${lines.map(l=>'<p>'+l+'</p>').join('')}</div>`;
 }

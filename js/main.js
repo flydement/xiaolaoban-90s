@@ -258,6 +258,22 @@ function handleCityAction(action,d){
   const i=Number(d.index),id=Number(d.shop);
   switch(action){
     case 'saves': openSaves();break;
+    case 'shady': openShady();break;
+    case 'shady-set': afterAction(()=>setShady(d.mode==='on'),openShady);break;
+    case 'shady-intro': state.shady.on=shadyOn()?false:true;openIntro();break;
+    case 'dragon': closeModal();presentDragon(d.scene);break;
+    case 'side': afterAction(()=>setSide(id,d.mode==='on'),()=>openShopModal(id,'base'));break;
+    case 'night': afterAction(()=>setNight(id,d.mode==='on'),()=>openShopModal(id,'base'));break;
+    case 'club': openClub(id);break;
+    case 'club-set': afterAction(()=>setClub(id,d.mode,Number(d.index)),()=>openClub(id));break;
+    case 'cast-sign': afterAction(()=>signCast(id,d.key),()=>openClub(id));break;
+    case 'cast-drop': afterAction(()=>dropCast(id,d.key),()=>openClub(id));break;
+    case 'dice-open': openDice();break;
+    case 'dice': afterAction(()=>rollDice(d.mode,Number(d.index)),openDice);break;
+    case 'deals-off': afterAction(()=>{const s=findShop(id);if(!s) return false;shutDeals(s);return true;},openShady);break;
+    case 'toll-stop': afterAction(()=>stopToll(d.street),openShady);break;
+    case 'loan-take': afterAction(takeLoan,openShady);break;
+    case 'loan-pay': afterAction(repayLoan,openShady);break;
     case 'shelf-save': storeShelf(d.name);openSaves();break;
     case 'shelf-over': confirmShelf(d.name);break;
     case 'shelf-load': loadShelf(d.name);break;
@@ -445,6 +461,7 @@ document.addEventListener('click', function(e){
     const evt=pendingEvent;
     resolveEvent(el.dataset.choice);
     if(evt?.id==='story') openStory();
+    if(shadyAfter && !modalOpen) openShadyAfter();
     if(evt?.id==='site-done' && el.dataset.choice==='go') focusSite(...evt.scene.split(':'));
   }
   else if(action === 'start-game'){

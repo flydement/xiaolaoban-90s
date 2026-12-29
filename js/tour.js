@@ -69,6 +69,7 @@ function startTour(intro=false){
   }
   state.masters=readMasters(state);
   state.story=storyAt(STORY_LAST);
+  state.shady={...newShady(tourReturn.original.shady.on),next:state.day+45,done:{fakeNote:0,badWine:0,layoff:0,sweep:1},dragon:{tea:1,last:0}};
   for(const [i,id] of Object.keys(PEOPLE).entries()){
     const npc=state.npcs[id];
     npc.favor=i%2?54:68;

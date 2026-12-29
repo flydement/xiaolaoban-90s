@@ -51,14 +51,15 @@ function doorHTML(door){
   const quote=quoteContext(shop),crowd=quote.network.competition;
   const issue=!si.specialOk?'缺'+b.special:!si.full?'缺'+(si.slots-si.count)+'人':'';
   const rank=craftRank(shop);
-  const signal=issue||(crowd>=16?'竞争 −'+crowd+'%':'');
+  const shut=closedFor(shop);
+  const signal=shut?'停业 '+shut+' 天':issue||(crowd>=16?'竞争 −'+crowd+'%':'');
   const daily=dayQuote(shop,state.day,quote).daily;
   const short=daily<10000?'¥'+daily:'¥'+(daily/10000).toFixed(1)+'万';
   const customers=shopCustomers(shop,daily);
   const title=door.number+'号 · '+b.name;
-  return `<button class="lot trading${phase}${door.size==='large'?' large':''}${isFlagship(shop)?' flagship':''}${dualMaster(shop)?' master':''}" data-style="${storeStyle(shop)}" data-action="open-shop" data-id="${shop.id}" data-shop-biz="${b.id}" style="${pos};--tone:${b.color};--trim:${FACADES[storeStyle(shop)].trim};--wall:${FACADES[storeStyle(shop)].wall}" aria-label="${title} 每天 ${money(daily)} ${signal} ${FACADES[storeStyle(shop)].name} 专线 ${rank} 点">
+  return `<button class="lot trading${phase}${door.size==='large'?' large':''}${isFlagship(shop)?' flagship':''}${shut?' shut':''}${nightRate(shop)||bizOf(shop).adult?' night':sideRate(shop)?' back':''}${dualMaster(shop)?' master':''}" data-style="${storeStyle(shop)}" data-action="open-shop" data-id="${shop.id}" data-shop-biz="${b.id}" style="${pos};--tone:${b.color};--trim:${FACADES[storeStyle(shop)].trim};--wall:${FACADES[storeStyle(shop)].wall}" aria-label="${title} 每天 ${money(daily)} ${signal} ${FACADES[storeStyle(shop)].name} 专线 ${rank} 点">
     <span class="lot-id"><span>${door.number}号 · </span>${b.name}</span>
-    <span class="shopfront">${storefront(shop)}${patronsHTML(shop,customers)}</span>
+    <span class="shopfront">${storefront(shop)}${patronsHTML(shop,customers)}${shut?'<i class="seal">封</i>':nightRate(shop)?'<i class="neon">午夜场</i>':''}</span>
     <b><span class="long-take">${shortMoney(daily)}/日</span><span class="short-take">${short}</span></b>
     <small class="${signal?'attention':''}">${signal||'来客 '+customers}<span>${rank?' · '+rank+'点':''}</span></small>
   </button>`;
@@ -66,7 +67,7 @@ function doorHTML(door){
 function mapHeadHTML(){
   const id=activeStreet(),st=streetLayout(id);
   const f=fameTierFor(streetFame());
-  return `<div class="map-title-wrap"><h2>${st.name}<span class="count-pill">${streetShops().length}/${st.doors.length} 在营</span></h2>
+  return `<div class="map-title-wrap"><h2>${st.name}<span class="count-pill">${streetShops().length}/${st.doors.length} 在营</span>${orderPillHTML(id)}</h2>
     <span class="map-sub">${st.area} · ${Object.keys(st.slots).length} 处地标 · ${f.name}</span></div>
     <div class="map-legend"><div class="today-box"><span>本街上日</span><b>${shortMoney(state.streets[id].todayRevenue)}</b></div>
     <button class="btn tiny cream" data-action="zoom" aria-label="切换地图大小">${state.ui.zoom?'缩小':'放大'}</button>

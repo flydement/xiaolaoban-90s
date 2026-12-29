@@ -10,13 +10,13 @@ function openBuildModalNow(doorId, sort, filter, focus){
     return;
   }
   const baseline = old ? forecast(old).profit : 0;
-  const plans = Object.values(BIZ).filter(b=>b.size===door.size && b.id!==old?.bizId)
+  const plans = businessPool().filter(b=>b.size===door.size && b.id!==old?.bizId)
     .map(b=>businessPlan(door,b,old));
   const payback = p=>p.profit>baseline ? Math.ceil(30*p.biz.build/(p.profit-baseline)) : Infinity;
   const order = p=>businessLock(p.biz) ? 2 : p.biz.build>state.cash ? 1 : 0;
   plans.sort((a,b)=>Number(b.biz.id===focus)-Number(a.biz.id===focus)||order(a)-order(b) || (sort==='days' ? payback(a)-payback(b) : 0) || b.profit-a.profit);
-  const groups=[['all','全部生意'],['can','现在可开'],...Object.entries(SECTORS).map(([k,v])=>[k,v.name])];
-  const match=(p,key)=>key==='all' || (key==='can'?order(p)===0:p.biz.sector===key);
+  const groups=[['all','全部生意'],['can','现在可开'],...Object.entries(SECTORS).map(([k,v])=>[k,v.name]),['adult','成人场所']];
+  const match=(p,key)=>key==='all' || (key==='can'?order(p)===0:key==='adult'?!!p.biz.adult:p.biz.sector===key);
   const filters=groups.map(([key,label])=>{
     const count=plans.filter(p=>match(p,key)).length;
     return !count && key!=='can'?'':`<option value="${key}" ${key===filter?'selected':''}>${label} (${count})</option>`;
@@ -34,7 +34,7 @@ function openBuildModalNow(doorId, sort, filter, focus){
       <span class="window-icon" style="--window-trim:${b.color}">${pixelSVG(45,19,DISPLAYS[b.id])}</span>
       <div class="biz-main">
         <div class="biz-name"><b>${b.name}</b>${b.id===focus?'<small>名录选址</small>':''}<small>Lv.${b.tier}</small>${b.special?'<small>需'+b.special+'</small>':''}</div>
-        <div class="biz-desc">${b.desc}</div>
+        <div class="biz-desc">${b.desc}${b.adult?`<br><b>${b.perk} · 每月风声 ${b.heat>0?'+':'−'}${Math.abs(b.heat)}，临检会来</b>`:''}</div>
         <div class="biz-stats">客源 · ${sources||'仅过路客'}　客单 ¥${b.price}　日流水 ${money(p.daily)}　月支出 ${money(p.cost)}</div>
         <strong class="estimate">月利 ${signed(p.profit)} · ${old?'比原店 '+signed(p.profit-baseline)+' · ':''}${Number.isFinite(payback(p))?payback(p)+' 天回本':'暂难回本'}</strong>
         <div class="biz-stats">招牌 · ${RECIPES[b.id].map(r=>r.title).join(' / ')}${network.competition?'　分流 −'+network.competition+'% · 同行 '+network.same+' / 相近 '+network.substitutes:''}${network.chain?'　连锁 +'+network.chain+'%':''}${network.referral?'　招牌带客 +'+network.referral+'%':''}</div>
@@ -294,7 +294,7 @@ function shopBaseHTML(shop,f){
   }).join('');
   return `<div class="section-title">定价 · 点击切换</div><div class="price-list">${prices}</div>
     <p class="muted">薄利让繁荣目标 +5，但进货更频繁。精品让目标 −3，需要硬装 2 级、服务加成 12 且专业岗位到岗才能留住客人。</p>
-    <div class="section-title">店面升级</div>${rows}
+    <div class="section-title">店面升级</div>${rows}${sideHTML(shop)}
     ${lookShortcut(renewalTarget(shopStreet(shop),shop.id))}
     <button class="btn cream wide" data-action="shop-pane" data-shop="${shop.id}" data-pane="fit">挑选前店与后场改装件 ›</button>
     <div class="modal-actions">${buyBtn} <span class="muted">买下后免租，繁荣目标 +2</span></div>`;
@@ -328,7 +328,7 @@ function shopStaffHTML(shop){
 function shopLedgerHTML(shop,f){
   const ctx=quoteContext(shop), q=dayQuote(shop,state.day,ctx);
   const sourceNames=ctx.buildings.filter(k=>ctx.b.adapt[k]).map(k=>BUILDINGS[k].name).join('、');
-  const items=[['专线',q.craft],['店铺外观',q.facade],['邻铺同款',ctx.match],['改装',q.fit],['共建',q.work],['人情',ctx.social],['分流',-ctx.network.competition],['连锁',ctx.network.chain],['招牌带客',ctx.network.referral],['巴士',q.link],['年代',q.era],['月度风潮',q.season],
+  const items=[['专线',q.craft],['店铺外观',q.facade],['邻铺同款',ctx.match],['改装',q.fit],['后门与夜场',q.back],['街面治安',q.order],['共建',q.work],['人情',ctx.social],['分流',-ctx.network.competition],['连锁',ctx.network.chain],['招牌带客',ctx.network.referral],['巴士',q.link],['年代',q.era],['月度风潮',q.season],
     ['事件',Math.round(100*(q.event-1))],['外街供货省进货费',ctx.network.supply]];
   const effects=items.filter(([,v])=>v).map(([label,n])=>`<span>${label} ${n>0?'+':''}${Number(n.toFixed(1))}%</span>`).join('');
   return `<div class="receipt">${shop.partialLedger?'迁移后本月已收':'本月已收'} ${money(shop.monthRevenue)} · 已记进货 ${money(shop.monthStock)}
@@ -362,7 +362,7 @@ function openShopModal(shopId,pane='routes'){
       <div class="stat"><span>日流水</span><b>${money(f.daily)}</b></div><div class="stat"><span>预计 30 天利润</span><b>${signed(f.profit)}</b></div>
       <div class="stat"><span>繁荣 → 目标</span><b>${Math.round(s.prosperity)} → ${Math.round(prosperityTarget(s))}</b></div>
       <div class="stat"><span>预计 30 天支出</span><b>${money(f.cost)}</b></div></div></div>
-      ${outlook(f)}
+      ${outlook(f)}${closedFor(s)?`<div class="warn-banner">停业中，还有 ${closedFor(s)} 天。房租和工资照付。</div>`:''}
       ${!si.full||!si.specialOk?`<button class="warn-banner wide-action" data-action="shop-pane" data-shop="${s.id}" data-pane="staff">${si.full?'':'人手不足 '}${si.specialOk?'':'缺'+b.special+'，流水 ×0.72'} · 去补员 ›</button>`:''}
       <div class="tabs shop-tabs">${tabHTML}</div>${content}
       <div class="modal-actions"><button class="btn cream" data-action="open-build" data-door="${s.doorId}">原址转行</button>
