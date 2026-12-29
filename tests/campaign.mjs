@@ -135,7 +135,10 @@ test(function campaign(){
   assert.equal(state.flags.endingDay,ending);
   assert.equal(state.monthly.length,24);
   assert.deepEqual(Object.keys(state.stamps),Object.keys(MEMORIES));
-  assert.deepEqual(shopByDoor('d5').tracks,[6,6]);
+  // 录像厅在 2000 年元旦收场，付费转型后两条专线各留 4 级。
+  assert.equal(shopByDoor('d5').bizId,'dvdrent');
+  assert.deepEqual(shopByDoor('d5').tracks,[4,4]);
+  assert(state.shops.every(s=>!retired(s.bizId)));
   assert.equal(state.cash>=0,true);
   console.log('PASS 1992 年创业到千禧，老店转型、招聘技术员并收齐 9 件年代纪念品');
   if(SHADY) console.log('世道',JSON.stringify(state.shady));

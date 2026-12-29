@@ -129,11 +129,11 @@ function openAlbum(){
     <div class="section-title">街坊寄来的小东西</div><div class="collection">${items}</div>`);
 }
 function openPaper(){
-  const d=getDate(state.day),current=SEASONS[d.month];
+  const d=getDate(state.day),current=seasonIssue(d.month);
   openModal(panelHead('城南晚报','第 '+(Math.floor(state.day/30)+1)+' 期 · '+d.year+' 年 '+d.month+' 月 · 零售两角')+
     `<div class="paper-lead"><h3>${current[0]}</h3><p>${current[1]} ${current[2].split(' ').map(id=>BIZ[id].name).join('、')} 本月流水 +${current[3]}%。</p></div>
     ${shadyNewsHTML()}${orderShortcut()}<div class="section-title">四季生意经</div><div class="calendar-grid">${series(12,i=>{
-      const [title,,biz,rate]=SEASONS[i+1];
+      const [title,,biz,rate]=seasonIssue(i+1);
       return `<div class="${i+1===d.month?'now':''}"><b>${i+1} 月 · ${title}</b><small>${biz.split(' ').map(k=>BIZ[k].name).join('、')} +${rate}%</small></div>`;
     })}</div><div class="section-title">九十年代大事记</div>
     ${Object.entries(YEARS).map(([y,[title,body]])=>`<div class="year-line ${y>d.year?'pending':''}"><b>${y}</b><span><strong>${title}</strong>　${body}</span></div>`).join('')}

@@ -32,6 +32,17 @@ const path=require('node:path');
   assert(await page.locator('.profit-chart button:nth-child(3) span').isVisible());
   await page.click('[data-action="ledger"][data-value="city"]');
   assert.equal(await page.locator('[data-action="ledger"][data-value="city"]').getAttribute('aria-pressed'),'true');
+  // 年代更替：店里提前转型、总账房成批转型、元旦收场弹窗。
+  await page.evaluate(()=>{ state.day=(1999-1992)*360+90;state.cash=9e6;render();openShopModal(state.shops.find(s=>s.bizId==='luxiang').id); });
+  await page.click('.era-banner [data-action="modernize"]');
+  assert((await page.textContent('.modal-title')).includes('影碟租赁行'));
+  await page.evaluate(()=>{ closeModal();openOffice(); });
+  await page.click('[data-action="office"][data-view="renew"]');
+  await page.click('[data-action="do-office"]');
+  assert.equal(await page.evaluate(()=>agingShops().length),0);
+  await page.evaluate(()=>{ closeModal();state.day=(2001-1992)*360;state.shops[0].bizId='tape';state.shops[0].size='small';presentRetire(); });
+  await page.click('[data-action="event-choice"][data-choice="plain"]');
+  assert.equal(await page.evaluate(()=>state.shops[0].bizId),'mp3');
   // 试玩会多一条横幅；正式局里街道切换要完整留在首屏。
   await page.evaluate(()=>{ endTour();if(modalOpen) closeModal();render(); });
   const tabs=await page.locator('.street-tabs').boundingBox();

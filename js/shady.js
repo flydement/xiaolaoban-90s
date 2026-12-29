@@ -22,6 +22,7 @@ const SIDES={
   jieji:['后间老虎机',28,'帘子后头三台机器，只让成年人进。'],
   tea:['抽头的牌局',22,'二楼包间的麻将桌，茶钱按局收。'],
   karaoke:['勾兑洋酒',22,'瓶子是真的，酒兑过两道茶水。'],
+  ktv:['虚报包时',20,'墙上的钟比外头快一刻钟，没有客人会去对表。'],
   music:['黄牛票',18,'最好的二十个位子，从来不在窗口卖。'],
   dapaidang:['无证散酒',20,'塑料桶装的散白酒，没有厂名。'],
   dafandian:['换标的名酒',18,'老瓶装新酒，封口贴得比原厂还齐。'],
@@ -45,7 +46,7 @@ const SIDES={
 };
 
 // 夜场：歌舞厅和演艺中心后半夜的另一场。只有这两条街可能开，街上来了学生或带孩子的游人就得关。
-const NIGHT_BIZ=['karaoke','music','nightclub'], NIGHT_STREETS=['station','mill'];
+const NIGHT_BIZ=['karaoke','ktv','music','nightclub'], NIGHT_STREETS=['station','mill'];
 const MINOR_CROWDS=['pupil','student','family'];
 function nightAllowed(id){
   return NIGHT_STREETS.includes(id) && !streetBuildings(id).some(k=>MINOR_CROWDS.includes(crowdKind(k)));

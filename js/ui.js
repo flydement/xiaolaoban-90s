@@ -235,7 +235,7 @@ function tipHTML(){
   return `<div class="tip-card">${msg}${action?`<button ${action}>${label} ›</button>`:''}</div>`;
 }
 function tabHomeHTML(){
-  const d=getDate(state.day),issue=SEASONS[d.month];
+  const d=getDate(state.day),issue=seasonIssue(d.month);
   const stamp=Object.keys(MEMORIES).find(y=>stampStatus(y)==='可盖章');
   const next=STREET_IDS.find(k=>!state.streets[k] && STREETS[k].level<=state.level);
   const pending=pendingLetters(),p=pending.find(k=>state.mail[k].status==='active')||pending[0];
@@ -303,6 +303,7 @@ function tabHelpHTML(){
       <li>点绿色空铺开店。看建筑上的邻铺编号，紧邻适配建筑有额外客流。点建筑可参与共建。</li>
       <li>每店专线 12 点，两条各 6 级，开业当天就能连升。3、4 级需对应硬装或设备达到 1、2 级，4 级起需满员，5 级起需专业岗位。两条线都能带客，每条给本街搭档 +12%，收到的加成最多 +24%。双 6 级专线月费八折，撤回一级返还 35%。</li>
       <li>店面页可定价，硬装、设备各 5 级。前店与后场各选 1 件行业改装，随硬装、设备在 1、3、5 级升档，买过可以免费换回。</li>
+      <li>行当会过时。1998 年起新行当陆续上市，录像厅、卡带铺、街机厅、传呼台等老行当先走下坡，到年份的元旦从街上收场。可以在店里或总账房提前转型，保留硬装、设备、员工和 4 级以内的专线；收场那天也能不花钱只换招牌，但设备和专线要从头来。</li>
       <li>开到 4 家店，经营页和账本里会出现「总账房」。一键升级硬装设备和专线、装改装件、招人培训、买铺，也能一键换装、一键开店。先留出月底要付的钱，再按你选的预算办。</li>
       <li>地图点「翻新」或直接进店、点固定建筑。1992 至 2000 年每年上新，每栋每年首次翻新七五折。店铺与紧邻建筑外观同款可多收 4%，原装不参与。可逐栋翻新，也可在翻新册按组施工。</li>
       <li>年度评选全城只能交一次稿，可在奖金与 90 天头版推荐中二选一。12 月 30 日截稿，有奖可领时会暂停一次。</li>

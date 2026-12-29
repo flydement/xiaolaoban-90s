@@ -35,13 +35,13 @@ function orderKeys(day=state.day){
 function orderBrief(key){
   const n=Number(key.slice(1)),monthly=key.startsWith('m');
   const [title,host,line,biz]=monthly?MONTHLY_ORDERS[n]:ANNUAL_ORDERS[n];
-  const ids=(monthly?SEASONS[n][2]:biz).split(' ');
+  const ids=(monthly?seasonIssue(n)[2]:biz).split(' ');
   return {title,host,line,ids,issue:monthly?n+' 月联销':n+' 年专场'};
 }
 function orderPlan(key,street,rush=false){
   if(!orderKeys().includes(key)||!state.streets[street]) return null;
   const brief=orderBrief(key);
-  const shops=streetShops(street).filter(s=>brief.ids.includes(s.bizId));
+  const shops=streetShops(street).filter(s=>kinIn(brief.ids,s.bizId));
   let base=0;
   for(const s of shops){
     const ctx=quoteContext(s);
@@ -69,7 +69,7 @@ function signOrder(key,street,rush){
   return true;
 }
 function orderSales(order,shop){
-  return order.street===shopStreet(shop) && orderBrief(order.key).ids.includes(shop.bizId);
+  return order.street===shopStreet(shop) && kinIn(orderBrief(order.key).ids,shop.bizId);
 }
 function closeOrder(){
   const o=state.order;

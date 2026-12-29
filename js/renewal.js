@@ -120,11 +120,11 @@ function renewalEstimateNow(id,plans){
 // 城南晚报的年度评选。一年只刊登一条街，达标即可交稿，也可以多经营一阵冲金牌。
 const STREET_THEMES=[
   ['街坊便民周','旧木窗一推，卖豆浆的和修鞋的就能打声招呼。','经营零售或餐饮店',s=>['retail','eat'].includes(bizOf(s).sector)],
-  ['有事请留言','公用电话旁的小本子，今天又添了两页号码。','经营传呼、报刊或文印生意',s=>['pager','baokanting','print','copyfax'].includes(s.bizId)],
+  ['有事请留言','公用电话旁的小本子，今天又添了两页号码。','经营传呼、报刊或文印生意',s=>kinIn(['pager','baokanting','print','copyfax'],s.bizId)],
   ['金曲点播台','谁家双卡机空着？晚报听众把点歌单送来了。','怀旧专线至少 3 级',s=>hasMode(s,'retro')>=3],
   ['双休好去处','头一个空出来的周六，街边的冰鞋全租光了。','周末或观光专线至少 3 级',s=>hasMode(s,'weekend')>=3||hasMode(s,'tour')>=3],
   ['师傅带徒弟','年轻人抱着机箱上门，老师傅让他先认插口。','手艺或科技店设备达到 4 级',s=>['trade','tech'].includes(bizOf(s).sector)&&s.equip>=4],
-  ['不夜城留影','彩灯映在水洼里，影楼师傅催着最后一对新人靠拢。','文娱或摄影店硬装达到 4 级',s=>(bizOf(s).sector==='play'||['wedding','photo'].includes(s.bizId))&&s.hard>=4],
+  ['不夜城留影','彩灯映在水洼里，影楼师傅催着最后一对新人靠拢。','文娱或摄影店硬装达到 4 级',s=>(bizOf(s).sector==='play'||kinIn(['wedding','photo'],s.bizId))&&s.hard>=4],
   ['第一次触网','电话线占了一晚上，机房门口还排着人。','经营配齐专业岗位的小网吧或电脑行',s=>['netbar','pc'].includes(s.bizId)&&staffInfo(s).full&&staffInfo(s).specialOk],
   ['从磁带到光碟','老歌还是那首歌，播放键旁多了出仓键。','同店怀旧和数码专线均达到 5 级',s=>hasMode(s,'digital')>=5&&hasMode(s,'retro')>=5],
   ['世纪第一街','老匾没舍得摘，新楼顶上先装了一座钟。','一家店硬装、设备、双线全部升满',s=>s.hard===HARD.length-1&&s.equip===EQUIP.length-1&&dualMaster(s)]

@@ -131,8 +131,8 @@ function goalProgress([kind,target,need]){
     case 'owned': label='自有门面'; now=shops.filter(s=>!s.rented).length; break;
     case 'biz': {
       const keys=target.split(' ');
-      label=keys.map(k=>BIZ[k].name).join('或');
-      now=shops.filter(s=>keys.includes(s.bizId)).length; break;
+      label=keys.map(k=>BIZ[currentBiz(k)].name).join('或');
+      now=shops.filter(s=>kinIn(keys,s.bizId)).length; break;
     }
     case 'route': label=SECTORS[target].name+'单店路线点数'; now=Math.max(0,...shops.filter(s=>bizOf(s).sector===target).map(craftRank)); break;
     case 'mode': label='单条车站客源路线等级（如早点摊「车站早市」）'; now=Math.max(0,...shops.map(s=>hasMode(s,target))); break;
@@ -252,23 +252,27 @@ function eraRate(shop,day=state.day){
   if(year>=1998 && ['netbar','mobile'].includes(id)) rate+=22;
   if(year>=1999 && ['tape','yinxiangdian','luxiang','pager'].includes(id)) decline+=year>=2000?32:24;
   if(year>=2000 && ['mobile','pc','tower'].includes(id)) rate+=12;
+  // 新行当上市后，老行当逐年走下坡；接班的赶上好时候。
+  if(aging(id,year)) decline=Math.max(decline,year===heirOf(id).gone-1?28:16);
+  if(BIZ[id].from) rate+=15;
   if(year>=1998 && hasMode(shop,'digital')) decline=0;
   else if(hasMode(shop,'retro')) decline=Math.round(decline*.65);
   return rate-decline;
 }
 function seasonRate(shop,day=state.day){
-  const news=SEASONS[getDate(day).month];
-  return news[2].split(' ').includes(shop.bizId)?news[3]:0;
+  const {month,year}=getDate(day),news=seasonIssue(month,year);
+  return kinIn(news[2].split(' '),shop.bizId)?news[3]:0;
 }
 function publishNews(){
   const {month,year,day}=getDate(state.day);
   if(day!==1) return;
-  const issue=SEASONS[month];
+  const issue=seasonIssue(month);
   logEvent('晚报',issue[0]+' · '+issue[1]+' 本月相关店铺流水 +'+issue[3]+'%。');
   if(month===1){
     logEvent('街景',annualNews(year)+'，今年首次翻新享七五折。');
     toast(annualNews(year),'ok');
   }
+  if(month===1 && eraNews(year)){ logEvent('行当',eraNews(year)+'。');toast(eraNews(year),'ok'); }
   if(month===1 && YEARS[year]){
     logEvent('年代',YEARS[year][0]+' · '+YEARS[year][1]);
     toast('📰 '+year+' · '+YEARS[year][0],'ok');

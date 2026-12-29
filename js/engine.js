@@ -337,7 +337,7 @@ function eventMult(shop,day=state.day){
   let m=1;
   for(const e of activeEffects(day)){
     if(e.street && e.street!==shopStreet(shop) || e.shop && e.shop!==shop.id) continue;
-    if(!e.biz || e.biz.includes(shop.bizId)) m*=e.mult;
+    if(!e.biz || kinIn(e.biz,shop.bizId)) m*=e.mult;
   }
   return m;
 }
@@ -624,6 +624,7 @@ function checkScheduled(){
       return;
     }
   }
+  if(!modalOpen && presentRetire()) return;
   tickSites();
 }
 
@@ -692,8 +693,13 @@ function presentTyphoon(){
   });
 }
 
+function freshFad(){
+  // 收场的行当不再带起风潮。
+  const list=RANDOM_FADS.filter(f=>!retired(f.biz[0]));
+  return list[randInt(0,list.length-1)];
+}
 function presentFad(saved){
-  pendingFad = saved || RANDOM_FADS[randInt(0,RANDOM_FADS.length-1)];
+  pendingFad = saved || freshFad();
   const f = pendingFad;
   const canStock = state.cash>=300;
   presentEvent({
@@ -744,7 +750,9 @@ function resolveEvent(choice){
   if(!evt || !evt.choices.some(c=>c.choice===choice && !c.disabled)) return;
   pendingEvent = null;
   delete state.decision;
-  if(evt.id==='district-crisis'){
+  if(evt.id==='retire'){
+    settleRetire(choice);
+  } else if(evt.id==='district-crisis'){
     settleCrisis(evt.scene,choice);
   } else if(evt.id==='local'){
     settleScene(evt.scene,choice);
@@ -837,6 +845,7 @@ function restoreDecision(){
     case 'site-done': if(presentSiteDone(...String(d.scene).split(':'))) return;break;
     case 'story': if(presentStoryEnd(Number(d.scene))) return;break;
     case 'shady': case 'dragon': case 'toll': case 'smash': case 'sweep': case 'night': case 'wish': if(restoreShady(d)) return;break;
+    case 'retire': if(presentRetire()) return;break;
     case 'rumor': return presentRumor();
     case 'school_move':
     case 'office_open': return presentStreetChange(d.id);

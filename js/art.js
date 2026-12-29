@@ -265,7 +265,7 @@ function storefront(shop,style=storeStyle(shop),day=state.day){
     rect(8,12,45,19,windowColor)+rect(60,9,24,28,dark)+rect(62,11,20,26,style==='original'?'#826448':f.trim)+rect(64,12,16,14,windowColor)+
     rect(77,28,3,2,cream)+rect(88,13,7,18,'#ad3c28')+pixelSign('开',91.5,20,cream,6)+pixelSign('张',91.5,27,cream,6);
   art+='<g transform="translate(8 12)">'+DISPLAYS[b.id]+'</g>';
-  art+=frontDetails(shop,style);
+  art+=frontDetails(shop,style)+shopEraArt(day);
   const month=getDate(day).month;
   if(month===1 || month===2){
     art+=rect(87,11,10,20,'#b03422')+rect(92,6,1,6,'#77402c')+

@@ -438,6 +438,7 @@ function handleCityAction(action,d){
       break;
     }
     case 'train': afterAction(()=>trainStaff(id,Number(d.idx)),()=>openShopModal(id,'staff'));break;
+    case 'modernize': afterAction(()=>modernize(id),()=>{ playCue('coin');openShopModal(id); });break;
     case 'office': setOffice(d);openOffice();break;
     case 'do-office': afterAction(()=>approveOffice(Number(d.price),Number(d.steps)),openOffice);break;
     case 'ledger': setLedger(d.key,d.value);break;

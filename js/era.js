@@ -16,12 +16,12 @@ const MEMORIES = {
     '舞厅的镜球转一圈，墙上的光点就跑一圈。相机快门按下，那些光也停在了胶片里。'],
   1998:['拨号上网卡','开一家小网吧，聘用一位技术员',()=>state.shops.some(s=>s.bizId==='netbar' && staffInfo(s).specialOk),
     '拨号声停了，屏幕上跳出一封新邮件。有人高兴得忘了告诉家里，电话线还占着。'],
-  1999:['银色 VCD 碟','录像厅或音像店走数码路线，至少 3 级',()=>state.shops.some(s=>['luxiang','yinxiangdian'].includes(s.bizId)&&hasMode(s,'digital')>=3),
+  1999:['银色 VCD 碟','录像厅或音像店走数码路线，至少 3 级',()=>state.shops.some(s=>kinIn(['luxiang','yinxiangdian'],s.bizId)&&hasMode(s,'digital')>=3),
     '摁下出仓键，碟片慢慢滑出来。封套角上还贴着当年录像带出租的押金条。'],
   2000:['千禧纪念币','点亮世纪广场，六种行业都有在营业的铺子',()=>state.monument===3 && new Set(state.shops.map(s=>bizOf(s).sector)).size===Object.keys(SECTORS).length,
     '广场上挤满倒数的人。你把纪念币竖在柜台上，转了好久，停下时已经是下一年。']
 };
-function ownsBiz(id){ return state.shops.some(s=>s.bizId===id); }
+function ownsBiz(id){ return state.shops.some(s=>s.bizId===id||bizOf(s).from===id); }
 function finishedLetters(){ return STORY_KEYS.filter(k=>state.mail[k]?.status==='done').length; }
 function stampStatus(year){
   const [, ,test]=MEMORIES[year];

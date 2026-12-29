@@ -52,7 +52,7 @@ function doorHTML(door){
   const issue=!si.specialOk?'缺'+b.special:!si.full?'缺'+(si.slots-si.count)+'人':'';
   const rank=craftRank(shop);
   const shut=closedFor(shop);
-  const signal=shut?'停业 '+shut+' 天':issue||(crowd>=16?'竞争 −'+crowd+'%':'');
+  const signal=shut?'停业 '+shut+' 天':issue||(aging(b.id)?heirOf(b.id).gone+' 年收场':crowd>=16?'竞争 −'+crowd+'%':'');
   const daily=dayQuote(shop,state.day,quote).daily;
   const short=daily<10000?'¥'+daily:'¥'+(daily/10000).toFixed(1)+'万';
   const customers=shopCustomers(shop,daily);

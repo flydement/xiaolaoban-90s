@@ -350,7 +350,7 @@ test(function evolvingDistricts(){
     state.cash=2e8;state.level=10;
     const id=year>2000?STREET_IDS[(year-2001)%STREET_IDS.length]:'wutong';
     if(id!=='wutong'){assert(openStreet(id));assert(selectStreet(id));}
-    const subject=['xiaomaibu','baokanting','luxiang','taiqui','photo','photo','pc','luxiang','xiaomaibu'][(year-1992)%9];
+    const subject=['xiaomaibu','baokanting','luxiang','taiqui','photo','photo','pc','luxiang','xiaomaibu'].map((b,i)=>!retired(b)?b:[2,7].includes(i)?'yingcheng':currentBiz(b))[(year-1992)%9]; // 老行当收场后换接班的，怀旧专线交给影城
     const group=[subject,'wenjudian','zaodiantan','xiaomaibu','lifadian','taiqui'];
     for(const b of group){
       const d=streetLayout(id).doors.find(d=>d.size===BIZ[b].size&&!shopByDoor(d.id));
@@ -377,7 +377,7 @@ test(function evolvingDistricts(){
 });
 
 test(function masterDirectory(){
-  state=newState();state.day=2820;state.level=10;state.cash=1e9;
+  state=newState();state.day=2460;state.level=10;state.cash=1e9; // 1999 年正月，50 种生意都还开得成
   for(const k of STREET_IDS.slice(1))assert(openStreet(k));
   const seen={};
   for(const b of Object.values(BIZ)){

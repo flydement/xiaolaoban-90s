@@ -172,10 +172,11 @@ function publicFrame(style,level,key){
 }
 const portraitCache=new Map();
 function publicPortrait(key,style='original',level=0){
-  if(style==='original'&&!level) return SCENES[key];
-  const token=[key,style,level].join('/');
+  const modern=MODERN_SITES[key]&&thisYear()>=MODERN_SITES[key][0];
+  if(style==='original'&&!level&&!modern) return SCENES[key];
+  const token=[key,style,level,modern?1:0].join('/');
   if(!portraitCache.has(token)){
-    const art=buildingScene(key,style)+publicFrame(style,level,key);
+    const art=modernSign(key,buildingScene(key,style))+publicFrame(style,level,key);
     portraitCache.set(token,pixelSVG(120,52,art,'block-scene'));
   }
   return portraitCache.get(token);

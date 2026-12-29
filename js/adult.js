@@ -46,7 +46,7 @@ function adultLock(b){
   if(!b.adult) return '';
   return !shadyOn()?'未打开成人内容':!nightAllowed(activeStreet())?'只能开在站前街、建设路':'';
 }
-function businessPool(){ return shadyOn()&&nightAllowed(activeStreet())?[...Object.values(BIZ),...ADULT_SHOPS.map(b=>BIZ[b.id])]:Object.values(BIZ); }
+function businessPool(){ return shadyOn()&&nightAllowed(activeStreet())?[...tradePool(),...ADULT_SHOPS.map(b=>BIZ[b.id])]:tradePool(); }
 function adultShops(){ return state.shops.filter(s=>bizOf(s).adult); }
 function ownsAdult(id){ return shadyOn() && ownsBiz(id); }
 // 关掉成人内容时，这些店按原价盘出去。

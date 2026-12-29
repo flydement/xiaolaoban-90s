@@ -189,3 +189,10 @@ html,body{overscroll-behavior-x:none}
 .profit-chart button:hover,.profit-chart button:focus-visible{background:#0000000f}
 .profit-chart button:hover span,.profit-chart button:focus span{display:block}
 .chart-ends{display:flex;justify-content:space-between;font-size:11px;color:#5c4f3e;margin-bottom:8px}
+
+/* 年代更替。 */
+.era-banner{display:flex;align-items:center;gap:10px;margin-bottom:10px}
+.era-banner span{flex:1;min-width:0}
+.era-banner .btn{flex:none}
+.era-note{color:#94341c;font-size:12px;font-weight:700}
+@media(max-width:480px){.era-banner{flex-direction:column;align-items:stretch}}

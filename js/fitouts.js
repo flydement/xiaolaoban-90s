@@ -80,7 +80,7 @@ const FIT_RULES={
   transit:['春运与暑运',18,(_,d)=>[1,2,7,8].includes(getDate(d).month)],
   pay:['每月 10 至 12 日',48,(_,d)=>[10,11,12].includes(getDate(d).day)],
   show:['每月 15 至 19 日',38,(_,d)=>getDate(d).day>=15&&getDate(d).day<=19],
-  pair:['同街有专线搭档',8,(s,d,c)=>RECIPES[s.bizId].some(r=>c.shops.some(x=>shopStreet(x)===c.id&&x.bizId===r.partner))],
+  pair:['同街有专线搭档',8,(s,d,c)=>RECIPES[s.bizId].some(r=>c.shops.some(x=>shopStreet(x)===c.id&&kinIn([r.partner],x.bizId)))],
   match:['同款联动',9,(s,d,c)=>c.match>0],
   office:['办公专线 ≥3 级',9,s=>hasMode(s,'office')>=3],
   digital:['数码专线 ≥3 级',9,s=>hasMode(s,'digital')>=3],

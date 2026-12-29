@@ -107,6 +107,7 @@ function cityProgressNow(){
 }
 function businessLock(b){
   if(b.adult && adultLock(b)) return adultLock(b);
+  if(retired(b.id)) return '已收场，现在是'+heirOf(b.id).name;
   if(b.tier>state.level) return b.tier+' 级解锁';
   if(b.year && getDate(state.day).year<b.year) return b.year+' 年开业';
   return '';
@@ -322,7 +323,7 @@ function networkOf(shop,id,shops){
     if(!local && s.bizId==='pifabu'){
       suppliers=Math.max(suppliers,5+hasMode(s,'supply')*4+(shopStreet(s)==='mill'?5:0));
     }
-    if(local && isFlagship(s) && referralTargets(s).includes(shop.bizId)) referrers.push(s);
+    if(local && isFlagship(s) && kinIn(referralTargets(s),shop.bizId)) referrers.push(s);
     if(!local){ if(s.bizId===shop.bizId) elsewhere.add(shopStreet(s)); continue; }
     const overlap=marketOverlap(shop.bizId,s.bizId);
     if(!overlap) continue;

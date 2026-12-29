@@ -16,16 +16,16 @@ function readMasters(s){
       equip:bounded(r.equip,0,EQUIP.length-1),parts:[0,1].map(i=>bounded(r.parts?.[i],-1,2))};
   }
   for(const shop of s.shops){
-    if(!bizOf(shop).adult && dualMaster(shop) && !result[shop.bizId]) result[shop.bizId]=shopSnapshot(shop,s.day);
+    if(Object.keys(BIZ).includes(shop.bizId) && dualMaster(shop) && !result[shop.bizId]) result[shop.bizId]=shopSnapshot(shop,s.day);
   }
   return result;
 }
 function masterDiscount(sector){
-  const ids=SECTORS[sector].shops,total=ids.filter(id=>state.masters[id]).length;
+  const ids=SECTORS[sector].shops.filter(masterable),total=ids.filter(id=>state.masters[id]).length;
   return total===ids.length?20:total>=3?10:total?5:0;
 }
 function registerMaster(shop){
-  if(bizOf(shop).adult||!dualMaster(shop)||state.masters[shop.bizId]) return;
+  if(!Object.keys(BIZ).includes(shop.bizId)||!dualMaster(shop)||state.masters[shop.bizId]) return;
   state.masters[shop.bizId]=shopSnapshot(shop,state.day);
   const b=bizOf(shop);
   logEvent('名店',shopLabel(shop)+'双线满级，登上城南名店录。'+SECTORS[b.sector].name+'行业改装件优惠 '+masterDiscount(b.sector)+'%。');
@@ -37,7 +37,7 @@ function masterPhoto(b,r){
 }
 function masterLink(){
   const now=Object.keys(state.masters).length;
-  return `<button class="record-link" data-action="masters">城南名店录 <b>${now} / ${Object.keys(BIZ).length} ›</b></button>`;
+  return `<button class="record-link" data-action="masters">城南名店录 <b>${now} / ${Object.keys(BIZ).filter(masterable).length} ›</b></button>`;
 }
 function openMasters(group='all'){
   if(group!=='all' && !Object.hasOwn(SECTORS,group)) return;
@@ -45,7 +45,7 @@ function openMasters(group='all'){
     `<button class="btn tiny ${group===k?'teal':'cream'}" data-action="masters" data-group="${k}">${title}</button>`).join('');
   const sections=Object.entries(SECTORS).filter(([k])=>group==='all'||group===k).map(([key,sector])=>{
     const count=sector.shops.filter(id=>state.masters[id]).length;
-    const cards=sector.shops.map(id=>{
+    const cards=sector.shops.filter(masterable).map(id=>{
       const b=BIZ[id],r=state.masters[id],copies=state.shops.filter(s=>s.bizId===id);
       const rank=Math.max(0,...copies.map(craftRank));
       const status=r?getDate(r.day).year+' · 已收录':copies.length?'专线 '+rank+' / 12':businessLock(b)||'去选址 ›';
@@ -53,10 +53,10 @@ function openMasters(group='all'){
         <span class="miniature" data-style="${r?.style||'original'}">${r?masterPhoto(b,r):pixelSVG(45,19,DISPLAYS[id])}</span>
         <b>${b.name}</b><small>${status}</small></button>`;
     }).join('');
-    return `<div class="section-title">${sector.name} · ${count}/${sector.shops.length}<small>改装件优惠 ${masterDiscount(key)}%</small></div>
+    return `<div class="section-title">${sector.name} · ${count}/${sector.shops.filter(masterable).length}<small>改装件优惠 ${masterDiscount(key)}%</small></div>
       <div class="master-list">${cards}</div>`;
   }).join('');
-  openModal(panelHead('城南名店录','已收录 '+Object.keys(state.masters).length+' / '+Object.keys(BIZ).length+' 种生意 · 选门头找店或选址')+
+  openModal(panelHead('城南名店录','已收录 '+Object.keys(state.masters).length+' / '+Object.keys(BIZ).filter(masterable).length+' 种生意 · 选门头找店或选址')+
     `<div class="info-banner">每种生意首次双线满级时留影，转行或拆店后仍然保留。同行收集 1 种、3 种、全部，改装件分别优惠 5%、10%、20%。</div>
     <div class="master-tabs">${tabs}</div>${sections}`);
 }

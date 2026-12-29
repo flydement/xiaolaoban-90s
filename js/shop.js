@@ -38,7 +38,7 @@ function openBuildModalNow(doorId, sort, filter, focus){
         <div class="biz-stats">客源 · ${sources||'仅过路客'}　客单 ¥${b.price}　日流水 ${money(p.daily)}　月支出 ${money(p.cost)}</div>
         <strong class="estimate">月利 ${signed(p.profit)} · ${old?'比原店 '+signed(p.profit-baseline)+' · ':''}${Number.isFinite(payback(p))?payback(p)+' 天回本':'暂难回本'}</strong>
         <div class="biz-stats">招牌 · ${RECIPES[b.id].map(r=>r.title).join(' / ')}${network.competition?'　分流 −'+network.competition+'% · 同行 '+network.same+' / 相近 '+network.substitutes:''}${network.chain?'　连锁 +'+network.chain+'%':''}${network.referral?'　招牌带客 +'+network.referral+'%':''}</div>
-        ${outlook(p)}
+        ${aging(b.id)?`<div class="era-note">旧行当：${heirOf(b.id).gone} 年元旦收场，由${heirOf(b.id).name}接班</div>`:''}${outlook(p)}
       </div><div class="biz-action">${action}</div></div>`;
   }).join('');
   openModal(`<div class="modal-head"><div class="modal-title"><h2>${STREETS[door.street].name} ${door.name} · ${old?bizOf(old).name+'转行':SIZE_TYPES[door.size].name+'招租'}</h2>
@@ -360,7 +360,7 @@ function openShopModal(shopId,pane='routes'){
   const content=pane==='fit'?shopFitoutsHTML(s,f):pane==='staff'?shopStaffHTML(s):pane==='base'?shopBaseHTML(s,f):pane==='ledger'?shopLedgerHTML(s,f):shopRoutesHTML(s,f);
   openModal(panelHead(b.name+' · '+STREETS[door.street].name+door.name,
     '资金 '+money(state.cash)+' · '+(s.rented?'租金 '+money(rentOf(s))+'/月':'自有铺面')+' · '+(near?'紧邻'+near.name:'无紧邻建筑'))+
-    `<div class="shop-summary"><button class="shop-sample" data-action="look" data-target="${s.id}" aria-label="翻新店铺外观">${storefront(s)}<span>${FACADES[storeStyle(s)].name} · 翻新 ›</span></button>
+    agingBanner(s)+`<div class="shop-summary"><button class="shop-sample" data-action="look" data-target="${s.id}" aria-label="翻新店铺外观">${storefront(s)}<span>${FACADES[storeStyle(s)].name} · 翻新 ›</span></button>
      <div class="stat-grid">
       <div class="stat"><span>日流水</span><b>${money(f.daily)}</b></div><div class="stat"><span>预计 30 天利润</span><b>${signed(f.profit)}</b></div>
       <div class="stat"><span>繁荣 → 目标</span><b>${Math.round(s.prosperity)} → ${Math.round(prosperityTarget(s))}</b></div>
