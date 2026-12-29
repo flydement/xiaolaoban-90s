@@ -234,13 +234,16 @@ function routeInfo(shop,index,buildings=shopBuildings(shop),shops=state.shops,da
     }
     case 'mechanic': strength=Math.min(1,shop.equip/2); break;
     case 'chain': {
-      const branches = new Set(shops.filter(s=>s.bizId===shop.bizId && shopStreet(s)!==street).map(shopStreet)).size;
+      const branches = shops===state.shops && frozenCache
+        ? [...(shopIndex().biz[shop.bizId]||[])].filter(id=>id!==street).length
+        : new Set(shops.filter(s=>s.bizId===shop.bizId && shopStreet(s)!==street).map(shopStreet)).size;
       strength=Math.min(1,branches/3);
       status='外街分店覆盖 '+branches+' 街';
       break;
     }
     case 'supply': {
-      const count=shops.filter(s=>shopStreet(s)!==street && ['retail','eat'].includes(bizOf(s).sector)).length;
+      const tally=()=>shops.filter(s=>shopStreet(s)!==street && ['retail','eat'].includes(bizOf(s).sector)).length;
+      const count=shops===state.shops?memo('clients:'+street,tally):tally();
       strength=Math.min(1,count/8);
       status='外街供货 '+count+' 家';
       break;

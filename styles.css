@@ -129,64 +129,12 @@ b,strong{font-weight:800}
 .crowd-box .num{font-size:12px;font-weight:800;white-space:nowrap}
 .crowd-box .sub{font-size:10px;color:var(--ink-soft);white-space:nowrap}
 /* 方格街区，所有操作均落在完整地块上 */
-.map-scroll{border:3px solid var(--line);background:#51493f}
-.map-stage{position:relative;aspect-ratio:1;container-type:inline-size}
-.map-grid{position:absolute;inset:0;display:grid;grid-template:repeat(var(--grid-size,9),1fr)/repeat(var(--grid-size,9),1fr)}
-.road{background:#625e54;position:relative;border:1px solid #564f46}
-.horizontal{border-block:0.8cqw solid #d2bb94;background:linear-gradient(#625e54 47%,#f2dba0 47% 53%,#625e54 53%) center/62% 100% no-repeat #625e54}
-.vertical{border-inline:0.8cqw solid #d2bb94;background:linear-gradient(90deg,#625e54 47%,#f2dba0 47% 53%,#625e54 53%) center/100% 62% no-repeat #625e54}
-.junction{background:repeating-linear-gradient(90deg,#ede1c6 0 1cqw,transparent 1cqw 2cqw) center/100% 60% no-repeat #625e54}
-.lot,.district{
-  position:relative;display:flex;min-width:0;min-height:0;overflow:hidden;cursor:pointer;
-  flex-direction:column;align-items:center;justify-content:center;gap:.65cqw;
-  margin:.38cqw;padding:0;border:clamp(1px,.36cqw,3px) solid var(--line);
-  font-size:clamp(10px,2.2cqw,16px);font-weight:700;line-height:1.24;
-  background:#fbedd2;box-shadow:0 .32cqw #251b13;touch-action:manipulation;
-}
-.lot:hover,.district:hover,.lot:focus-visible,.district:focus-visible{outline:.6cqw solid #ffca49;outline-offset:-.6cqw;z-index:3}
-.lot:active,.district:active{transform:translateY(1px)}
-.lot small,.district small{font-size:clamp(9px,1.9cqw,14px)}
-.lot-id{width:100%;text-align:center;background:var(--tone,#26645d);color:#fff9df;padding:.65cqw 0;border-bottom:1px solid var(--line);font-weight:900}
-.lot{justify-content:flex-start}
-.vacant{background:repeating-linear-gradient(135deg,#f6e5c2 0 1.5cqw,#eedcb6 1.5cqw 3cqw)}
-.vacant b{margin:auto 0 .2cqw;background:#ffefc4;padding:1cqw;border:2px dashed currentColor;color:#16574a;font-size:clamp(11px,2.5cqw,19px);transform:rotate(-3deg)}
-.vacant small{margin-bottom:auto}
-.locked{--tone:#716150;background:repeating-linear-gradient(135deg,#d2c0a3 0 1.5cqw,#dac8ac 1.5cqw 3cqw);color:#51402e}
-.locked b{font-size:clamp(10px,2.1cqw,15px);border:0;background:none;transform:none;color:inherit}
-.locked b:before{content:'🔒';display:block;font-size:3cqw}
-.trading b{color:#184b44;font-weight:900}
-.trading small{margin-bottom:auto}
-.trading .attention{color:#98321c}
-.shopfront{background:repeating-linear-gradient(90deg,var(--tone) 0 2cqw,#f7edda 2cqw 4cqw) top/100% 1.4cqw no-repeat #e8d3ad;width:100%;font-size:4cqw;padding-top:1.5cqw;margin-top:-.65cqw;margin-bottom:auto;border-bottom:1px solid #705637}
-.district{background:linear-gradient(#b7d7d2,#f5e6b9 58%,#bed098 58%);color:#283b30}
-.district.office{background:linear-gradient(#afcbd8,#e7eddf 58%,#c5d9d7 58%)}
-.district.police{background:linear-gradient(#b9d1d9,#fff0cf 58%,#aec6c9 58%)}
-.construction{background:repeating-linear-gradient(135deg,#ecd3a6 0 2cqw,#f3dfbf 2cqw 4cqw)}
-.people-layer{position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:2}
-.walker{position:absolute;left:-4%;top:var(--lane);display:flex;flex-direction:column;align-items:center;width:12px;height:24px;animation:walkAcross var(--dur,16s) linear infinite;transform:translate(-50%,-50%) scale(.86)}
-.walker.north{left:var(--lane);top:-4%;animation-name:walkNorth}
-@keyframes walkNorth{from{top:-4%}to{top:104%}}
-@container(max-width:490px){
-  .walker{transform:translate(-50%,-50%) scale(.55)}
-  .lot,.district{gap:.3cqw}
-  .shopfront{font-size:3.3cqw}
-  .lot small{letter-spacing:-.45px}
-}
-@container(max-width:340px){
-  .trading b{margin-top:auto}
-  .lot-id{font-size:9px}
-  .vacant small{font-size:8px}
-}
-.walker.rev{animation-direction:reverse}
+
 .w-head{display:block;width:6px;height:6px;background:#edc59c;border:1.5px solid var(--line);border-radius:1px}
 .w-torso{display:block;width:10px;height:9px;background:var(--pc,#c85a43);border:1.5px solid var(--line);border-top:none;position:relative}
 .w-torso::after{content:"";position:absolute;left:50%;top:0;bottom:0;width:1.5px;background:rgba(43,33,24,.35);transform:translateX(-50%)}
 .w-legs{display:block;width:8px;height:4px;background:linear-gradient(90deg,var(--line) 0 2px, transparent 2px 3px, transparent 3px 5px, var(--line) 5px 7px, transparent 7px 8px);animation:legBob .38s steps(2) infinite}
-.walker.p-school .w-torso{background:#eef3f6}
-.walker.p-school .w-legs{background:linear-gradient(90deg,#2b4a75 0 2px, transparent 2px 3px, transparent 3px 5px, #2b4a75 5px 7px, transparent 7px 8px)}
-.walker.p-home .w-torso{background:var(--pc,#c85a43)}
-.walker.p-office .w-torso{background:#f7f3ea}
-@keyframes walkAcross{from{left:-4%}to{left:104%}}
+
 @keyframes legBob{0%,100%{transform:translateY(0)}50%{transform:translateY(1px)}}
 /* ===== 右侧面板 ===== */
 .side-panel{
@@ -400,7 +348,7 @@ body:has(.modal-backdrop){overflow:hidden}
   .sort-row .btn{min-height:34px}
 }
 @media(prefers-reduced-motion:reduce){
-  .walker,.w-legs{animation-play-state:paused}
+  .w-legs{animation-play-state:paused}
 }
 @media(min-width:881px) and (max-height:925px){
   #app{max-width:clamp(920px,calc(100dvh + 185px),1120px)}
@@ -423,9 +371,4 @@ body:has(.modal-backdrop){overflow:hidden}
 }
 
 /* 扩建后移动端沿用横向滚动，不把 15 格街区压缩成难点的小块。 */
-.map-stage.expanded .annex-plot{outline:1px solid #f0c575;outline-offset:-2px}
-.map-stage.expanded .district b{hyphens:none;overflow-wrap:anywhere}
-@media(max-width:640px){
-  .map-scroll:has(.map-stage.expanded){overflow:auto;overscroll-behavior-inline:contain}
-  .map-stage.expanded{min-width:calc(var(--grid-size) * 37px)}
-}
+

@@ -9,18 +9,18 @@ function streetKeys(){ return STREET_IDS.filter(id=>state.streets[id]); }
 function shopStreet(s){ return DOOR_INDEX[s.doorId].street; }
 function shopLabel(s){ return STREETS[shopStreet(s)].name+doorById(s.doorId).name+'·'+bizOf(s).name; }
 function streetShops(id=activeStreet(),shops=state.shops){ return shops.filter(s=>shopStreet(s)===id); }
-const EXPANDED_LAYOUTS=Object.fromEntries(STREET_IDS.map(id=>{
-  const st=STREETS[id],ex=STREET_EXPANSION[id];
-  return [id,{...st,size:ex.size,doors:[...st.doors,...ex.doors],
-    slots:{...st.slots,...ex.slots},blocks:{...st.blocks,...ex.blocks},neighbors:{...st.neighbors,...ex.neighbors}}];
-}));
-const BELT_LAYOUTS=Object.fromEntries(STREET_IDS.map(id=>{
-  const ex=EXPANDED_LAYOUTS[id],b=STREET_BELTS[id];
-  return [id,{...ex,size:b.size,beltRoad:b.road,doors:[...ex.doors,...b.doors],
-    slots:{...ex.slots,...b.slots},blocks:{...ex.blocks,...b.blocks},neighbors:{...ex.neighbors,...b.neighbors}}];
+// 每条街三个阶段：入驻、一期、二期。总平面不变，开放的街坊逐期增加。
+const STREET_LAYOUTS=Object.fromEntries(STREET_IDS.map(id=>{
+  const phases=[STREETS[id]];
+  for(const part of [STREET_EXPANSION[id],STREET_BELTS[id]]){
+    const last=phases.at(-1);
+    phases.push({...last,doors:[...last.doors,...part.doors],slots:{...last.slots,...part.slots},
+      blocks:{...last.blocks,...part.blocks},neighbors:{...last.neighbors,...part.neighbors}});
+  }
+  return [id,phases.map((st,phase)=>({...st,phase,waiting:PHASE_SLOTS.slice(phase+1).flat()}))];
 }));
 function streetLayout(id=activeStreet(),street=state.streets[id]){
-  return street?.expanded ? (street.belt?BELT_LAYOUTS[id]:EXPANDED_LAYOUTS[id]) : STREETS[id];
+  return STREET_LAYOUTS[id][street?.expanded?(street.belt?2:1):0];
 }
 function beltPlan(id){
   const b=STREET_BELTS[id],st=state.streets[id];
@@ -39,6 +39,9 @@ function hasOpenDoor(door,streets=state.streets){
   return !!(door && streets[door.street] && streetLayout(door.street,streets[door.street]).blocks[door.id]);
 }
 function streetBuildings(id=activeStreet()){
+  return memo('buildings:'+id,()=>buildingsOf(id));
+}
+function buildingsOf(id){
   return id===FIRST_STREET
     ? [...state.buildingIds,...(state.streets[id]?.expanded?STREET_EXPANSION[id].sources:[]),...(state.streets[id]?.belt?Object.values(STREET_BELTS[id].slots):[])]
     : Object.values(streetLayout(id).slots);
@@ -91,9 +94,11 @@ function facilityLevel(id,slot,building=slotBuilding(id,slot)){
   return f && f.building===building ? f.level : 0;
 }
 function streetFame(id=activeStreet(),shops=state.shops,buildings=streetBuildings(id)){
-  return famePoints(buildings,streetShops(id,shops),id);
+  const count=()=>famePoints(buildings,streetShops(id,shops),id);
+  return shops===state.shops && buildings===streetBuildings(id) ? memo('fame:'+id,count) : count();
 }
-function cityProgress(){
+function cityProgress(){ return frozen(()=>cityProgressNow()); }
+function cityProgressNow(){
   const trading = streetKeys().filter(id=>streetShops(id).length);
   return {
     shops:state.shops.length,
@@ -225,6 +230,9 @@ function investWork(street,slot,index){
   return true;
 }
 function workBreakdown(id,buildings=streetBuildings(id)){
+  return buildings===streetBuildings(id) ? memo('works:'+id,()=>worksOf(id,buildings)) : worksOf(id,buildings);
+}
+function worksOf(id,buildings){
   const powers={};
   for(const [slot,w] of Object.entries(state.streets[id]?.works||{})){
     if(slotBuilding(id,slot,buildings)!==w.building) continue;
@@ -234,6 +242,10 @@ function workBreakdown(id,buildings=streetBuildings(id)){
   return powers;
 }
 function dailyTraffic(id,slot,day=state.day,buildings=streetBuildings(id),looks=state.streets[id]?.looks){
+  const count=()=>trafficOf(id,slot,day,buildings,looks);
+  return buildings===streetBuildings(id) && looks===state.streets[id]?.looks ? memo('flow:'+id+slot+':'+day,count) : count();
+}
+function trafficOf(id,slot,day,buildings,looks){
   const key=slotBuilding(id,slot,buildings);
   if(!key) return 0;
   const work=state.streets[id]?.works[slot];
@@ -271,8 +283,31 @@ function competitionPosition(s){
   if(Math.max(...tracks,0)<2) return '';
   return RECIPES[s.bizId][tracks[1]>tracks[0]?1:0].mode.split(':')[0];
 }
+// 全城门店按街、按业态归档。只为当前真实名单建档，假设名单仍逐店核对。
+function shopIndex(){
+  return memo('index',()=>{
+    const local={},biz={},pifabu=[];
+    for(const s of state.shops){
+      const id=shopStreet(s);
+      (local[id]||=[]).push(s);
+      (biz[s.bizId]||=new Set()).add(id);
+      if(s.bizId==='pifabu') pifabu.push(s);
+    }
+    return {local,biz,pifabu};
+  });
+}
 function streetNetwork(shop,shops){
   const id=shopStreet(shop);
+  if(frozenCache && shops===state.shops){
+    // 外街只有批发部和同业门店影响结果，直接查档，不再逐店扫描全城。
+    const index=shopIndex(),outside=index.pifabu.filter(s=>shopStreet(s)!==id);
+    const away=[...(index.biz[shop.bizId]||[])].filter(k=>k!==id);
+    const net=networkOf(shop,id,[...outside,...(index.local[id]||[])]);
+    return {...net,chain:away.length*4};
+  }
+  return networkOf(shop,id,shops);
+}
+function networkOf(shop,id,shops){
   let pressure=0, suppliers=0, same=0, substitutes=0, nearby=0;
   const elsewhere=new Set(),referrers=[],position=competitionPosition(shop);
   for(const s of shops){

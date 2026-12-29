@@ -5,7 +5,7 @@ test(function roadsAndOldSave(){
   assert(!buildBelt('academy'));
   for(const id of STREET_IDS){
     if(id!==FIRST_STREET) assert(openStreet(id));
-    const base=STREETS[id],first=STREET_EXPANSION[id],belt=STREET_BELTS[id];
+    const base=STREETS[id],belt=STREET_BELTS[id];
     assert(!buildBelt(id));
     state.streets[id].expanded=true;
     assert(!buildBelt(id));
@@ -20,18 +20,10 @@ test(function roadsAndOldSave(){
     const before=state.cash;
     assert(buildBelt(id));assert.equal(state.cash,before-belt.fee);assert(!buildBelt(id));
     const st=streetLayout(id);
-    assert.equal(st.size,first.size+3);
+    assert.equal(st.phase,2);
     assert(Object.entries(legacyBlocks).every(([k,v])=>st.blocks[k]===v));
-    const used=new Set();
-    for(const [x,y,w,h] of Object.values(st.blocks)){
-      for(let i=x;i<x+w;i++) for(let j=y;j<y+h;j++){
-        assert(i!==st.roadX && i!==st.beltRoad && j!==st.roadY && j!==st.beltRoad,id+' 压路');
-        assert(i<=st.size && j<=st.size && !used.has(i+','+j),id+' 重叠');
-        used.add(i+','+j);
-      }
-    }
-    assert.equal(used.size,(st.size-2)**2,id+' 缺地块');
-    assert.equal((mapGridHTML().match(/class="road /g)||[]).length,4*st.size-4);
+    assert.equal(Object.keys(st.blocks).length,st.doors.length+Object.keys(st.slots).length);
+    assert(!mapGridHTML().includes('raw-land'));
     const door=belt.doors[0];buildShop(door.id,'xiaomaibu');closeModal();
     assert(upgradeFacility(id,'U'));save();state=load();
     assert(hasOpenDoor(door)&&shopByDoor(door.id));

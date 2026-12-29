@@ -69,7 +69,8 @@ function bestSites(b){
     return plans.slice(0,1);
   }).sort((a,c)=>c.profit-a.profit);
 }
-function openMasterCard(id){
+function openMasterCard(id){ return frozen(()=>openMasterCardNow(id)); }
+function openMasterCardNow(id){
   if(!Object.hasOwn(BIZ,id)) return;
   const b=BIZ[id],r=state.masters[id];
   const shops=state.shops.filter(s=>s.bizId===id).sort((a,c)=>craftRank(c)-craftRank(a));

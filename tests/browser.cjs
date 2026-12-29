@@ -8,6 +8,71 @@ const url=pathToFileURL(path.resolve(__dirname,'..',process.env.XLB_ENTRY||'inde
 const dir=process.env.XLB_SNAPSHOTS;
 if(dir) fs.mkdirSync(dir,{recursive:true});
 
+function tools(page,issues){
+  async function snap(tag){
+    if(!dir) return;
+    await page.evaluate(()=>document.getElementById('toasts').replaceChildren());
+    await page.screenshot({path:path.join(dir,tag+'.png')});
+  }
+  async function fit(tag,checkMap=false){
+    const x=await page.evaluate(checkMap=>{
+      const bad=[];
+      for(const e of document.querySelectorAll('html, .modal-card, .path-card, .tab-body, .contact-row, .price-option, .hud-cell, .street-tab, .map-head')){
+        if(e.scrollWidth>e.clientWidth+2) bad.push([e.className||e.tagName,e.scrollWidth-e.clientWidth]);
+      }
+      if(checkMap){
+        const buttons=document.querySelectorAll('#mapGrid button');
+        const st=streetLayout();
+        if(buttons.length!==Object.keys(st.blocks).length+st.waiting.length+STREET_PLANS[st.id].exits.length) bad.push('count');
+        const scroller=document.querySelector('.map-scroll'),stage=document.querySelector('.map-stage');
+        if(stage.offsetWidth<scroller.clientWidth-1) bad.push('地图没有铺满视野');
+        if(scroller.clientHeight<170) bad.push('地图视野太矮 '+scroller.clientHeight);
+        for(const el of buttons){
+          const r=el.getBoundingClientRect();
+          if(r.width<38||r.height<38||el.scrollWidth>el.clientWidth+1||el.scrollHeight>el.clientHeight+1)
+            bad.push([el.innerText,el.scrollHeight-el.clientHeight,el.scrollWidth-el.clientWidth,Math.floor(r.width)]);
+          const pane=scroller.getBoundingClientRect(),cx=r.x+r.width/2,cy=r.y+r.height/2;
+          if(cy<Math.min(innerHeight,pane.bottom-4) && cy>Math.max(0,pane.top+4) && cx>pane.left+4 && cx<pane.right-4 && !el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)))
+            bad.push('covered '+el.innerText);
+        }
+      }
+      return bad;
+    },checkMap);
+    if(x.length) issues.push([tag,x.slice(0,3)]);
+  }
+  return {snap,fit};
+}
+async function viewports(browser,fixture,sizes,issues,errors){
+  const page=await browser.newPage({viewport:{width:1366,height:900},reducedMotion:'reduce'});
+  page.on('pageerror',err=>errors.push(err.message));
+  await page.context().setOffline(true);
+  await page.goto(url);
+  await page.evaluate(raw=>localStorage.setItem(SAVE_KEY,raw),fixture);
+  await page.reload();
+  const {snap,fit}=tools(page,issues);
+  for(const [width,height] of sizes){
+    await page.setViewportSize({width,height});
+    const show=[1440,844,390,320].includes(width);
+    for(const id of ['wutong','station','mill','wharf','plaza']){
+      await page.evaluate(k=>{selectStreet(k);state.ui.tab='home';render();scrollTo(0,0);},id);
+      await fit(width+' '+id,true);
+      if(show) await snap(id+width);
+    }
+    for(const tab of ['npcs','events','talent','report','help']){
+      await page.evaluate(t=>{state.ui.tab=t;render();},tab);
+      await fit(width+' '+tab);
+    }
+    await page.evaluate(()=>{state.ui.tab='home';render();});
+    for(const fn of ['openCity()','openCalendar()','openOrders()','openRadio()','openYear(1992)','openStaffPlan()','openPager()','openPerson("principal")','openPaper()','openAlbum()','openShopModal(1)','openShopModal(1,"base")','openShopModal(1,"staff")','openShopModal(1,"ledger")','openGoals()','openBuildingInfo("home","B")','openBuildModal("d4")','openMonument()','openIntro()']){
+      await page.evaluate(fn);
+      await fit(width+' '+fn);
+      if(width===390) await snap('mobile-'+fn.match(/^\w+/)[0]);
+      await page.evaluate(()=>closeModal());
+    }
+  }
+  await page.close();
+}
+
 async function run(){
   const browser=await chromium.launch(process.env.XLB_CHROME?{executablePath:process.env.XLB_CHROME}:{channel:'chrome'});
   const issues=[],errors=[];
@@ -20,35 +85,7 @@ async function run(){
     const click=async selector=>page.locator(selector).first().click();
     const act=async action=>click('[data-action="'+action+'"]');
     const inside=async action=>click('.modal-card [data-action="'+action+'"]');
-    async function snap(tag){
-      if(!dir) return;
-      await page.evaluate(()=>document.getElementById('toasts').replaceChildren());
-      await page.screenshot({path:path.join(dir,tag+'.png')});
-    }
-    async function fit(tag,checkMap=false){
-      const x=await page.evaluate(checkMap=>{
-        const bad=[];
-        for(const e of document.querySelectorAll('html, .modal-card, .path-card, .tab-body, .contact-row, .price-option, .hud-cell, .street-tab, .map-head')){
-          if(e.scrollWidth>e.clientWidth+2) bad.push([e.className||e.tagName,e.scrollWidth-e.clientWidth]);
-        }
-        if(checkMap){
-          const buttons=document.querySelectorAll('#mapGrid button');
-          const st=STREETS[activeStreet()];
-          if(buttons.length!==Object.keys(st.blocks).length) bad.push('count');
-          const scroller=document.querySelector('.map-scroll');
-          if(scroller.scrollWidth>scroller.clientWidth+1) bad.push('map scrolled');
-          for(const el of buttons){
-            const r=el.getBoundingClientRect();
-            if(r.width<38||r.height<38||el.scrollWidth>el.clientWidth+1||el.scrollHeight>el.clientHeight+1)
-              bad.push([el.innerText,el.scrollHeight-el.clientHeight,el.scrollWidth-el.clientWidth,Math.floor(r.width)]);
-            if(r.bottom<innerHeight && r.top>=0 && !el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)))
-              bad.push('covered '+el.innerText);
-          }
-        }
-        return bad;
-      },checkMap);
-      if(x.length) issues.push([tag,x.slice(0,3)]);
-    }
+    const {snap,fit}=tools(page,issues);
     await page.goto(url);
     await snap('intro');
     await inside('tour');
@@ -229,26 +266,10 @@ async function run(){
       return p.scrollWidth>p.clientWidth && p.scrollHeight>p.clientHeight;
     }));
     await act('zoom');
-    for(const [width,height] of [[1440,900],[1280,720],[960,720],[844,390],[667,375],[768,1024],[390,844],[360,740],[320,640]]){
-      await page.setViewportSize({width,height});
-      const show=[1440,844,390,320].includes(width);
-      for(const id of ['wutong','station','mill','wharf','plaza']){
-        await page.evaluate(k=>{selectStreet(k);state.ui.tab='home';render();scrollTo(0,0);},id);
-        await fit(width+' '+id,true);
-        if(show) await snap(id+width);
-      }
-      for(const tab of ['npcs','events','talent','report','help']){
-        await page.evaluate(t=>{state.ui.tab=t;render();},tab);
-        await fit(width+' '+tab);
-      }
-      await page.evaluate(()=>{state.ui.tab='home';render();});
-      for(const fn of ['openCity()','openCalendar()','openOrders()','openRadio()','openYear(1992)','openStaffPlan()','openPager()','openPerson("principal")','openPaper()','openAlbum()','openShopModal(1)','openShopModal(1,"base")','openShopModal(1,"staff")','openShopModal(1,"ledger")','openGoals()','openBuildingInfo("home","B")','openBuildModal("d4")','openMonument()','openIntro()']){
-        await page.evaluate(fn);
-        await fit(width+' '+fn);
-        if(width===390) await snap('mobile-'+fn.match(/^\w+/)[0]);
-        await page.evaluate(()=>closeModal());
-      }
-    }
+    // 视口检查互不依赖，带着同一份存档分到三个页面里同时做。
+    const fixture=await page.evaluate(()=>{save();return localStorage.getItem(SAVE_KEY);});
+    await Promise.all([[[1440,900],[960,720],[667,375]],[[1280,720],[844,390],[360,740]],[[768,1024],[390,844],[320,640]]]
+      .map(sizes=>viewports(browser,fixture,sizes,issues,errors)).concat(touchRun(browser,errors)));
     await page.evaluate(()=>{state.day=300;selectStreet('wutong');render()});
     assert((await page.locator('#mapGrid .shop-scene text').allTextContents()).includes('福'));
     // 在测试浏览器中用仅含 v2 旧档的页面重载，校验迁移和旧档保留。
@@ -263,7 +284,6 @@ async function run(){
     await page.click('#mapGrid [data-id="4"]');await inside('close-modal');
     await act('advance-week');
     assert(await page.evaluate(()=>JSON.parse(localStorage.getItem(PREVIOUS_SAVE_KEY)).day===40 && JSON.parse(localStorage.getItem(SAVE_KEY)).version===3));
-    await touchRun(browser,errors);
     console.log('浏览器布局检查',JSON.stringify(issues));
     assert.deepEqual(errors,[]);
     assert.deepEqual(issues,[]);

@@ -1,19 +1,10 @@
 import {test} from './harness.mjs';
 
 test(function scenarios(){
-  const cells = new Set();
-  assert.equal(Object.keys(BLOCKS).length,13);
-  for(const [x,y,w=2,h=2] of Object.values(BLOCKS)){
-    for(let i=x;i<x+w;i++) for(let j=y;j<y+h;j++){
-      assert(i>0 && i<=9 && j>0 && j<=9 && i!==5 && j!==5);
-      cells.add(i+','+j);
-    }
-  }
-  assert.equal(cells.size,64);
   state = newState();
-  assert.equal((mapGridHTML().match(/class="road /g)||[]).length,17);
+  assert.equal((mapGridHTML().match(/<button/g)||[]).length,9+4+4+STREET_PLANS.wutong.exits.length);
   for(const d of STREETS.wutong.doors){
-    assert(BLOCKS[d.id]);
+    assert(STREETS.wutong.blocks[d.id]);
     for(const b of Object.values(BIZ).filter(b=>b.size===d.size)){
       const p = businessPlan(d,b);
       state.shops.push(p.shop);

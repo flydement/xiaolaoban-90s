@@ -146,6 +146,7 @@ async function run(browser,width,height,isMobile){
 (async()=>{
   const browser=await chromium.launch(process.env.XLB_CHROME?{executablePath:process.env.XLB_CHROME}:{channel:'chrome'});
   try{
-    for(const dims of [[1366,900,false],[375,812,true],[320,640,true],[768,1024,true]]) await run(browser,...dims);
+    // 四种视口各自独立，两两并行。
+    for(const pair of [[[1366,900,false],[375,812,true]],[[320,640,true],[768,1024,true]]]) await Promise.all(pair.map(dims=>run(browser,...dims)));
   }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

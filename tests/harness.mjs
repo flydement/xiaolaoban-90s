@@ -5,6 +5,10 @@ import vm from 'node:vm';
 const html=readFileSync(new URL('../index.html',import.meta.url),'utf8');
 const src=[...html.matchAll(/<script src="js\/(.+?)\.js"/g)].map(m=>m[1]).filter(f=>f!=='main')
   .map(name=>readFileSync(new URL('../js/'+name+'.js',import.meta.url),'utf8')).join('\n');
+// 只取静态数据的检查用它，浏览器和测试读的是同一份脚本。
+export function readData(...names){
+  return vm.runInNewContext(src+'\n;({'+names.join()+'})',{console,performance,localStorage:{getItem(){},setItem(){}},document:{getElementById(){}}});
+}
 export function test(fn){
   const store = new Map();
   let seed=912;

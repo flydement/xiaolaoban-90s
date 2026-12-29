@@ -15,7 +15,8 @@ function mountApp(){
       '<main class="main-col" id="mainCol">' +
         '<section class="map-panel">' +
           '<div class="map-head" id="mapHead"></div>' +
-          '<div class="map-scroll"><div class="map-stage">' +
+          '<div class="map-scroll" tabindex="-1"><div class="map-stage">' +
+            '<div id="mapGround" aria-hidden="true"></div>' +
             '<div class="map-grid" id="mapGrid"></div>' +
             '<div class="people-layer" id="peopleLayer" aria-hidden="true"></div>' +
           '</div></div>' +
@@ -27,8 +28,8 @@ function mountApp(){
         '<div class="tab-body" id="tabBody"></div>' +
       '</aside>' +
     '</div>';
-  app.querySelector('.map-scroll').addEventListener('scroll',syncViewport,{passive:true});
-  renderCache = {hud:null, mapHead:null, mapGrid:null, walkersSig:null, tabs:null, tabBody:null};
+  bindMapPane(app.querySelector('.map-scroll'));
+  renderCache = {hud:null, mapHead:null, mapGrid:null, groundSig:null, walkersSig:null, tabs:null, tabBody:null};
 }
 
 function setRegionHTML(id, html, key){
@@ -46,11 +47,15 @@ function render(){
   }
   const stage=document.querySelector('.map-stage');
   const st=streetLayout();
-  stage.style.setProperty('--grid-size',st.size);
-  stage.dataset.size=st.size;
-  stage.classList.toggle('expanded',!!state.streets[activeStreet()].expanded);
-  stage.classList.toggle('belt',!!state.streets[activeStreet()].belt);
+  stage.style.setProperty('--cols',st.cols);
+  stage.style.setProperty('--rows',st.rows);
+  stage.dataset.street=st.id;
   stage.classList.toggle('zoom',!!state.ui.zoom);
+  const ground=groundSignature();
+  if(renderCache.groundSig!==ground){
+    document.getElementById('mapGround').innerHTML=groundHTML();
+    renderCache.groundSig=ground;
+  }
   const deskChanged=setRegionHTML('desk', deskHTML(), 'desk');
   setRegionHTML('hud', headerHTML(), 'hud');
   setRegionHTML('mapHead', mapHeadHTML(), 'mapHead');
@@ -70,6 +75,7 @@ function render(){
     tabEl.scrollTop = st;
     renderCache.tabBody = tabHtml;
   }
+  if(renderCache.street!==st.id){ renderCache.street=st.id;homeView(); }
   if(deskChanged) syncViewport();
 }
 
@@ -154,27 +160,65 @@ function moveToStreet(id){
   if(modalOpen) closeModal();
   save();render();
   const pane=document.querySelector('.map-scroll');
-  pane.scrollTo(0,0);
   if(state.ui.tab!=='report' && pane.getBoundingClientRect().top<0)
     document.getElementById('mainCol').scrollIntoView({block:'start'});
 }
 function syncViewport(){
-  const nav=document.getElementById('map-nav');
-  if(!nav) return;
-  const pane=document.querySelector('.map-scroll');
-  const w=pane.scrollWidth,h=pane.scrollHeight;
-  nav.hidden=w<=pane.clientWidth+1 && h<=pane.clientHeight+1;
-  if(nav.hidden) return;
   const frame=document.getElementById('view-window');
+  if(!frame) return;
+  const pane=document.querySelector('.map-scroll'),w=pane.scrollWidth,h=pane.scrollHeight;
   Object.assign(frame.style,{
-    width:pane.clientWidth*100/w+'%',height:pane.clientHeight*100/h+'%',
+    width:Math.min(100,pane.clientWidth*100/w)+'%',height:Math.min(100,pane.clientHeight*100/h)+'%',
     left:pane.scrollLeft*100/w+'%',top:pane.scrollTop*100/h+'%'
   });
 }
-function panTo(x,y){
+// x、y 是地图上的比例位置，移动后落在视野正中。
+function centerMap(x,y){
   const pane=document.querySelector('.map-scroll');
-  pane.scrollTo((pane.scrollWidth-pane.clientWidth)*x,(pane.scrollHeight-pane.clientHeight)*y);
+  pane.scrollTo(pane.scrollWidth*x-pane.clientWidth/2,pane.scrollHeight*y-pane.clientHeight/2);
   syncViewport();
+}
+function centerSlot(slot){
+  const st=streetLayout(),[x,y,w,h]=blockBounds(STREET_PLANS[st.id],slot);
+  centerMap((x-1+w/2)/st.cols,(y-1+h/2)/st.rows);
+}
+// 换街时对准已经开放的街坊，别让新老板先看到一片荒地。
+function homeView(){
+  const st=streetLayout(),all=Object.keys(st.slots).map(slot=>blockBounds(STREET_PLANS[st.id],slot));
+  const wide=Math.max(...all.map(b=>b[0]+b[2]))-Math.min(...all.map(b=>b[0]));
+  const pane=document.querySelector('.map-scroll');
+  if(pane.clientWidth<pane.scrollWidth*wide/st.cols*.7) return centerSlot(Object.keys(st.slots)[0]);
+  const mid=(i,size)=>(Math.min(...all.map(b=>b[i]))-1+Math.max(...all.map(b=>b[i]-1+b[i+2])))/2/size;
+  centerMap(mid(0,st.cols),mid(1,st.rows));
+}
+// 鼠标按住空白或门面都能拖图；拖动结束后的那一下不算点击。
+function bindMapPane(pane){
+  let drag=null,moved=false;
+  pane.addEventListener('scroll',syncViewport,{passive:true});
+  pane.addEventListener('pointerdown',e=>{
+    moved=false;
+    if(e.pointerType==='mouse' && e.button===0) drag={x:e.clientX,y:e.clientY,left:pane.scrollLeft,top:pane.scrollTop};
+  });
+  window.addEventListener('pointermove',e=>{
+    if(!drag) return;
+    const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
+    if(!moved && Math.hypot(dx,dy)<7) return;
+    moved=true;
+    pane.classList.add('dragging');
+    pane.scrollTo(drag.left-dx,drag.top-dy);
+  });
+  const drop=()=>{ drag=null;pane.classList.remove('dragging'); };
+  window.addEventListener('pointerup',drop);
+  window.addEventListener('pointercancel',drop);
+  pane.addEventListener('click',e=>{ if(moved){ e.stopPropagation();e.preventDefault();moved=false; } },true);
+}
+// 缩放前后保持视野中心不动。
+function toggleZoom(){
+  const pane=document.querySelector('.map-scroll');
+  const x=(pane.scrollLeft+pane.clientWidth/2)/pane.scrollWidth,y=(pane.scrollTop+pane.clientHeight/2)/pane.scrollHeight;
+  state.ui.zoom=!state.ui.zoom;
+  render();
+  centerMap(x,y);
 }
 function focusProperty(slot){
   const item=renewalTarget(activeStreet(),slot);
@@ -192,14 +236,9 @@ function focusProperty(slot){
 function focusExpansion(id,belt=false){
   if(!state.streets[id]?.expanded) return;
   moveToStreet(id);
-  const target=document.querySelector(belt?'#mapGrid .belt-plot':'#mapGrid .annex-plot');
-  if(target){
-    const pane=document.querySelector('.map-scroll');
-    pane.scrollLeft=Math.max(0,pane.scrollWidth-pane.clientWidth);
-    if(belt) pane.scrollTop=0;
-    syncViewport();
-    target.focus({preventScroll:true});
-  }
+  const slot=PHASE_SLOTS[belt?2:1][0],target=document.querySelector('#mapGrid [data-slot="'+slot+'"]');
+  centerSlot(slot);
+  target?.focus({preventScroll:true});
 }
 function afterAction(fn,feedback){
   if(!fn()) return;
@@ -285,9 +324,10 @@ function handleCityAction(action,d){
     case 'bus':
       afterAction(()=>connectStreets(d.a,d.b),()=>openCity(d.a));
       break;
-    case 'pan': panTo(Number(d.x),Number(d.y));break;
+    case 'pan-slot': centerSlot(d.slot);break;
+    case 'exit': if(state.streets[d.street]) moveToStreet(d.street);else openCity(d.street);break;
     case 'focus-property': focusProperty(d.target);break;
-    case 'zoom': state.ui.zoom=!state.ui.zoom; render(); break;
+    case 'zoom': toggleZoom(); break;
     case 'goals': openGoals(); break;
     case 'pager': openPager(); break;
     case 'person': openPerson(d.npc); break;
@@ -377,7 +417,11 @@ document.addEventListener('click', function(e){
   const action = el.dataset.action;
   if(tourReturn && ['reset-confirm','do-reset','export-save','import-save'].includes(action)) return;
   if(state.ui.sound && !audioCtx) startSound();
-  if(action === 'set-speed'){ setSpeed(Number(el.dataset.speed)); }
+  if(action === 'pan'){
+    const box=el.getBoundingClientRect();
+    centerMap(e.detail?(e.clientX-box.left)/box.width:.5,e.detail?(e.clientY-box.top)/box.height:.5);
+  }
+  else if(action === 'set-speed'){ setSpeed(Number(el.dataset.speed)); }
   else if(action === 'tab'){showTab(el.dataset.tab);}
   else if(action === 'open-build'){ openBuildModal(el.dataset.door, el.dataset.sort, el.dataset.filter); }
   else if(action === 'change' || action === 'confirm-change'){ changeBusiness(el.dataset.door, el.dataset.biz, action==='change'); }

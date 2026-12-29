@@ -51,7 +51,7 @@ async function run(browser,touch){
   assert(await checkArt());
   assert.equal(await page.locator('.street-car').count(),2);
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
-  assert(await page.locator('#mapGrid .belt-road').count()>12);
+  assert.equal(await page.locator('#mapGrid .belt-plot').count(),await page.evaluate(()=>Object.keys(STREET_BELTS[activeStreet()].blocks).length));
   await page.reload();
   assert.equal(await page.evaluate(()=>localStorage.getItem(SAVE_KEY)),saved);
   assert.equal(await page.evaluate(()=>tourReturn),null);

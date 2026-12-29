@@ -19,12 +19,30 @@ function money(n){ return '¥' + fmt(n); }
 function randInt(a,b){ return Math.floor(Math.random()*(b-a+1))+a; }
 function round50(n){ return Math.max(50, Math.round(n/50)*50); }
 function randName(){ return NAMES[randInt(0,NAMES.length-1)]; }
+let lastDate = {key:NaN, value:null};
 function getDate(day){
+  if(lastDate.key === day) return lastDate.value;
   const m = Math.floor(day/30);
   const year = 1992 + Math.floor((m+2)/12);
   const month = ((m+2)%12)+1;
   const d = (day%30)+1;
-  return {year, month, day:d, str:year+'年'+month+'月'+d+'日'};
+  lastDate = {key:day, value:Object.freeze({year, month, day:d, str:year+'年'+month+'月'+d+'日'})};
+  return lastDate.value;
+}
+/* 只读计算的共享缓存。frozen 期间不得改动店铺、街道、好感与效果；
+   日结循环里只写流水类字段，它们不参与报价，因此同样安全。离开作用域即丢弃。 */
+let frozenCache = null;
+function frozen(fn){
+  if(frozenCache) return fn();
+  frozenCache = new Map();
+  try{ return fn(); } finally{ frozenCache = null; }
+}
+function memo(key,fn){
+  if(!frozenCache) return fn();
+  if(frozenCache.has(key)) return frozenCache.get(key);
+  const value = fn();
+  frozenCache.set(key,value);
+  return value;
 }
 function monthLabelFromIndex(mIdx){
   return {year:1992+Math.floor((mIdx+2)/12), month:((mIdx+2)%12)+1};
@@ -373,8 +391,9 @@ function monthlyCostEstimate(shop){
   return forecast(shop).cost;
 }
 // 静态试算保留当前人手、口碑与街景，逐日模拟下一个 30 天的日历、季节和到期效果。
-function forecast(shop,looks){
-  const shops=state.shops.filter(s=>s.doorId!==shop.doorId).concat(shop);
+function forecast(shop,looks){ return frozen(()=>forecastOf(shop,looks)); }
+function forecastOf(shop,looks){
+  const shops=shopByDoor(shop.doorId)===shop ? state.shops : state.shops.filter(s=>s.doorId!==shop.doorId).concat(shop);
   const buildings=shopBuildings(shop);
   const ctx=quoteContext(shop,buildings,shops,looks);
   const daily=dayQuote(shop,state.day,ctx).daily;
@@ -451,16 +470,18 @@ function checkLevel(){
 function processDay(){
   let total = 0;
   for(const st of Object.values(state.streets)) st.todayRevenue=0;
-  for(const s of state.shops){
-    const rev = predictedDaily(s);
-    if(state.order && orderSales(state.order,s)) state.order.sales+=rev;
-    s.monthRevenue = (s.monthRevenue||0) + rev;
-    s.monthStock=(s.monthStock||0)+Math.round(rev*stockRate(s));
-    const street=state.streets[shopStreet(s)];
-    street.todayRevenue+=rev;
-    street.monthRevenue+=rev;
-    total += rev;
-  }
+  frozen(()=>{
+    for(const s of state.shops){
+      const ctx = quoteContext(s), rev = dayQuote(s,state.day,ctx).daily;
+      if(state.order && orderSales(state.order,s)) state.order.sales+=rev;
+      s.monthRevenue = (s.monthRevenue||0) + rev;
+      s.monthStock=(s.monthStock||0)+Math.round(rev*stockRate(s,ctx.network));
+      const street=state.streets[shopStreet(s)];
+      street.todayRevenue+=rev;
+      street.monthRevenue+=rev;
+      total += rev;
+    }
+  });
   state.todayRevenue = total;
   state.monthRevenue += total;
   state.cash += total;

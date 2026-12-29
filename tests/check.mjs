@@ -1,6 +1,6 @@
-import { createRequire } from 'node:module';
-const require = createRequire(import.meta.url);
-const D = require('../js/data.js');
+import {readData} from './harness.mjs';
+const D = readData('LEVELS','STREETS','FAME_TIERS','SIZE_TYPES','ROLE_BASE','BUILDINGS','BIZ','DOORS','DOOR_SLOT',
+  'STREET_EXPANSION','EXPANSION_DOORS','STREET_BELTS','BELT_DOORS','CITY_DOOR_COUNT','RANDOM_FADS','ROLE_POOL');
 
 const errors = [];
 function assert(cond, msg){ if(!cond) errors.push(msg); }
@@ -39,26 +39,7 @@ assert(D.DOORS.some(d => d.size === 'small') && D.DOORS.some(d => d.size === 'me
 assert(D.DOORS.length === 120 && D.EXPANSION_DOORS.length===67 && D.BELT_DOORS.length===81 && D.CITY_DOOR_COUNT===268 && Object.keys(D.STREETS).length === 7, '城市门面数量不符');
 for(const st of Object.values(D.STREETS)){
   assert(st.doors.some(d=>d.size==='large'),st.name+' 缺整栋');
-  const area=new Set();
-  for(const [id,[x,y,w,h]] of Object.entries(st.blocks)){
-    for(let i=x;i<x+w;i++) for(let j=y;j<y+h;j++){
-      const key=i+','+j;
-      assert(i>0 && j>0 && i<=st.size && j<=st.size && i!==st.roadX && j!==st.roadY,st.name+id+' 溢出或压路');
-      assert(!area.has(key),st.name+id+' 地块重叠');
-      area.add(key);
-    }
-  }
-  assert(area.size===(st.size-1)**2,st.name+' 地图有空洞');
   const ex=D.STREET_EXPANSION[st.id];
-  for(const [id,[x,y,w,h]] of Object.entries(ex.blocks)){
-    for(let i=x;i<x+w;i++) for(let j=y;j<y+h;j++){
-      const key=i+','+j;
-      assert(i>0 && j>0 && i<=ex.size && j<=ex.size && i!==st.roadX && j!==st.roadY,st.name+id+' 扩建溢出或压路');
-      assert(!area.has(key),st.name+id+' 扩建重叠');
-      area.add(key);
-    }
-  }
-  assert(area.size===(ex.size-1)**2,st.name+' 扩建地图有空洞');
   assert(Object.keys(ex.slots).length===2 && ex.doors.every(d=>!!D.BUILDINGS[ex.slots[D.DOOR_SLOT[d.id]]]),st.name+' 扩建配置不完整');
   const numbers=Object.values(st.neighbors).flat();
   assert(numbers.length===new Set(numbers).size,st.name+' 相邻门面被重复分配');

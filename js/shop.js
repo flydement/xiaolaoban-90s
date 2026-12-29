@@ -1,6 +1,7 @@
 'use strict';
 
-function openBuildModal(doorId, sort='profit', filter='all', focus=''){
+function openBuildModal(doorId, sort='profit', filter='all', focus=''){ return frozen(()=>openBuildModalNow(doorId, sort, filter, focus)); }
+function openBuildModalNow(doorId, sort, filter, focus){
   const door = doorById(doorId);
   if(!hasOpenDoor(door) || door.street!==activeStreet()) return;
   const old = shopByDoor(doorId);
@@ -370,7 +371,8 @@ function openShopModal(shopId,pane='routes'){
 }
 
 // 只填空岗，优先专业岗位。预览和录用共用同一份岗位、服务值和工资，不提前抽取姓名。
-function staffingPlan(id,profitOnly=false){
+function staffingPlan(id,profitOnly=false){ return frozen(()=>staffingPlanNow(id,profitOnly)); }
+function staffingPlanNow(id,profitOnly){
   const rows=[];
   let vacancies=0,wages=0,delta=0;
   for(const shop of streetShops(id)){

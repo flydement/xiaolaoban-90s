@@ -56,70 +56,17 @@ body:has(.modal-backdrop) #toasts{max-width:260px}
 .map-head{margin-bottom:8px;align-items:center}
 .map-legend{align-items:center}
 .map-head .btn{min-height:32px;padding:4px 9px;font-size:12px}
-.map-scroll{overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}
-.map-stage.zoom{width:max(155%,630px)}
+
 .street-tabs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px;margin-top:9px}
 .street-tab{display:flex;flex-direction:column;gap:2px;align-items:center;border:1.5px solid #72593c;border-top:4px solid var(--street);background:#f6e5c6;cursor:pointer;padding:5px 0;color:#523d29}
 .street-tab b{font-size:13px}
 .street-tab small{font-size:11px}
 .street-tab.here{background:var(--street);color:#fff6d9}
 .street-tab:hover{box-shadow:inset 0 0 0 2px var(--gold)}
-.district .block-scene{height:45%;width:100%;margin-top:auto;flex-shrink:1;min-height:0}
-.district small{color:#443828;margin-bottom:auto}
-.district{gap:.35cqw;background:linear-gradient(#a3cec7 0%,#ffe0a4 51%,#cbd699 51%)}
-.district.office,.district.bank,.district.exhibition{background:linear-gradient(#bdd8cf,#f2deb1 51%,#cad5c4 51%)}
-.district.ferry,.district.police,.district.rail{background:linear-gradient(#8ac2ca,#eee2ae 51%,#bdd6d3 51%)}
-.district.venue,.district.hotel{background:linear-gradient(#db9884,#ffe2aa 51%,#e7bc99 51%)}
-.district.factory,.district.yards{background:linear-gradient(#a3b8b0,#fecc99 51%,#e8c094 51%)}
-.district.construction{background:repeating-linear-gradient(135deg,#ecd3a6 0 2cqw,#f3dfbf 2cqw 4cqw)}
-.lot,.district{gap:calc(5cqw / var(--grid-size));font-size:clamp(10px,calc(20cqw / var(--grid-size)),16px);margin:clamp(1px,.31cqw,3px)}
-.lot small,.district small{font-size:clamp(9px,calc(16cqw / var(--grid-size)),13px)}
-.lot-id{padding-block:calc(6cqw / var(--grid-size));overflow:hidden;white-space:nowrap}
-.vacant b{font-size:clamp(10px,calc(21cqw / var(--grid-size)),18px)}
-.locked b{font-size:clamp(10px,calc(17cqw / var(--grid-size)),16px)}
-.locked b:before{font-size:calc(24cqw / var(--grid-size))}
-.lot.trading{display:grid;grid-template-columns:100%;grid-template-rows:auto minmax(0,1fr) auto auto;gap:0;align-items:stretch}
-.lot.trading b{align-self:center;line-height:1.5;white-space:nowrap}
-.lot.trading small{white-space:nowrap;padding-bottom:2px}
-.lot.trading .shopfront{display:flex;align-items:flex-end;background:linear-gradient(#b2caba,#e5ca93);padding:0;margin:0;overflow:hidden;min-height:0;width:100%;max-height:none}
+
 .shop-scene{display:block;width:100%;height:100%}
-.lot.trading.large .shopfront{background:repeating-linear-gradient(90deg,#ac8660 0 7%,transparent 7% 24%),repeating-linear-gradient(#e7c68e 0 7%,#40616a 7% 20%);background-color:#dfbd83}
+
 .short-take{display:none}
-.lot.trading.flagship{outline:2px solid #ffd44c;outline-offset:-3px}
-.lot.trading b{font-size:clamp(10px,calc(18cqw / var(--grid-size)),16px)}
-.bus-sprite{width:12%}
-.bus-sprite svg{display:block;width:100%}
-@container(max-width:490px){
-  .lot,.district{border-width:1px}
-  .district small{display:none}
-  .district span{margin-bottom:auto;font-size:10px}
-  .lot-id{font-size:10px}
-  .lot small{font-size:9px}
-  .locked b:before{display:none}
-  .district .block-scene{height:47%}
-  .lot-id span,.lot.trading small span{display:none}
-  .lot.trading small{font-size:9px;padding-bottom:1px}
-}
-.map-stage[data-size="13"] .lot-id span{display:none}
-@container(max-width:420px){
-  .map-grid .lot small,.map-grid .district span{display:none}
-  .map-grid .lot.trading b{margin-bottom:0}
-  .map-grid .vacant b{margin:auto;border:0}
-  /* 窄街图保留门头。在图角提示缺员或竞争，不用提示文字挤掉建筑。 */
-  .map-grid .lot.trading small.attention{display:grid;place-items:center;position:absolute;right:2px;bottom:14px;
-    margin:0;padding:0;width:12px;height:12px;font-size:0;line-height:1;border:1px solid #fff0cd;border-radius:2px;
-    background:#9b422b;color:#fff4dc}
-  .map-grid .lot.trading small.attention::before{content:"!";font-size:9px;line-height:1}
-  .map-grid .lot.trading .long-take{display:none}
-  .map-grid .lot.trading .short-take{display:inline}
-  .map-grid .district .block-scene{margin:auto auto 0}
-  .map-grid .district b{margin-bottom:auto}
-}
-@container(max-width:340px){
-  .map-grid .lot.trading b,.map-grid .lot-id{font-size:9px}
-  .lot-id,.lot.trading b,.map-grid .district b,.lot.vacant b{font-size:9px;letter-spacing:-.2px}
-  .map-grid .construction span{display:block;font-size:9px}
-}
 
 /* 城南交通图 */
 .city-sheet{display:grid;grid-template-columns:1.55fr 1fr;gap:12px}
@@ -308,7 +255,6 @@ body:has(.modal-backdrop) #toasts{max-width:260px}
   .hud-cell .v{font-size:11px}
 }
 
-
 /* 铁皮盒与收音机 */
 .prop-art{display:block;width:88px;max-width:100%;margin:auto}
 .souvenir.year.missing svg{filter:grayscale(1);opacity:.64}
@@ -398,8 +344,7 @@ body:has(.modal-backdrop) #toasts{max-width:260px}
 .agenda .section-title{margin-top:0}
 @media(max-width:675px){.wall-calendar{grid-template-columns:100%}.calendar-entry{font-size:12px}}
 .pairing{font-size:12px;font-weight:700;color:#80511a;background:#f7e5b4;line-height:1.45;padding:4px 6px}
-.map-scroll{overscroll-behavior:auto}
-.map-scroll:has(.zoom){aspect-ratio:1}
+
 .tour-strip{display:flex;gap:6px;align-items:center;justify-content:space-between;background:#99502d;color:#fff7d2;
   border:2px solid var(--line);border-bottom:0;font-size:13px;letter-spacing:1px;padding:4px 12px}
 .modal-card:focus{outline:none}
@@ -416,49 +361,24 @@ body:has(.modal-backdrop) #toasts{max-width:260px}
 }
 
 /* 沿街车流固定在十字路中央，随地图一同缩放。 */
-.bus-sprite,.delivery-bike{position:absolute;transform:translate(-50%,-50%);animation:crossTown 12s linear -3.35s infinite}
-.delivery-bike{width:8%;animation-duration:10s;animation-delay:-3.2s}
-.delivery-bike svg{display:block;width:100%;filter:drop-shadow(0 1px 0 #30272299)}
+
 .spokes{transform-origin:0 0;animation:cycleWheel 1.15s linear infinite}
 .pedal-a,.pedal-b{animation:cycleStep .68s steps(1) infinite}
 .pedal-b{animation-delay:-.34s}
-@keyframes crossTown{from{left:-7%}to{left:107%}}
+
 @keyframes cycleWheel{to{transform:rotate(360deg)}}
 @keyframes cycleStep{50%{opacity:0}}
 @media(prefers-reduced-motion:reduce){
-  .delivery-bike,.bus-sprite,.spokes,.pedal-a,.pedal-b{animation-play-state:paused}
+  .spokes,.pedal-a,.pedal-b{animation-play-state:paused}
 }
 
 /* 二期路网与市民：图层不接收点击，移动减弱时保留静态街景。 */
-.map-stage.belt{min-width:calc(var(--grid-size) * 40px)}
-.map-grid .belt-road{background-color:#47605b}
-.map-stage .belt-plot{outline:1px dashed #78b2a0;outline-offset:-2px}
+
 .street-tabs{grid-template-columns:repeat(auto-fit,minmax(74px,1fr))}
 .city-pin{width:23%}
 .city-pin .block-scene{width:60%}
 .sandbox-controls{grid-template-columns:repeat(auto-fit,minmax(min(100%,132px),1fr))}
 .sandbox-controls .btn{min-height:40px}
-.street-vehicle{position:absolute;left:var(--rest);top:var(--lane);width:calc(120% / var(--grid-size));max-width:84px;
-  transform:translate(-50%,-50%);animation:crossTown 13s linear infinite}
-.street-vehicle svg{display:block;width:100%;filter:drop-shadow(1px 1px #0d1d20a0)}
-.street-vehicle.street-car{width:calc(100% / var(--grid-size));animation-duration:17s}
-.street-vehicle.north{left:var(--lane);top:var(--rest);animation-name:crossAvenue}
-.street-vehicle.north svg{transform:rotate(90deg)}
-.street-vehicle.rev{animation-direction:reverse}
-.street-vehicle.rev svg{transform:scaleX(-1)}
-.street-vehicle.north.rev svg{transform:rotate(-90deg)}
-@keyframes crossAvenue{from{top:-7%}to{top:107%}}
-.walker.shopper .w-torso::before{content:"";position:absolute;left:8px;top:4px;width:6px;height:7px;background:#d4aa65;border:1px solid #594330}
-.walker.umbrella::before{content:"";position:absolute;top:-6px;left:-5px;width:21px;height:9px;border-radius:11px 11px 0 0;background:var(--pc);border:1px solid #302722}
-.walker.runner .w-torso{transform:skew(-12deg)}
-.walker.runner .w-legs{animation-duration:.23s}
-@media(prefers-reduced-motion:reduce){
-  .street-vehicle,.bus-sprite,.walker{animation:none}
-  .bus-sprite,.walker:not(.north){left:var(--rest,35%)}
-  .walker.north{top:var(--rest,40%)}
-}
+
 /* 18 格街图不让多行地名和客流把固定建筑图挤至不可见。邻铺号仍可点建筑查看。 */
-.map-stage.belt .district .block-scene{flex:0 0 26%;height:26%;min-height:14px;margin:0}
-.map-stage.belt .district small{display:none}
-.map-stage.belt .district b{margin:0}
-.map-stage.belt .district span{margin:0}
+

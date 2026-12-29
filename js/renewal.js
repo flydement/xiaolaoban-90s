@@ -99,7 +99,8 @@ function renovateGroup(id,group,style,price){
 }
 
 // 同时试算公共建筑客流、紧邻店联动和店面收入，预览始终不修改实际街景。
-function renewalEstimate(id,plans){
+function renewalEstimate(id,plans){ return frozen(()=>renewalEstimateNow(id,plans)); }
+function renewalEstimateNow(id,plans){
   const looks={...state.streets[id].looks},updates=new Map(),sites=new Set();
   for(const p of plans){
     if(p.t.shop) updates.set(p.t.shop.id,p.facade);
@@ -129,7 +130,8 @@ const STREET_THEMES=[
   ['世纪第一街','老匾没舍得摘，新楼顶上先装了一座钟。','一家店硬装、设备、双线全部升满',s=>s.hard===HARD.length-1&&s.equip===EQUIP.length-1&&dualMaster(s)]
 ];
 function yearTheme(year){return STREET_THEMES[(year-1992)%STREET_THEMES.length];}
-function streetContest(id=activeStreet()){
+function streetContest(id=activeStreet()){ return frozen(()=>streetContestNow(id)); }
+function streetContestNow(id){
   const year=getDate(state.day).year,theme=yearTheme(year),shops=streetShops(id);
   const current=streetTargets(id).filter(t=>t.record && t.record.style!=='original' && getDate(t.record.day).year===year);
   const fixed=current.filter(t=>t.key),stores=current.filter(t=>t.shop);

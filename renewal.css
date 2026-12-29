@@ -61,12 +61,12 @@ body{font-variant-numeric:tabular-nums}
 .miniature.shop{background:linear-gradient(#e0d1ad,#a07853)}
 .miniature svg{display:block;width:100%;height:100%;min-width:0}
 .miniature>b{position:absolute;top:0;left:0;font-size:11px;padding:3px 6px;color:white;background:#30261fe3}
-.miniature[data-style=neon],.district[data-style=neon]{background:linear-gradient(170deg,#232346,#604780 50%,#c5868f 95%);color:#fff4d6}
-.district[data-style=neon] small{color:#fff2b7}
-.miniature[data-style=glass],.district[data-style=glass]{background:linear-gradient(#5eaacf,#e6fdff 60%,#acced0 62%)}
-.miniature[data-style=brick],.district[data-style=brick]{background:linear-gradient(#b1d1c4,#ffe6b9 62%,#ccd296 62%)}
-.miniature[data-style=lightbox],.district[data-style=lightbox]{background:linear-gradient(#ba8194,#ffd493 68%,#daa489 69%)}
-.miniature[data-style=arch],.district[data-style=arch]{background:linear-gradient(#84abdb,#f5dedc,#b4b8ce)}
+.miniature[data-style=neon]{background:linear-gradient(170deg,#232346,#604780 50%,#c5868f 95%);color:#fff4d6}
+
+.miniature[data-style=glass]{background:linear-gradient(#5eaacf,#e6fdff 60%,#acced0 62%)}
+.miniature[data-style=brick]{background:linear-gradient(#b1d1c4,#ffe6b9 62%,#ccd296 62%)}
+.miniature[data-style=lightbox]{background:linear-gradient(#ba8194,#ffd493 68%,#daa489 69%)}
+.miniature[data-style=arch]{background:linear-gradient(#84abdb,#f5dedc,#b4b8ce)}
 .compare-scene{display:grid;grid-template-columns:minmax(0,1fr) 38px minmax(0,1fr);align-items:center;text-align:center;background:#e5d1a9;padding:11px;border:1px solid var(--paper-edge)}
 .compare-scene>div{min-width:0;background:var(--rice);border:2px solid #826241}
 .compare-scene>div:last-child{border-color:var(--jade);color:var(--jade)}
@@ -249,28 +249,7 @@ body::after{opacity:.075}
 .map-title-wrap h2{color:#213d32;font-weight:900}
 .map-head .count-pill{border:1px solid #bea16b;color:#684d29;background:#fff3d8;letter-spacing:.5px}
 .map-legend .today-box{box-shadow:none;border:1px solid #19362e}
-.map-scroll{box-shadow:0 1px #fff0d6,inset 0 0 0 3px #ffffff4f}
-.map-stage{background:#6e675b}
-.map-grid .district .block-scene{height:54%}
-.district b{font-weight:800}
-.district .facility-stars{position:absolute;top:1px;right:1px;line-height:1.18;color:#ffdf75;background:#214d43e6;padding:1px 3px;font-size:clamp(8px,1.45cqw,11px);font-style:normal}
-.district .block-scene{filter:drop-shadow(0 .25cqw .05cqw #4d3f2750)}
-.map-grid .lot.vacant{
-  background:linear-gradient(90deg,#a8754e 0 4%,#ead3a4 4% 8%,transparent 8% 92%,#ead3a4 92% 96%,#a8754e 96%),
-  repeating-linear-gradient(0deg,#c8c7ac 0 2px,#dad9bb 2px 6px,#ebe5c4 6px 7px)}
-.map-grid .lot.vacant:not(.locked) b{border:2px solid #236953;outline:1px dashed #3d7969;outline-offset:-5px;padding:1.22cqw 1.4cqw;color:#195343;background:#fff6cc;box-shadow:2px 2px 0 #5d573952}
-.vacant small{font-size:clamp(9px,calc(15cqw / var(--grid-size)),12px);background:#fff7de96;color:#362f25;padding:2px 5px}
-.map-grid .lot.vacant.locked{background:linear-gradient(90deg,#90785a 0 4%,#bba682 4% 8%,transparent 8% 92%,#bba682 92% 96%,#90785a 96%),
-  repeating-linear-gradient(0deg,#baa88b 0 1px,#d5c2a2 1px 6px,#e2d3b5 6px 7px)}
-.locked b:before{display:none}
-.locked .padlock{display:block;width:calc(39cqw / var(--grid-size));height:calc(39cqw / var(--grid-size));margin-top:auto}
-.vacant.locked b{margin-top:0;padding:0}
-.vacant.locked small{color:#4d3d2e;background:#e7d5b6}
-.map-grid .lot.trading .shopfront{background:linear-gradient(110deg,#eadcb2,var(--wall) 85%);box-shadow:inset 0 .3cqw #523b2540}
-.map-grid .lot.trading.large .shopfront{background:repeating-linear-gradient(90deg,#fff5d190 0 6%,transparent 6% 23%),repeating-linear-gradient(var(--wall) 0 7%,var(--trim) 7% 20%)}
-.map-grid .lot.trading.master{outline-color:#ffc13c}
-.lot-id{box-shadow:inset 0 1px #ffffff36;line-height:1.25}
-.lot.master .lot-id{color:#ffdc7f;background:#633021}
+
 .year-headline{display:flex;align-items:center;gap:8px;width:100%;border:1px solid #a6783f;border-left:4px solid #923c27;background:#faedc7;cursor:pointer;padding:7px 6px;margin-bottom:8px;font-size:12px}
 .year-headline span{color:#993624;font-weight:bold}
 .year-headline b{color:var(--pine)}
@@ -292,20 +271,7 @@ body::after{opacity:.075}
 .intro-card .btn.green{background:#25695c;color:#fff4d9}
 .intro-card .intro-goal{background:#eee0bc}
 .intro-card .modal-actions .btn{min-height:42px}
-@container(max-width:500px){
-  .map-grid .lot.vacant:not(.locked) b{outline:0;border:1px solid var(--pine);padding:1cqw 1.1cqw}
-  .locked .padlock{height:calc(29cqw / var(--grid-size))}
-  .map-grid .lot small{padding-inline:0}
-  .district .facility-stars{font-size:8px;letter-spacing:-1px;padding:1px 2px;line-height:1}
-}
-@container(max-width:420px){
-  .locked .padlock{display:none}
-  .map-grid .lot.vacant.locked b{margin:auto;padding:0;font-size:9px}
-  .map-grid .lot.vacant:not(.locked) b{font-size:10px;padding:1cqw .7cqw;box-shadow:1px 1px #63533680}
-}
-@container(max-width:340px){
-  .map-grid .lot.vacant:not(.locked) b{font-size:9px;padding:1px}
-}
+
 @media(max-width:880px){
   .logo-badge{width:39px;height:34px}
 }
@@ -384,23 +350,7 @@ body::after{opacity:.075}
 }
 
 /* 同业竞争和地块级别优先于非必要的门牌信息。 */
-.map-stage .lot.trading small.attention span{display:none}
-.map-stage .district>small{font-variant-numeric:tabular-nums}
-.map-stage[data-size="15"] .lot-id span{display:none}
-.map-stage[data-size="15"] .slim-site small{display:none}
-.map-stage[data-size="15"] .slim-site span{margin-bottom:auto}
-.map-stage .lot-id{text-overflow:ellipsis}
-@container(max-width:625px){
-  .map-stage[data-size="13"] .slim-site small{display:none}
-  .map-stage[data-size="13"] .slim-site span{margin-bottom:auto}
-  .map-stage[data-size="15"] .lot.trading small span,
-  .map-stage[data-size="13"] .lot.trading small span{display:none}
-  .map-stage[data-size="15"] .map-grid .lot.trading small:not(.attention){display:none}
-  .map-stage[data-size="15"] .slim-site b{font-size:10px}
-  .map-stage[data-size="15"] .slim-site .facility-stars{font-size:8px;padding-inline:1px}
-  .map-stage[data-size="15"] .lot.trading small.attention{font-size:9px}
-  .map-grid .slim-site .block-scene{height:49%}
-}
+
 @media(min-width:881px) and (max-height:800px){
   .map-head .btn{padding-inline:6px}
   .map-legend{gap:5px}
@@ -409,31 +359,14 @@ body::after{opacity:.075}
   .today-box b{font-size:13px}
   .today-box{padding-inline:5px}
 }
-@media(min-width:600px) and (max-height:520px) and (orientation:landscape){
-  .map-stage.expanded{min-width:calc(var(--grid-size) * 37px)}
-  .map-scroll:has(.expanded){aspect-ratio:1}
-}
-@media(max-width:640px){
-  .map-scroll:has(.map-stage.expanded){aspect-ratio:1}
-}
 
-#map-nav:not([hidden]){display:grid;grid-template-columns:44px repeat(4,minmax(0,1fr));margin-top:6px;gap:4px}
-#map-nav button{cursor:pointer;border:1px solid #68533b;font-weight:800;font-size:12px;padding:0}
-#map-nav .pan-go{background:#e4d1a6;color:#3b3629}
-#map-nav .pan-go:hover{background:#ffd775}
-#map-nav .pan-view{position:relative;aspect-ratio:1.2;background:linear-gradient(90deg,transparent calc(var(--rx) - 2px),#454744 0 calc(var(--rx) + 2px),transparent 0),linear-gradient(transparent calc(var(--ry) - 2px),#454744 0 calc(var(--ry) + 2px),transparent 0),#a9be96}
-#view-window{display:block;position:absolute;pointer-events:none;border:2px solid #b1381d;background:#ffcc4f70}
-.map-grid .just-renewed{animation:finished-flicker 1.9s ease-out both}
 @keyframes finished-flicker{0%,55%{outline:4px solid #ffffac;outline-offset:-4px;filter:brightness(1.25)}100%{filter:none}}
-@media(max-width:355px){#map-nav button{font-size:11px}}
-@media(prefers-reduced-motion:reduce){.map-grid .just-renewed{animation:none;outline:3px solid var(--gold);outline-offset:-3px}}
 
 .due-banner{display:block;color:#652614;border:2px solid #ab502c;margin-top:6px;background:#ffe5a3;width:100%;font-size:13px;font-weight:800;padding:7px;cursor:pointer}
 .master-banner small{font:inherit}
 @media(max-width:540px){.master-banner small{display:block;margin-bottom:2px}}
 button{-webkit-tap-highlight-color:transparent}
 button:active:not(:disabled){filter:brightness(.95)}
-
 
 /* 商圈企划 */
 .project-shortcut{border-left-color:#286854;background:#ebf1d5;min-height:38px}

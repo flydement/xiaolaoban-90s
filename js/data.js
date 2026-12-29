@@ -209,94 +209,55 @@ for(const b of Object.values(BIZ)){
 }
 
 
-// 以 2×2 为单位编辑街道。大写字母是固定地块，重复数字是整栋，分割线是主路。
+// 街道的经营参数。门牌、路网和街景的平面图在 plans.js。
 const STREETS = {
   wutong:{
     name:'梧桐街',area:'城南',color:'#386f59',level:1,cost:0,rent:1,
     intro:'校铃一响就是生意。留意旧校址的动静，转行时可以保留硬装。',
-    grid:['A A | 3 B','1 2 | 4 5','-','6 7 | 9 8','C C | 9 D'],
     slots:{A:'school',B:'home',C:'office',D:'police'},
-    neighbors:{A:[1,2],B:[3,4,5],C:[6,7],D:[8]}, medium:[2,5,7,8]
+    medium:[2,5,7,8]
   },
   station:{
     name:'站前街',area:'城东',color:'#865337',level:2,cost:12000,rent:1.12,
     intro:'绿皮车一到，半条街都是提着编织袋的旅客。赶早班车、卖快餐和修车最对路。',
-    grid:['A A | B 3 4','1 2 | 5 6 7','-','8 9 | 10 11 12','C 9 | D 13 E','C 14 | D 15 E'],
     slots:{A:'rail',B:'bus',C:'hotel',D:'market',E:'home'},
-    neighbors:{A:[1,2],B:[3,4,5,6],C:[8,9,14],D:[10,11,13],E:[7,12,15]}, medium:[2,4,6,7,10,12,14]
+    medium:[2,4,6,7,10,12,14]
   },
   mill:{
     name:'建设路',area:'城北',color:'#9a4737',level:4,cost:95000,rent:.84,
     intro:'纺织厂的汽笛管着上下班。租金低，职工爱实惠，批发部还能给全城的零售店配货。',
-    grid:['A A 1 | B B','2 3 4 | 5 6','7 8 C | 9 10','-','11 12 13 | 14 15','D D 13 | E E'],
     slots:{A:'factory',B:'yards',C:'bus',D:'home',E:'market'},
-    neighbors:{A:[1,2,3],B:[5,6],C:[4,7,8,9,10],D:[11,12,13],E:[14,15]},medium:[1,3,4,6,7,9,12,14]
+    medium:[1,3,4,6,7,9,12,14]
   },
   wharf:{
     name:'沿江路',area:'江畔',color:'#346e89',level:6,cost:420000,rent:1.24,
     intro:'轮渡、露天舞池和一江晚风。暑假游客多，文娱、婚纱和夜宵的生意兴旺。',
-    grid:['A A A | 1 B B','2 3 4 | 5 6 7','8 9 10 | 11 12 12','-','13 14 15 | 16 17 18','C C 19 | 20 21 D','C C E | F F D'],
     slots:{A:'ferry',B:'garden',C:'venue',D:'hotel',E:'college',F:'home'},
-    neighbors:{A:[2,3,4,8,9],B:[1,5,6,7,11,12],C:[13,14],D:[17,18,21],E:[10,15,19],F:[16,20]},medium:[2,4,5,7,8,10,11,13,15,16,18,19,21]
+    medium:[2,4,5,7,8,10,11,13,15,16,18,19,21]
   },
   plaza:{
     name:'百花大道',area:'中心区',color:'#82527e',level:8,cost:1650000,rent:1.65,
     intro:'广场钟声、展会和高楼。铺租最贵，商务客舍得花，适合做全城的总店。',
-    grid:['A A 1 | B B B','2 3 4 | 5 6 7','8 9 9 | 10 11 12','-','13 14 15 | 16 17 18','C 19 15 | 20 D D','C E E | F F 21'],
     slots:{A:'office',B:'square',C:'college',D:'exhibition',E:'bank',F:'rail'},
-    neighbors:{A:[1,2,3,4,8],B:[5,6,7,9,10,11,12],C:[13,14],D:[16,17,18,21],E:[15,19],F:[20]},medium:[1,4,6,8,10,12,14,16,18,19,20,21]
+    medium:[1,4,6,8,10,12,14,16,18,19,20,21]
   },
   academy:{
     name:'职校南街',area:'学府区',color:'#2e776b',level:3,cost:46000,rent:.98,
     intro:'实训楼、公交总站和图书馆一带，开学日卖文具，放学后修车、修电器。',
-    grid:['A 1 | 2 3 B','A 4 | 5 6 7','-','8 9 | D 10 11','C 9 | D 12 13','C 14 | 15 E E'],
     slots:{A:'college',B:'library',C:'workshop',D:'bus',E:'home'},
-    neighbors:{A:[1,4,8],B:[2,3,5,6,7],C:[9,14],D:[10,11,12],E:[13,15]},medium:[2,4,6,7,10,12,14]
+    medium:[2,4,6,7,10,12,14]
   },
   west:{
     name:'西郊新城',area:'城西',color:'#826538',level:8,cost:1160000,rent:1.45,
     intro:'商业银行、长途车站和乔迁的新住户聚在一起，家装、百货、商务通信都能找到客源。',
-    grid:['A A 1 | 2 B B','3 4 5 | 6 7 8','9 10 10 | 11 12 23','-','13 14 15 | 16 17 F','24 18 15 | 19 D D','C C E | 20 22 21'],
     slots:{A:'bank',B:'home',C:'bus',D:'market',E:'hub',F:'square'},
-    neighbors:{A:[1,3,4,9],B:[2,6,7,8],C:[13,14,18,24],D:[16,17,19,21],E:[15,20,22],F:[5,10,11,12,23]},medium:[1,4,6,8,11,12,14,16,18,19,20,21]
+    medium:[1,4,6,8,11,12,14,16,18,19,20,21]
   }
 };
 const FIRST_STREET = 'wutong';
 const STREET_IDS = Object.keys(STREETS);
 const CLASSIC_STREET_IDS=STREET_IDS.slice(0,5);
-const DOORS = [];
-const DOOR_SLOT = {};
-for(const [id,street] of Object.entries(STREETS)){
-  const rows = street.grid.filter(row=>row!=='-').map(row=>row.split(' '));
-  street.id = id;
-  street.size = (rows.length*2)+1;
-  street.roadX = rows[0].indexOf('|')*2+1;
-  street.roadY = street.grid.indexOf('-')*2+1;
-  const rects = {};
-  rows.forEach((row,j)=>row.forEach((t,i)=>{
-    if(t==='|') return;
-    const x = i*2+1-(i>row.indexOf('|')?1:0);
-    const y = j*2+1+(j>=street.grid.indexOf('-')?1:0);
-    const rect = rects[t] ||= [x,y,2,2];
-    rect[2] = Math.max(rect[2], x+2-rect[0]);
-    rect[3] = Math.max(rect[3], y+2-rect[1]);
-  }));
-  street.blocks = {};
-  street.doors = [];
-  for(const [label,rect] of Object.entries(rects)){
-    if(street.slots[label]){ street.blocks[label] = rect; continue; }
-    const number = Number(label);
-    const doorId = id===FIRST_STREET ? 'd'+number : id+'-'+number;
-    const size = rect[2]*rect[3]>4 ? 'large' : street.medium.includes(number)?'medium':'small';
-    const door = {id:doorId,number,street:id,size,name:label+'号'+(size==='large'?'整栋':'铺')};
-    const slot = Object.keys(street.neighbors).find(k=>street.neighbors[k].includes(number));
-    if(slot) DOOR_SLOT[doorId] = slot;
-    street.blocks[doorId] = rect;
-    street.doors.push(door);
-    DOORS.push(door);
-  }
-}
-// 加建只占东、南两侧新地块。旧铺号、坐标和十字路口完全不动。
+// 分期只影响开放的街坊：一期开 X、Y，二期开 U、V，全图从入驻第一天就能看到。
 const STREET_EXPANSION = {
   wutong:{name:'街坊南巷',level:2,fee:7200,shops:2,sources:['clinic','library']},
   station:{name:'东站货客巷',level:3,fee:22000,shops:2,sources:['post','depot']},
@@ -306,57 +267,57 @@ const STREET_EXPANSION = {
   academy:{name:'实训后街',level:4,fee:39500,shops:2,sources:['post','canteen']},
   west:{name:'乔迁集市',level:9,fee:365000,shops:2,sources:['clinic','depot']}
 };
-const EXPANSION_DOORS=[];
-for(const [id,ex] of Object.entries(STREET_EXPANSION)){
-  const st=STREETS[id], end=st.size+1;
-  ex.size=st.size+2;
-  ex.slots={X:ex.sources[0],Y:ex.sources[1]};
-  ex.blocks={X:[end,1,2,2],Y:[1,end,2,2]};
-  ex.neighbors={X:[],Y:[]};
-  ex.doors=[];
-  const cells=[];
-  for(let y=1;y<=st.size;y+=2){
-    if(y===st.roadY) y++;
-    if(y>st.size) break;
-    if(y>1) cells.push(['X',end,y]);
-  }
-  for(let x=1;x<=end;x+=2){
-    if(x===st.roadX) x++;
-    if(x>end) break;
-    if(x>1) cells.push(['Y',x,end]);
-  }
-  cells.forEach(([near,x,y],i)=>{
-    const n=st.doors.length+i+1, doorId=id===FIRST_STREET?'d'+n:id+'-'+n;
-    const size=i%2?'medium':'small';
-    const door={id:doorId,number:n,street:id,size,name:n+'号铺'};
-    ex.blocks[doorId]=[x,y,2,2];
-    ex.neighbors[near].push(n);
-    DOOR_SLOT[doorId]=near;
-    ex.doors.push(door); EXPANSION_DOORS.push(door);
-  });
-}
-// 二期：在一期边缘之外修东、南联络路，两个新路口与原十字街相接。
 const BELT_SOURCES={wutong:['garden','post'],station:['market','canteen'],mill:['depot','clinic'],
   wharf:['hotel','fish'],plaza:['square','bank'],academy:['workshop','library'],west:['exhibition','garden']};
-const BELT_DOORS=[];
-const STREET_BELTS=Object.fromEntries(STREET_IDS.map(id=>{
-  const st=STREETS[id],ex=STREET_EXPANSION[id],road=ex.size+1,start=road+1;
-  const [east,south]=BELT_SOURCES[id],slots={U:east,V:south},blocks={U:[start,1,2,2],V:[1,start,2,2]};
-  const neighbors={U:[],V:[]},doors=[];
-  const add=(slot,x,y)=>{
-    const n=st.doors.length+ex.doors.length+doors.length+1;
-    const d={id:id===FIRST_STREET?'d'+n:id+'-'+n,number:n,street:id,size:doors.length%3?'medium':'small',name:n+'号铺'};
-    blocks[d.id]=[x,y,2,2];neighbors[slot].push(n);DOOR_SLOT[d.id]=slot;doors.push(d);BELT_DOORS.push(d);
-  };
-  for(let y=1;y<road;y+=2){if(y===st.roadY)y++;if(y+1<road && y>1)add('U',start,y);}
-  for(let x=1;x<road;x+=2){if(x===st.roadX)x++;if(x+1<road && x>1)add('V',x,start);}
-  add('V',start,start);
-  return [id,{size:ex.size+3,road,slots,blocks,neighbors,doors,level:Math.min(10,ex.level+1),fee:ex.fee*2,shops:3}];
-}));
+const PHASE_SLOTS=[null,['X','Y'],['U','V']];
+const DOORS=[], EXPANSION_DOORS=[], BELT_DOORS=[], DOOR_SLOT={}, STREET_BELTS={};
+
+// 从平面图读出一片街坊：建筑占地、门牌占地和门牌所属的建筑。
+function readBlock(plan,slot){
+  const [x,y,...rows]=plan.blocks[slot],rects={};
+  rows.forEach((row,j)=>row.split(' ').forEach((token,i)=>{
+    if(token==='.') return;
+    const rect=rects[token]||=[x+i*2,y+j*2,2,2];
+    rect[2]=Math.max(rect[2],x+i*2+2-rect[0]);
+    rect[3]=Math.max(rect[3],y+j*2+2-rect[1]);
+  }));
+  return rects;
+}
+function readPhase(id,slots,register,sizeOf){
+  const plan=STREET_PLANS[id],blocks={},neighbors={},doors=[];
+  for(const slot of slots){
+    const rects=readBlock(plan,slot);
+    blocks[slot]=rects[slot];
+    neighbors[slot]=[];
+    for(const [token,rect] of Object.entries(rects)){
+      if(token===slot) continue;
+      const number=Number(token),doorId=id===FIRST_STREET?'d'+number:id+'-'+number;
+      blocks[doorId]=rect;
+      neighbors[slot].push(number);
+      DOOR_SLOT[doorId]=slot;
+      doors.push({id:doorId,number,street:id,rect});
+    }
+  }
+  doors.sort((a,b)=>a.number-b.number);
+  doors.forEach((door,i)=>{
+    const {rect}=door;
+    delete door.rect;
+    door.size=rect[2]*rect[3]>4?'large':sizeOf(door.number,i);
+    door.name=door.number+'号'+(door.size==='large'?'整栋':'铺');
+    register.push(door);
+  });
+  return {blocks,neighbors,doors};
+}
+for(const [id,street] of Object.entries(STREETS)){
+  const {cols,rows}=STREET_PLANS[id],ex=STREET_EXPANSION[id],[X,Y]=ex.sources,[U,V]=BELT_SOURCES[id];
+  Object.assign(street,{id,cols,rows},
+    readPhase(id,Object.keys(street.slots),DOORS,n=>street.medium.includes(n)?'medium':'small'));
+  Object.assign(ex,{slots:{X,Y}},readPhase(id,PHASE_SLOTS[1],EXPANSION_DOORS,(n,i)=>i%2?'medium':'small'));
+  STREET_BELTS[id]={slots:{U,V},...readPhase(id,PHASE_SLOTS[2],BELT_DOORS,(n,i)=>i%3?'medium':'small'),
+    level:Math.min(10,ex.level+1),fee:ex.fee*2,shops:3};
+}
 const DOOR_INDEX=Object.fromEntries([...DOORS,...EXPANSION_DOORS,...BELT_DOORS].map(d=>[d.id,d]));
 const CITY_DOOR_COUNT=Object.keys(DOOR_INDEX).length;
-
-const BLOCKS = STREETS.wutong.blocks;
 
 const RANDOM_FADS = [
   {title:'街机旋风', desc:'《街头霸王》火遍了全城，学生放学就往游戏厅钻，冷饮也跟着卖疯了。', biz:['jieji','lengyin'], boost:1.4},
@@ -369,10 +330,3 @@ const RANDOM_FADS = [
 
 const NAMES = ['王建国','李秀兰','张卫东','陈小红','刘志强','赵丽娟','孙德福','周小军','吴桂芳','郑国庆','冯春梅','许建军','何玉英','高志明','林小燕','罗大山','梁美华','宋德顺','唐晓东','谢桂兰'];
 const ROLE_POOL = ['店员','店员','店员','技术员','技术员','技术员','理发师','理发师','放映员','厨师','厨师','店长','摄影师'];
-
-/* 供 Node 测试直接读取数据 */
-if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { DAY_MS, SAVE_KEY, LEGACY_SAVE_KEY, STREET, RUMOR_DAY, MOVE_DAY, OFFICE_DELAY,
-    LEVELS, GOALS, STREETS, SECTORS, FAME_TIERS, HARD, EQUIP, SIZE_TYPES, ROLE_BASE, BUILDINGS, BIZ, DOORS, DOOR_SLOT, STREET_EXPANSION, EXPANSION_DOORS, STREET_BELTS, BELT_DOORS, CITY_DOOR_COUNT,
-    RANDOM_FADS, NAMES, ROLE_POOL };
-}

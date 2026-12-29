@@ -16,20 +16,37 @@ const url=pathToFileURL(path.resolve(__dirname,'..',process.env.XLB_ENTRY||'inde
       await page.goto(url);
       await action('tour','.modal-card');
       await page.evaluate(()=>{state.paused=true;render()});
-      assert.equal(await page.locator('.map-stage').getAttribute('data-size'),'13');
+      assert.equal(await page.locator('#mapGrid .raw-land').count(),4);
       await action('street-expansion','.map-head');
       assert.match(await page.locator('.modal-card').innerText(),/江堤夜市/);
       const before=await page.evaluate(()=>state.cash);
       await action('do-expand','.modal-card');
       assert.equal(await page.evaluate(()=>state.cash),before-225000);
-      assert.equal(await page.locator('.map-stage').getAttribute('data-size'),'15');
+      assert.equal(await page.locator('#mapGrid .raw-land').count(),2);
+      const seen=selector=>page.evaluate(sel=>{
+        const a=document.querySelector(sel).getBoundingClientRect(),b=document.querySelector('.map-scroll').getBoundingClientRect();
+        const x=a.x+a.width/2,y=a.y+a.height/2;
+        return x>b.left&&x<b.right&&y>b.top&&y<b.bottom;
+      },selector);
+      assert(await seen('#mapGrid [data-slot="X"]'),'扩建后视野落在新街坊');
+      if(!isMobile){
+        // 鼠标拖图：视野跟着走，松手不会误开门面。
+        const box=await page.locator('#mapGrid [data-slot="X"]').boundingBox(),at=()=>page.evaluate(()=>document.querySelector('.map-scroll').scrollLeft);
+        const from=await at();
+        await page.mouse.move(box.x+box.width/2,box.y+box.height/2);await page.mouse.down();
+        await page.mouse.move(box.x+box.width/2+150,box.y+box.height/2,{steps:5});await page.mouse.up();
+        assert.equal(await at(),Math.max(0,from-150));
+        assert.equal(await page.locator('.modal-card').count(),0);
+        const mini=await page.locator('#map-nav .pan-view').boundingBox();
+        await page.mouse.click(mini.x+mini.width-4,mini.y+mini.height/2);
+        assert(await at()>from-150);
+      }
       if(isMobile){
-        assert(await page.locator('.map-scroll').evaluate(el=>el.scrollLeft>0));
         assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'page must not overflow horizontally');
       }
       if(isMobile){
-        await touch('#map-nav [data-x="0"][data-y="1"]');
-        assert(await page.evaluate(()=>{const pane=document.querySelector('.map-scroll');return pane.scrollLeft===0&&pane.scrollTop>0;}));
+        await touch('#map-nav [data-slot="Y"]');
+        assert(await seen('#mapGrid [data-slot="Y"]'));
         await touch('#mapGrid [data-slot="Y"]');
         assert.match(await page.locator('.modal-card').innerText(),/滨江步道/);
         await action('look','.modal-card');
@@ -38,8 +55,8 @@ const url=pathToFileURL(path.resolve(__dirname,'..',process.env.XLB_ENTRY||'inde
         await action('focus-property','.modal-card');
         assert.equal(await page.locator('#mapGrid [data-slot="Y"]').getAttribute('data-style'),'neon');
         assert(await page.evaluate(()=>document.activeElement.dataset.slot==='Y'));
-        await touch('#map-nav [data-x="1"][data-y="0"]');
-        assert(await page.evaluate(()=>{const pane=document.querySelector('.map-scroll');return pane.scrollLeft>0&&pane.scrollTop===0;}));
+        await touch('#map-nav [data-slot="D"]');
+        assert(await seen('#mapGrid [data-slot="D"]'));
       }
       const landmark='#mapGrid [data-slot="X"]';
       await touch(landmark);

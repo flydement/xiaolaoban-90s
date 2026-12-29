@@ -310,16 +310,21 @@ function streetPanorama(){
     rect(216,10,4,84,'#473530')+rect(208,15,20,3,'#473530')+rect(219,39,13,18,'#c0402e')+pixelSign('公',225,46)+pixelSign('话',225,54);
   return pixelSVG(384,112,sky+city,'panorama');
 }
+// 城市总图：干道照各街的出口牌连线，江在南，铁路从东北穿城。
 function cityPlan(){
+  const at=id=>[Math.round(CITY_PINS[id][0]*3.6),Math.round(CITY_PINS[id][1]*2.24)+6];
+  const links=STREET_IDS.flatMap(id=>STREET_PLANS[id].exits.filter(([to])=>STREET_IDS.indexOf(to)>STREET_IDS.indexOf(id)).map(([to])=>{
+    const [x,y]=at(id),[u,v]=at(to);
+    return `M${x} ${y}H${Math.round((x+u)/2)}V${v}H${u}`;
+  })).join('');
   const map=rect(0,0,360,224,'#cfcb8b')+
     series(8,y=>series(13,x=>rect(x*29+2,y*28+1,25,24,(x+3*y)%4?'#ded7a3':'#b3bf7e')))+
-    '<path d="M-4 142Q111 101 187 158T370 151" stroke="#77b1ad" stroke-width="32" fill="none"/>'+
-    '<path d="M-4 140Q111 99 187 156T370 149" stroke="#bee2cb" stroke-width="2" stroke-dasharray="14 8" fill="none"/>'+
-    series(6,i=>tree(18+i*58,22+(i%2)*13))+
-    '<path d="M0 60H360M83 0V224M184 60V224M0 113H360M295 0V224" stroke="#f9eac5" stroke-width="8" fill="none"/>'+
-    '<path d="M321 0V224" stroke="#544439" stroke-width="6"/><path d="M321 0V224" stroke="#e1ce9e" stroke-width="3" stroke-dasharray="3 1"/>'+
-    '<path d="M60 166L65 58L183 112L293 58M183 112L258 190" stroke="#9c6034" stroke-width="2" stroke-dasharray="4 4" fill="none"/>'+
-    tree(119,184)+tree(134,178)+tree(352,134)+tree(27,113)+tree(165,202)+tree(204,54);
+    '<path d="M-4 216Q90 198 170 214T370 206" stroke="#5f9ea6" stroke-width="30" fill="none"/>'+
+    '<path d="M-4 214Q90 196 170 212T370 204" stroke="#bee2cb" stroke-width="2" stroke-dasharray="14 8" fill="none"/>'+
+    '<path d="M150 -4Q250 30 370 18" stroke="#544439" stroke-width="6" fill="none"/><path d="M150 -4Q250 30 370 18" stroke="#e1ce9e" stroke-width="3" stroke-dasharray="3 2" fill="none"/>'+
+    '<path d="'+links+'" stroke="#b79f6d" stroke-width="10" fill="none" stroke-linejoin="round"/>'+
+    '<path d="'+links+'" stroke="#fff0cc" stroke-width="7" fill="none" stroke-linejoin="round"/>'+
+    [[24,24],[106,36],[128,148],[236,40],[338,96],[222,150],[118,196],[330,150],[30,128],[250,86]].map(p=>tree(...p)).join('');
   return pixelSVG(360,224,map,'town-plan');
 }
 

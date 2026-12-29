@@ -176,7 +176,8 @@ function goalRows(level,compact=false){
       <b>${ok?'✓ ':''}${format(value)} / ${format(n)}</b></div>`;
   }).join('');
 }
-function openGoals(){
+function openGoals(){ return frozen(()=>openGoalsNow()); }
+function openGoalsNow(){
   openModal(panelHead('小老板成长簿','等级按全城合计，不会降级。每条街独立计算知名度和流水加成。')+
     `<div class="info-banner">只有在营街道计入名气。全城累计利润按月结算。任一店铺的一条专线升到 5 级，即算一间招牌店。</div>
       ${Object.entries(LEVELS).map(([k,lv])=>`<section class="growth ${Number(k)===state.level+1?'up-next':''}">
@@ -261,7 +262,8 @@ function tabHomeHTML(){
     <div class="modal-note">遇重大事件或委托最后期限停下。按周快进也会等新传呼。</div>
     ${state.cash<2000 && !state.shops.length?'<button class="btn green wide" data-action="relief">街坊互助 · 补足开店本钱</button>':''}`;
 }
-function tabReportHTML(){
+function tabReportHTML(){ return frozen(()=>tabReportHTMLNow()); }
+function tabReportHTMLNow(){
   const rows=state.monthly.slice(0,8).map(m=>`<tr><td>${m.label}</td><td>${fmt(m.rev)}</td>
     <td>${fmt(m.exp)}</td><td class="${m.profit>=0?'pos':'neg'}">${fmt(m.profit)}</td></tr>`).join('');
   const costs=state.closedCosts+state.shops.reduce((sum,s)=>sum+monthlyFixed(s)+s.monthStock,0);
