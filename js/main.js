@@ -17,6 +17,7 @@ function mountApp(){
           '<div class="map-head" id="mapHead"></div>' +
           '<div class="map-scroll" tabindex="-1"><div class="map-stage">' +
             '<div id="mapGround" aria-hidden="true"></div>' +
+            '<div id="flowLayer" aria-hidden="true"></div>' +
             '<div class="map-grid" id="mapGrid"></div>' +
             '<div class="people-layer" id="peopleLayer" aria-hidden="true"></div>' +
           '</div></div>' +
@@ -29,7 +30,7 @@ function mountApp(){
       '</aside>' +
     '</div>';
   bindMapPane(app.querySelector('.map-scroll'));
-  renderCache = {hud:null, mapHead:null, mapGrid:null, groundSig:null, walkersSig:null, tabs:null, tabBody:null};
+  renderCache = {hud:null, mapHead:null, mapGrid:null, groundSig:null, flow:null, walkersSig:null, tabs:null, tabBody:null};
 }
 
 function setRegionHTML(id, html, key){
@@ -51,6 +52,7 @@ function render(){
   stage.style.setProperty('--rows',st.rows);
   stage.dataset.street=st.id;
   stage.classList.toggle('zoom',!!state.ui.zoom);
+  stage.classList.toggle('flow-on',!!state.ui.flow);
   const ground=groundSignature();
   if(renderCache.groundSig!==ground){
     document.getElementById('mapGround').innerHTML=groundHTML();
@@ -60,6 +62,7 @@ function render(){
   setRegionHTML('hud', headerHTML(), 'hud');
   setRegionHTML('mapHead', mapHeadHTML(), 'mapHead');
   setRegionHTML('mapGrid', mapGridHTML(), 'mapGrid');
+  setRegionHTML('flowLayer', flowMapHTML(), 'flow');
   const wSig = walkersSignature();
   if(renderCache.walkersSig !== wSig){
     const layer = document.getElementById('peopleLayer');
@@ -328,6 +331,7 @@ function handleCityAction(action,d){
     case 'exit': if(state.streets[d.street]) moveToStreet(d.street);else openCity(d.street);break;
     case 'focus-property': focusProperty(d.target);break;
     case 'zoom': toggleZoom(); break;
+    case 'flow': state.ui.flow=!state.ui.flow; render(); break;
     case 'goals': openGoals(); break;
     case 'pager': openPager(); break;
     case 'person': openPerson(d.npc); break;

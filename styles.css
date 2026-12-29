@@ -130,12 +130,7 @@ b,strong{font-weight:800}
 .crowd-box .sub{font-size:10px;color:var(--ink-soft);white-space:nowrap}
 /* 方格街区，所有操作均落在完整地块上 */
 
-.w-head{display:block;width:6px;height:6px;background:#edc59c;border:1.5px solid var(--line);border-radius:1px}
-.w-torso{display:block;width:10px;height:9px;background:var(--pc,#c85a43);border:1.5px solid var(--line);border-top:none;position:relative}
-.w-torso::after{content:"";position:absolute;left:50%;top:0;bottom:0;width:1.5px;background:rgba(43,33,24,.35);transform:translateX(-50%)}
-.w-legs{display:block;width:8px;height:4px;background:linear-gradient(90deg,var(--line) 0 2px, transparent 2px 3px, transparent 3px 5px, var(--line) 5px 7px, transparent 7px 8px);animation:legBob .38s steps(2) infinite}
 
-@keyframes legBob{0%,100%{transform:translateY(0)}50%{transform:translateY(1px)}}
 /* ===== 右侧面板 ===== */
 .side-panel{
   position:sticky;top:96px;align-self:start;max-height:calc(100vh - 110px);
@@ -346,9 +341,6 @@ body:has(.modal-backdrop){overflow:hidden}
   .modal-head{align-items:flex-start}
   .modal-title h2,.modal-card h2{font-size:21px}
   .sort-row .btn{min-height:34px}
-}
-@media(prefers-reduced-motion:reduce){
-  .w-legs{animation-play-state:paused}
 }
 @media(min-width:881px) and (max-height:925px){
   #app{max-width:clamp(920px,calc(100dvh + 185px),1120px)}

@@ -50,6 +50,6 @@ test(function sandboxFillAndTraffic(){
   assert(streetKeys().every(id=>facilityLevel(id,'U')===3));
   const art=walkersHTML();
   assert(art.includes('street-car')&&art.includes('commuter-bike')&&art.includes('walker'));
-  assert.equal((art.match(/street-vehicle street-car/g)||[]).length,2);
+  assert((art.match(/street-vehicle street-car/g)||[]).length>=2);
   console.log('PASS 沙盒正式进度防线、全城满铺满级及联络路车流');
 });

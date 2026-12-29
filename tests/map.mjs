@@ -69,6 +69,21 @@ test(function streetLife(){
     assert.equal(html.includes('train-sprite'),STREET_PLANS[id].scenery.some(s=>s[0]==='rail'));
     assert.equal(html.includes('boat-sprite'),STREET_PLANS[id].scenery.some(s=>s[0]==='river'));
     assert(miniPlan(id).includes('mini-plan'));
+    // 小人数量就是客流：总数与人次按 25:1 对得上，路段合计等于全街客流。
+    const people=[...html.matchAll(/data-n="(\d+)"/g)].reduce((n,m)=>n+ +m[1],0),total=totalFootTraffic(id);
+    assert(Math.abs(people*PERSON_SHARE/total-1)<.08,id+' 小人 '+people+' 客流 '+total);
+    assert(Math.abs(roadFlows(id).reduce((n,r)=>n+r.people,0)-total)<=roadFlows(id).length);
+    assert.equal(trafficSources(id).reduce((n,s)=>n+s.people,150),total);
   }
+  // 同一把尺：人、摩托、小汽车、巴士按真实长度排队。
+  const width=art=>+art.match(/\* ([\d.]+)\)/)[1]*STREET_PX;
+  const meters=[[bicycleArt(),1.9],[motorbikeArt(),2],[sideCarArt('#000'),4.2],[vanArt(),3.9],[truckArt(),6.2],[busArt(),9.4]];
+  for(const [art,real] of meters) assert(Math.abs(width(art)/real/9.5-1)<.12,width(art)+'px / '+real+'m');
+  state.day=2;const weekday=walkersHTML().length;state.ui.flow=true;
+  assert(flowMapHTML().includes('<path')&&mapHeadHTML().includes('flow-note'));
+  state.ui.flow=false;assert.equal(flowMapHTML(),'');assert(weekday);
+  const s=businessPlan(DOOR_INDEX['wutong-1']||STREETS.wutong.doors[0],BIZ.wenjudian).shop;state.shops.push(s);
+  assert(shopCustomers(s)>0&&patronsHTML(s,shopCustomers(s)).includes('patrons'));
+  assert.equal(patronsHTML(s,0),'');
   console.log('PASS 行人车辆只走通车路段，火车与江船按街景出现');
 });

@@ -4,11 +4,6 @@
    坐标沿用平面图，1 格画成 16 个单位。 */
 const CELL=16;
 // 南北向街道上的车从上往下看，横街沿用侧面的车。
-function carFromAbove(color,bus=false){
-  const h=bus?46:30;
-  return pixelSVG(20,h+4,rect(3,3,15,h,'#00000038')+rect(2,1,15,h,'#2b2a2a')+rect(3,2,13,h-2,color)+rect(4,bus?4:8,11,5,'#a9ccd2')+
-    rect(4,h-8,11,4,'#5f8890')+rect(4,2,3,2,'#ffe7a0')+rect(12,2,3,2,'#ffe7a0')+(bus?series(3,i=>rect(5,13+i*8,9,4,'#ffffff30')):rect(5,14,9,5,'#ffffff2e')));
-}
 const LEAF={spring:['#3f7a4a','#7fb35c','#c9d978'],summer:['#245346','#5f924c','#a9c25e'],
   autumn:['#8a5a2b','#cf9440','#f0c766'],winter:['#6d6a55','#97937a','#c3bfa4']};
 function seasonOf(month){ return month<3||month===12?'winter':month<6?'spring':month<9?'summer':'autumn'; }

@@ -16,7 +16,7 @@ async function run(browser,touch){
   const modal=(a,attrs='')=>press('.modal-card [data-action="'+a+'"]'+attrs);
   const sandbox=mode=>modal('sandbox-act','[data-mode="'+mode+'"]');
   const checkArt=()=>page.evaluate(()=>{
-    const qs=['.street-car','.commuter-bike','.delivery-bike','.walker'];
+    const qs=['.street-car svg','.commuter-bike svg','.delivery-bike svg','.walker svg'];
     return qs.every(sel=>Array.from(document.querySelectorAll(sel)).some(e=>{
       const box=e.getBoundingClientRect(),stage=document.querySelector('.map-stage').getBoundingClientRect();
       return box.width>2 && box.right>stage.left && box.left<stage.right && box.bottom>stage.top && box.top<stage.bottom;
@@ -49,7 +49,7 @@ async function run(browser,touch){
   assert.equal(await page.evaluate(()=>state.day),2287);
   await modal('close-modal');
   assert(await checkArt());
-  assert.equal(await page.locator('.street-car').count(),2);
+  assert(await page.locator('.street-car').count()>=2);
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
   assert.equal(await page.locator('#mapGrid .belt-plot').count(),await page.evaluate(()=>Object.keys(STREET_BELTS[activeStreet()].blocks).length));
   await page.reload();

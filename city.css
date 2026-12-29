@@ -360,18 +360,6 @@ body:has(.modal-backdrop) #toasts{max-width:260px}
   .modal-title h2{font-size:18px}
 }
 
-/* 沿街车流固定在十字路中央，随地图一同缩放。 */
-
-.spokes{transform-origin:0 0;animation:cycleWheel 1.15s linear infinite}
-.pedal-a,.pedal-b{animation:cycleStep .68s steps(1) infinite}
-.pedal-b{animation-delay:-.34s}
-
-@keyframes cycleWheel{to{transform:rotate(360deg)}}
-@keyframes cycleStep{50%{opacity:0}}
-@media(prefers-reduced-motion:reduce){
-  .spokes,.pedal-a,.pedal-b{animation-play-state:paused}
-}
-
 /* 二期路网与市民：图层不接收点击，移动减弱时保留静态街景。 */
 
 .street-tabs{grid-template-columns:repeat(auto-fit,minmax(74px,1fr))}

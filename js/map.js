@@ -6,52 +6,17 @@ function busyRoads(id=activeStreet()){
   return plan.roads.filter(([x,y,w,h])=>Math.min(w,h)>1 ||
     open.some(([a,b,c,d])=>x<=a+c && x+w>=a && y<=b+d && y+h>=b));
 }
-function walkersHTML(){
-  const id=activeStreet(),{month,year}=getDate(state.day);
-  const colors=['#cf593c','#3d6f8e','#2f7a62','#b8862f','#7a5aa0','#b9533f'];
-  const roads=busyRoads(id).map(([x,y,w,h])=>{
-    const flat=w>=h;
-    return {flat,wide:flat?h:w,mid:(flat?y-1+h/2:x-1+w/2),from:flat?x-1:y-1,length:flat?w:h};
-  });
-  const avenues=roads.filter(r=>r.wide>1);
-  const beat=roads.flatMap(r=>Array(Math.max(1,Math.round(r.length*r.wide/8))).fill(r));
-  const count=Math.min(44,Math.max(8,Math.round(totalFootTraffic()/85)));
-  const crowds=streetBuildings().filter(k=>BUILDINGS[k].traffic);
-  const wet=month>=6 && month<=8 && state.day%5<2;
-  const path=(r,side)=>`--lane:${(r.mid+side*(r.wide/2-.3)).toFixed(2)};--from:${r.from};--to:${r.from+r.length}`;
-  const sprites=series(count,i=>{
-    const r=beat[(i*7+3)%beat.length],side=i%2?-1:1;
-    const kind=wet && i%4===0?'umbrella':i%7===0?'runner':i%3===0?'shopper':'walker-default';
-    const dur=Math.round(r.length*(kind==='runner'?.55:1.05))+i*5%9, delay=i*2.31%dur, rest=(8+13*i%82)/100;
-    return `<span class="walker ${kind} p-${crowds[i%crowds.length]||'home'}${r.flat?'':' north'}${i%2?' rev':''}"
-      style="${path(r,side)};--rest:${rest};--dur:${dur}s;animation-delay:-${delay.toFixed(2)}s;--pc:${colors[i%colors.length]}">
-      <i class="w-head"></i><i class="w-torso"></i><i class="w-legs"></i></span>`;
-  });
-  const veh=(kind,art,r,side,rev,speed,delay,rest)=>`<span class="street-vehicle ${kind}${r.flat?'':' north'}${rev?' rev':''}" style="${path(r,side)};--dur:${Math.round(r.length*speed)}s;--rest:${rest};animation-delay:-${delay}s">${art}</span>`;
-  const main=avenues[0]||roads[0],cross=avenues.find(r=>r.flat!==main.flat)||roads.find(r=>r.flat!==main.flat)||main;
-  const extra=avenues.filter(r=>r!==main&&r!==cross);
-  const strip=(kind,art,[,x,y,w,h],speed)=>`<span class="street-vehicle ${kind}" style="--lane:${y-1+h/2};--from:${x-5};--to:${x+w+3};--dur:${speed}s;--rest:.4;animation-delay:-${speed*.3}s">${art}</span>`;
-  const plan=STREET_PLANS[id],rail=plan.scenery.find(s=>s[0]==='rail'),river=plan.scenery.find(s=>s[0]==='river');
-  return sprites+
-    (linkRate(id)?veh('bus-sprite',pixelSVG(64,20,coach(0,0)),main,.45,false,.7,4,.6):'')+
-    veh('delivery-bike',bicycleArt(month),main,.55,false,.75,3.2,.31)+
-    veh('commuter-bike',bicycleArt(month,true),roads.find(r=>r.flat&&r!==main)||main,-.5,true,.8,5.7,.56)+
-    (cross.flat?'':veh('street-car',carFromAbove('#3f7f6c',true),cross,-.42,false,.8,5.7,.56))+
-    veh('street-car',streetCarArt(year<1996?'#c4a25a':'#416d87'),main,-.4,true,.55,8.1,.75)+
-    extra.map((r,i)=>veh('street-car',(r.flat?streetCarArt:carFromAbove)(['#a65643','#4d7a63','#8a6aa0'][i%3]),r,i%2?.4:-.4,!!(i%2),.6,3.8+i*4,.73)).join('')+
-    (rail?strip('train-sprite',pixelSVG(200,20,series(3,i=>coach(i*66,0,true))),rail,26):'')+
-    (river?strip('boat-sprite',pixelSVG(60,24,artPath('M2 12h56l-9 11H12Z','#263e54')+rect(12,5,34,8,'#fff1c3')+rect(20,0,8,6,'#ac482d')+series(5,i=>rect(15+i*6,7,4,3,'#356076'))),river,48):'');
-}
-function walkersSignature(){
-  const st=streetLayout(),d=getDate(state.day),wet=d.month>=6&&d.month<=8&&state.day%5<2;
-  return [st.id,st.phase,streetBuildings().join(),Math.round(totalFootTraffic()/170),linkRate(st.id),d.year,d.month,wet].join('|');
-}
 function blockPosition([x,y,w,h]){
   return `grid-column:${x}/span ${w};grid-row:${y}/span ${h}`;
 }
 function buildingName(id,slot){
   const key=slotBuilding(id,slot);
   return id===FIRST_STREET && slot==='A' && key==='office'?'新写字楼':BUILDINGS[key]?.name||'学校旧址';
+}
+// 十格人头表：一格 60 人次，满格就是全城最旺的地标。
+function gaugeHTML(people){
+  const n=Math.max(1,Math.min(10,Math.round(people/60)));
+  return `<i class="flow-gauge" style="--n:${n}" aria-hidden="true"></i>`;
 }
 function phaseClass(slot){
   return PHASE_SLOTS[2].includes(slot)?' annex-plot belt-plot':PHASE_SLOTS[1].includes(slot)?' annex-plot':'';
@@ -64,7 +29,7 @@ function mapBuildingHTML(slot){
   if(!b) return `<button class="district construction" style="${pos}" data-action="open-building" data-building="plot">${CONSTRUCTION_SCENE}<b>学校旧址</b><span>施工剩 ${state.plot?.daysLeft||0} 天</span></button>`;
   return `<button class="district ${key}${phaseClass(slot)}" style="${pos};--tone:${b.tone}" data-style="${publicStyle(id,slot,key)}" data-action="open-building" data-slot="${slot}" data-building="${key}">
     ${sitePortrait(id,slot)}<b>${buildingName(id,slot)}${level?'<i class="facility-stars" aria-label="'+level+' 级">'+'★'.repeat(level)+'</i>':''}${work?' ✦':''}</b>
-    <span>${b.safe?'巡逻 '+patrolChance(id,slot)+'%':dailyTraffic(id,slot)+' 人/日'}</span><small>邻 ${numbers} 号</small>
+    <span>${b.safe?'巡逻 '+patrolChance(id,slot)+'%':dailyTraffic(id,slot)+' 人/日'}</span>${b.safe?'':gaugeHTML(dailyTraffic(id,slot))}<small>邻 ${numbers} 号</small>
   </button>`;
 }
 function doorHTML(door){
@@ -86,25 +51,26 @@ function doorHTML(door){
   const signal=issue||(crowd>=16?'竞争 −'+crowd+'%':'');
   const daily=dayQuote(shop,state.day,quote).daily;
   const short=daily<10000?'¥'+daily:'¥'+(daily/10000).toFixed(1)+'万';
+  const customers=shopCustomers(shop,daily);
   const title=door.number+'号 · '+b.name;
   return `<button class="lot trading${phase}${door.size==='large'?' large':''}${isFlagship(shop)?' flagship':''}${dualMaster(shop)?' master':''}" data-style="${storeStyle(shop)}" data-action="open-shop" data-id="${shop.id}" data-shop-biz="${b.id}" style="${pos};--tone:${b.color};--trim:${FACADES[storeStyle(shop)].trim};--wall:${FACADES[storeStyle(shop)].wall}" aria-label="${title} 每天 ${money(daily)} ${signal} ${FACADES[storeStyle(shop)].name} 专线 ${rank} 点">
     <span class="lot-id"><span>${door.number}号 · </span>${b.name}</span>
-    <span class="shopfront">${storefront(shop)}</span>
+    <span class="shopfront">${storefront(shop)}${patronsHTML(shop,customers)}</span>
     <b><span class="long-take">${shortMoney(daily)}/日</span><span class="short-take">${short}</span></b>
-    <small class="${signal?'attention':''}">${signal||'繁荣 '+Math.round(shop.prosperity)}<span>${rank?' · '+rank+'点':''}</span></small>
+    <small class="${signal?'attention':''}">${signal||'来客 '+customers}<span>${rank?' · '+rank+'点':''}</span></small>
   </button>`;
 }
 function mapHeadHTML(){
   const id=activeStreet(),st=streetLayout(id);
   const f=fameTierFor(streetFame());
   return `<div class="map-title-wrap"><h2>${st.name}<span class="count-pill">${streetShops().length}/${st.doors.length} 在营</span></h2>
-    <span class="map-sub">${st.area} · ${Object.keys(st.slots).length} 处地标 · ${f.name} · 客流 ${fmt(totalFootTraffic())} 人</span></div>
+    <span class="map-sub">${st.area} · ${Object.keys(st.slots).length} 处地标 · ${f.name}</span></div>
     <div class="map-legend"><div class="today-box"><span>本街上日</span><b>${shortMoney(state.streets[id].todayRevenue)}</b></div>
     <button class="btn tiny cream" data-action="zoom" aria-label="切换地图大小">${state.ui.zoom?'缩小':'放大'}</button>
     <button class="btn tiny teal" data-action="renewals">翻新</button>
     <button class="btn tiny cream" data-action="next-vacancy">找空铺</button>
     <button class="btn tiny ${state.streets[id].expanded?'cream':'gold'}" data-action="street-expansion" data-street="${id}">${state.streets[id].expanded?'扩建区':'扩建'}</button>
-    <button class="btn tiny" data-action="city">城市地图</button></div>`;
+    <button class="btn tiny" data-action="city">城市地图</button></div>${flowStripHTML()}`;
 }
 // 待建街坊占着真实位置，点开就是开发计划。
 function waitingHTML(slot){
