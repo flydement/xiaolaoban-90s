@@ -2,7 +2,13 @@ import {test} from './harness.mjs';
 
 test(function officeTest(){
   state=newState();
-  openOffice();assert(!modalOpen); // 店太少，账房不上门
+  // 新开局就能用：一家店没有时直接落在“开新店”。
+  assert(mapHeadHTML().includes('data-action="office"')&&tabHomeHTML().includes('office-link'));
+  openOffice();assert(modalOpen);assert.equal(office.view,'open');closeModal();
+  const first=officePlan({...newOffice(),view:'open',share:.85});
+  assert(first.steps>0&&first.cost<=state.cash);
+  assert(approveOffice(first.cost,first.steps,{...newOffice(),view:'open',share:.85}));
+  assert.equal(state.shops.length,first.steps);office=newOffice();
   startTour();if(modalOpen) closeModal();
   assert(state.shops.length>30);
   state.cash=6e6;

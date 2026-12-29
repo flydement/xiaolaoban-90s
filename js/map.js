@@ -71,6 +71,7 @@ function mapHeadHTML(){
     <span class="map-sub">${st.area} · ${Object.keys(st.slots).length} 处地标 · ${f.name}</span></div>
     <div class="map-legend"><div class="today-box"><span>本街上日</span><b>${shortMoney(state.streets[id].todayRevenue)}</b></div>
     <button class="btn tiny cream" data-action="zoom" aria-label="切换地图大小">${state.ui.zoom?'缩小':'放大'}</button>
+    <button class="btn tiny green office-open" data-action="office">总账房</button>
     <button class="btn tiny teal" data-action="renewals">翻新</button>
     <button class="btn tiny cream" data-action="next-vacancy">找空铺</button>
     <button class="btn tiny ${state.streets[id].expanded?'cream':'gold'}" data-action="street-expansion" data-street="${id}">${state.streets[id].expanded?'扩建区':'扩建'}</button>

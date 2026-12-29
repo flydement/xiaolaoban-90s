@@ -3,7 +3,7 @@
 /* 总账房：一次办完各店的升级、改装、招人培训、买铺，全城换装，空铺开店。
    价格和门槛都沿用店内单次操作的规则，这里只负责挑先后、合并成一张单子。
    账本的走势图和店铺排行也在这里。 */
-const OFFICE_SHOPS=4,OFFICE_PAYBACK=240;
+const OFFICE_PAYBACK=240;
 const OFFICE_VIEWS={grow:'升级置业',dress:'换装',open:'开新店',renew:'老店转型'};
 const OFFICE_SHARES=[[.25,'稳着来'],[.5,'拿一半'],[.85,'放手干']];
 const OFFICE_KINDS={base:'硬装设备',route:'专线',fit:'改装件',staff:'招人培训',door:'买下铺面'};
@@ -198,7 +198,7 @@ function setOffice(d){
   if(Object.hasOwn(RENEW_GROUPS,d.group||'')) office.group=d.group;
 }
 function openOffice(){
-  if(state.shops.length<OFFICE_SHOPS){ toast('开到 '+OFFICE_SHOPS+' 家店，账房先生才上门','warn'); return; }
+  if(!state.shops.length) office.view='open';
   const o=office,p=officePlan(o),{view}=o;
   const tabs=list=>`<div class="tabs shop-tabs">${list.map(([on,attr,label])=>`<button class="tab ${on?'active':''}" aria-pressed="${on}" data-action="office" ${attr}>${label}</button>`).join('')}</div>`;
   const chips=list=>`<div class="office-chips">${list.map(([on,attr,label])=>`<button class="${on?'on':''}" aria-pressed="${on}" data-action="office" ${attr}>${label}</button>`).join('')}</div>`;
@@ -212,7 +212,7 @@ function openOffice(){
     view==='grow'?p.steps?`${p.rows.length} 家店，共 ${p.steps} 项。`:o.skip.length===Object.keys(OFFICE_KINDS).length?'上面至少选一类。':'这笔预算里没有合适的升级。换个预算，或者去开新店。':
     view==='dress'?p.steps?`${p.steps} 处换上「${FACADES[p.style].name}」（${FACADES[p.style].brief}流水 +${FACADES[p.style].rate}%）。${p.steps<p.total?'预算只够换这些，还差 '+(p.total-p.steps)+' 处。':''}`:p.total?'预算不够换一处。':'都已经是这一款了。':
     view==='renew'?p.steps?`${p.steps} 家老店改做新行当，硬装、设备、员工和 4 级以内的专线都留下。${p.steps<p.total?'预算只够改这些，还差 '+(p.total-p.steps)+' 家。':''}`:p.total?'预算不够改一家。':'眼下没有走下坡的行当。新行当从 1998 年起陆续上市。':
-    p.steps?`${p.total} 间空铺，挑出 ${p.steps} 间开店。每家先配一名店员，开完可以回「升级置业」补齐。`:p.total?'剩下的空铺没有 '+OFFICE_PAYBACK+' 天内能回本的生意。':'没有能开的空铺。去扩建街坊或入驻新街。';
+    p.steps?`${p.total} 间空铺，挑出 ${p.steps} 间开店。每家先配一名店员，开完可以回「升级置业」补齐。`:p.total&&!p.budget?'':p.total?'剩下的空铺没有 '+OFFICE_PAYBACK+' 天内能回本的生意。':'没有能开的空铺。去扩建街坊或入驻新街。';
   openModal(panelHead('总账房','资金 '+money(state.cash)+' · 本月待付 '+money(pendingBills())+'，已先留出')+
     tabs(Object.entries(OFFICE_VIEWS).map(([k,label])=>[k===view,`data-view="${k}"`,label]))+
     chips([[o.scope==='street','data-scope="street"',STREETS[activeStreet()].name],[o.scope==='city','data-scope="city"','全城'],
@@ -228,7 +228,6 @@ function openOffice(){
       renew:'老行当到年份会从街上消失。提前转型，花新店造价的 45%；拖到收场那天，也可以不花钱只换招牌，但设备和专线要从头来。'}[view]}</p>`,'office');
 }
 function officeLink(){
-  if(state.shops.length<OFFICE_SHOPS) return '';
   return '<button class="btn gold wide office-link" data-action="office">总账房 · 一键升级、换装、开店 ›</button>';
 }
 

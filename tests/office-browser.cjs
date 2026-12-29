@@ -14,7 +14,7 @@ const path=require('node:path');
     return page;
   };
   const page=await open({viewport:{width:1440,height:900}});
-  await page.click('.office-link');
+  await page.click('.office-open');
   // 三张单子各办一次：升级置业、换装、开新店。
   await page.click('[data-action="office"][data-share="0.25"]');
   await page.click('[data-action="office"][data-kind="door"]');
@@ -50,6 +50,8 @@ const path=require('node:path');
 
   for(const [width,height] of [[320,568],[390,844],[844,390]]){
     const phone=await open({viewport:{width,height},hasTouch:true,isMobile:true});
+    const entry=await phone.locator('.office-open:visible,.office-link:visible').first().boundingBox();
+    assert(entry&&entry.x>=0&&entry.x+entry.width<=width&&entry.y+entry.height<=height,'首屏就能看到总账房 '+width+JSON.stringify(entry));
     const cdp=await phone.context().newCDPSession(phone);
     const touch=(type,x,y)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:type==='touchEnd'?[]:[{x,y}]});
     await phone.evaluate(()=>{ document.querySelector('.map-scroll').scrollIntoView({block:'center'});centerMap(.5,.5);
