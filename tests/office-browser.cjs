@@ -20,12 +20,15 @@ const path=require('node:path');
   await page.click('[data-action="office"][data-kind="door"]');
   assert.equal(await page.getAttribute('[data-action="office"][data-kind="door"]','aria-pressed'),'false');
   for(const view of ['grow','dress','open','mix']){
+    // 试玩存档不扎堆，先把一条街的小铺都换成小卖部。
+    if(view==='mix') await page.evaluate(()=>{ for(const s of streetShops()) if(s.size==='small') Object.assign(s,switched(s,'xiaomaibu'));render(); });
     await page.click(`[data-action="office"][data-view="${view}"]`);
     const cash=await page.evaluate(()=>state.cash),price=Number(await page.getAttribute('[data-action="do-office"]','data-price'));
     assert(price>0,view);
     await page.click('[data-action="do-office"]');
     assert.equal(await page.evaluate(()=>state.cash),cash-price,view);
   }
+  assert(await page.evaluate(()=>!crowdedShops(activeStreet()).length&&document.querySelector('[data-action="do-office"]').disabled));
   await page.click('.modal-actions [data-action="close-modal"]');
   await page.evaluate(()=>{ state.monthly=[9,-4,6,3].map((n,i)=>({label:'1998年'+(6-i)+'月',rev:90000,exp:90000-n*1000,profit:n*1000}));state.ui.tab='report';render(); });
   await page.hover('.profit-chart button:nth-child(3)');
