@@ -178,7 +178,7 @@ function roadArt(plan,paved,leaf,shade){
   }
   return art;
 }
-function groundArt(id,phase,month,buildingAt,look=phase===3?2:0,year=1992){
+function groundArt(id,phase,month,buildingAt,look=STREET_LAYOUTS[id][phase].slots.W?2:0,year=1992){
   const plan=STREET_PLANS[id],leaf=LEAF[seasonOf(month)],u=n=>(n-1)*CELL;
   const layout=STREET_LAYOUTS[id][phase],open=new Set(Object.keys(layout.slots));
   const box=(r,pad=0)=>[u(r[0])-pad,u(r[1])-pad,r[2]*CELL+2*pad,r[3]*CELL+2*pad];

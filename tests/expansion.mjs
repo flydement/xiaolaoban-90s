@@ -33,7 +33,7 @@ test(function mapPlans(){
     assert(hasOpenDoor(outer));
     assert.equal(streetLayout(id).phase,1);
     assert(totalFootTraffic(id,20)>prior);
-    assert.equal((mapGridHTML().match(/class="raw-land/g)||[]).length,2);
+    assert.equal((mapGridHTML().match(/class="raw-land/g)||[]).length,5);
     assert(mapGridHTML().includes('data-door="'+outer.id+'"'));
     assert(Object.entries(base.blocks).every(([k,v])=>streetLayout(id).blocks[k]===v));
     buildShop(outer.id,'xiaomaibu');closeModal();

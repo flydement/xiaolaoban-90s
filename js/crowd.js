@@ -14,7 +14,8 @@ const CROWD_KIND={
   factory:'worker',workshop:'worker',yards:'worker',depot:'worker',canteen:'worker',logistics:'worker',
   rail:'traveller',bus:'traveller',hotel:'traveller',ferry:'traveller',terminal:'traveller',bridge:'traveller',
   market:'shopper',fish:'shopper',bazaar:'shopper',mall:'shopper',post:'shopper',
-  garden:'family',square:'family',pier:'family',venue:'family',cinema:'family',stadium:'family'
+  garden:'family',square:'family',pier:'family',venue:'family',cinema:'family',stadium:'family',
+  hospital:'resident',skyline:'clerk',techpark:'clerk',creative:'student',museum:'student',foodcourt:'worker',express:'worker',hyper:'shopper',theater:'family',sportpark:'family'
 };
 const CROWD_NAMES={pupil:'学生',student:'大学生',clerk:'上班族',worker:'工人',traveller:'旅客',shopper:'赶集客',family:'游人',resident:'街坊'};
 const COATS=['#c85a43','#3d6f8e','#2f7a62','#c0892f','#7a5aa0','#a8486a'];
@@ -180,7 +181,8 @@ function walkersHTML(){
     (year>=1994&&lanes[0].flat?vehicle('street-van',vanArt(),lanes[0],left(lanes[0]),true,.68,14,.12):'')+
     (works&&main.flat?vehicle('street-truck',truckArt(),main,right(main),false,.8,17,.88):'')+
     (linkRate(id)?vehicle('bus-sprite',main.flat?busArt():vehicleFromAbove(24,86,'#b73524'),main,right(main),false,.75,1,.6):'')+
-    (rail?strip('train-sprite',sprite(330,34,series(3,i=>`<g transform="translate(${i*110} 0) scale(1.7)">${coach(0,0,true)}</g>`)),rail,30):'')+
+    linesAt(id).filter(k=>TRANSIT_LINES[k].kind==='coach').map((k,i)=>vehicle('bus-sprite coach-line',main.flat?coachBusArt(railOf(k).lv,TRANSIT_LINES[k].color):vehicleFromAbove(24,86,TRANSIT_LINES[k].color),main,i%2?right(main):left(main),i%2===0,.8,11+i*13,.3+i*.35)).join('')+
+    (rail&&linesAt(id).some(k=>TRANSIT_LINES[k].kind==='hsr')?strip('train-sprite bullet-train',bulletTrainArt(),rail,9):rail?strip('train-sprite',sprite(330,34,series(3,i=>`<g transform="translate(${i*110} 0) scale(1.7)">${coach(0,0,true)}</g>`)),rail,30):'')+
     (river?strip('boat-sprite',sprite(120,48,'<g transform="scale(2)">'+artPath('M2 12h56l-9 11H12Z','#263e54')+rect(12,5,34,8,'#fff1c3')+rect(20,0,8,6,'#ac482d')+series(5,i=>rect(15+i*6,7,4,3,'#356076'))+'</g>'),river,52):'');
 }
 // 治安看得见：乱的街口蹲着几个穿花衬衫的，安稳的街有联防巡逻，整治期间停着边三轮。他们不算客流。
@@ -219,7 +221,7 @@ function streetFolk(id,roads){
 function series2(n,fn){ return Array.from({length:n},(_,i)=>fn(i)); }
 function walkersSignature(){
   const st=streetLayout(),d=getDate(state.day),wet=d.month>=6&&d.month<=8&&state.day%5<2;
-  return [st.id,st.phase,streetBuildings().join(),Math.round(totalFootTraffic()/100),linkRate(st.id),d.year,d.month,wet,shadyOn()?[orderOf(st.id)<34,orderOf(st.id)<42,orderOf(st.id)<50,orderOf(st.id)>=75,sweeping()].map(Number).join(''):''].join('|');
+  return [st.id,st.phase,streetBuildings().join(),Math.round(totalFootTraffic()/100),linkRate(st.id),linesAt(st.id).map(k=>k+railOf(k).lv).join(),d.year,d.month,wet,shadyOn()?[orderOf(st.id)<34,orderOf(st.id)<42,orderOf(st.id)<50,orderOf(st.id)>=75,sweeping()].map(Number).join(''):''].join('|');
 }
 
 /* 店里的客人：按当日流水和客单价折算，站在橱窗前。 */

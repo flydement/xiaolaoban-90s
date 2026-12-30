@@ -4,12 +4,12 @@
    买下拆迁权 → 选盖什么、怎么补偿 → 施工 → 开盘，按月卖房回款，或者留着收租。
    房价随年份涨跌，投入是真金白银，买贵了、卖急了都会亏。一次性收支只进现金，不算进店铺利润和升级。 */
 const REGIONS={
-  north:{name:'北郊乡',level:3,color:'#5f7d3a',cols:36,rows:26,area:'城北 · 菜地与果园',
+  north:{name:'北郊乡',short:'北郊',level:3,color:'#5f7d3a',cols:36,rows:26,area:'城北 · 菜地与果园',
     intro:'公交车到头还要再走两里地。菜地、果园、水库，六个村子，等着有人来谈。',
     roads:[[1,9,36,2],[12,1,2,26],[25,1,1,26],[1,18,36,1]],
     scenery:[['hills',1,1,11,8],['fields',14,1,11,8],['orchard',26,1,11,8],['fields',1,11,11,7],['pond',14,11,11,7],['fields',26,11,11,7],
       ['orchard',1,19,11,8],['fields',14,19,11,8],['fields',26,19,11,8]]},
-  east:{name:'江东滩',level:6,color:'#3b7286',cols:36,rows:26,area:'江东 · 滩涂与货场',
+  east:{name:'江东滩',short:'江东',level:6,color:'#3b7286',cols:36,rows:26,area:'江东 · 滩涂与货场',
     intro:'隔一条江，地价差三倍。都说桥一通就要翻身，六个村子的门口已经有人在量地。',
     roads:[[1,14,36,2],[18,6,2,18],[1,23,36,1]],
     scenery:[['river',1,1,36,5],['green',1,6,17,1],['green',20,6,17,1],['marsh',1,7,17,7],['fields',20,7,17,7],['fields',1,16,17,7],['marsh',20,16,17,7],
@@ -52,7 +52,7 @@ const LANDS=Object.fromEntries([
 // 七条街里的旧村也可以自己当开发商，落成后进同一本房产账。
 for(const [id,v] of Object.entries(VILLAGES)) LANDS['s-'+id]={id:'s-'+id,street:id,name:v.name,estate:v.estate,level:STREETS[id].level,homes:40,
   fee:round50(60000*Math.max(1,STREETS[id].level)**1.15),fit:'home',line:v.line};
-const landsOf=region=>REGIONS[region]?.firm?Object.values(FIRMS):Object.values(LANDS).filter(l=>l.region===region);
+const landsOf=region=>REGIONS[region]?.kit?REGIONS[region].kit.lots():Object.values(LANDS).filter(l=>l.region===region);
 
 /* 房价指数，1992 年为 100。九三年冲高，跟着调控回落，九八年房改以后一路往上。 */
 const HOUSE_INDEX={1992:100,1993:134,1994:104,1995:88,1996:82,1997:88,1998:104,1999:114,2000:124,2001:138,2002:154,2003:172,2004:196,2005:220};
@@ -101,7 +101,7 @@ function landPlan(id,product,deal){
 // 一套多少钱：按拆迁费定底价，再乘房价指数、对不对路和周边配套。
 function unitPrice(id,lot,day=state.day){
   const l=LANDS[id],p=PRODUCTS[lot.product],full=landUnits(l,{product:lot.product,deal:0});
-  const works=l.region?state.land.works[l.region]*WORKS_GAIN+builtIn(l.region,id)*2:0;
+  const works=l.region?state.land.works[l.region]*WORKS_GAIN+builtIn(l.region,id)*2+transitLand(l.region):0;
   return l.fee*LAND_MARGIN*p.value*(l.fit===lot.product?LAND_FIT:1)*houseIndex(day)/100*(1+works/100)/full;
 }
 function builtIn(region,except){ return landsOf(region).filter(l=>l.id!==except&&['open','sold'].includes(lotOf(l.id)?.stage)).length; }
@@ -164,7 +164,7 @@ function landMonth(){
     if(!lot.left) closeLot(id,lot);
   }
   state.land.last=sum;
-  if(sum){ logEvent('房产','本月回款 '+money(sum)+'：'+lines.join('，')+'。');toast('🏠 房产回款 '+money(sum),'ok'); }
+  if(sum){ logEvent('房产','本月回款 '+money(sum)+'：'+lines.join('，')+'。');}
 }
 // 一天最多问一件事，弹窗开着就顺延。
 function tickLand(){
@@ -257,20 +257,20 @@ Object.assign(SCENERY,{
 });
 const LOT_ART={home:'estate',shops:'shoprow',park:'factories'};
 function lotKind(id){
-  if(FIRMS[id]) return 'firm';
   const lot=lotOf(id);return !lot?'houses':lot.stage==='build'?'razed':LOT_ART[lot.product];
 }
 function regionSignature(){
   const r=activeRegion();
-  return [r,seasonOf(getDate(state.day).month),state.land.works[r],...landsOf(r).map(l=>FIRMS[l.id]?[firmOf(l.id)?.owner,firmOf(l.id)?.cap].join():lotKind(l.id))].join('|');
+  const kit=REGIONS[r].kit;
+  return [r,seasonOf(getDate(state.day).month),state.land.works[r],...landsOf(r).map(l=>kit?kit.sign(l):lotKind(l.id))].join('|');
 }
 function regionPicture(r){
   const plan=REGIONS[r],leaf=LEAF[seasonOf(getDate(state.day).month)],box=([x,y,w,h])=>[(x-1)*CELL,(y-1)*CELL,w*CELL,h*CELL];
   let art=rect(0,0,plan.cols*CELL,plan.rows*CELL,'#a9a45f');
   for(const [kind,...a] of plan.scenery) art+=SCENERY[kind](...box(a),leaf,getDate(state.day).year);
-  for(const l of landsOf(r)) art+=SCENERY[lotKind(l.id)](...box(l.rect),leaf,0,l.id);
+  for(const l of landsOf(r)) art+=SCENERY[plan.kit?plan.kit.art:lotKind(l.id)](...box(l.rect),leaf,0,l.id);
   // 柏油路是一级配套，没修之前都是土路。
-  art+=roadArt(plan,()=>plan.firm||state.land.works[r]>0,leaf,.55);
+  art+=roadArt(plan,()=>!!plan.kit||state.land.works[r]>0,leaf,.55);
   return pixelSVG(plan.cols*CELL,plan.rows*CELL,art,'ground-art');
 }
 function lotStatus(l){
@@ -280,13 +280,20 @@ function lotStatus(l){
   if(lot.stage==='sold') return '已清盘 · '+(lot.earned>=lot.paid?'净赚 ':'亏 ')+shortMoney(Math.abs(lot.earned-lot.paid));
   return (lot.mode==='rent'?'出租中 · ':'在售 · 剩 ')+lot.left+' '+p.unit;
 }
+function regionTile(l){
+  const kit=REGIONS[l.region].kit;
+  if(kit) return kit.tile(l);
+  const lot=lotOf(l.id);
+  return {cls:lot?lot.stage:state.level<l.level?'locked':'ready',name:lot&&lot.stage!=='build'?l.estate:l.name,status:lotStatus(l),action:'land',key:'land'};
+}
+function regionCount(r){ return REGIONS[r].kit?REGIONS[r].kit.count():landsOf(r).filter(l=>lotOf(l.id)).length+'/6 房产'; }
 function regionGridHTML(){
   const r=activeRegion();
   return landsOf(r).map(l=>{
-    const lot=lotOf(l.id),t=REGIONS[r].firm?firmTile(l):{cls:lot?lot.stage:state.level<l.level?'locked':'ready',name:lot&&lot.stage!=='build'?l.estate:l.name,status:lotStatus(l),action:'land',key:'land'};
+    const t=regionTile(l);
     return `<button class="village-land land-lot ${t.cls}" style="${blockPosition(l.rect)}" data-action="${t.action}" data-${t.key}="${l.id}">
       <b>${t.name}</b><span>${t.status}</span></button>`;
-  }).join('');
+  }).join('')+transitStopsHTML(r,REGIONS[r]);
 }
 function regionTraffic(){
   const plan=REGIONS[activeRegion()],flat=plan.roads.filter(r=>r[2]>r[3]);
@@ -295,7 +302,7 @@ function regionTraffic(){
 }
 function regionHeadHTML(){
   const r=activeRegion(),g=REGIONS[r],lots=landsOf(r);
-  if(g.firm) return firmHeadHTML(g);
+  if(g.kit) return g.kit.head(g);
   const t=indexWord(),works=state.land.works[r],busy=lots.filter(l=>lotOf(l.id)).length;
   return `<div class="map-title-wrap"><h2>${g.name}<span class="count-pill">${busy}/${lots.length} 已开发</span></h2><span class="map-sub">${g.area}</span></div>
     <div class="map-legend">${zoomHTML()}
@@ -305,18 +312,18 @@ function regionHeadHTML(){
     <div class="land-strip"><b>房价指数 ${houseIndex()}</b><em class="${t.gap>7?'up':t.gap<-7?'down':''}">${t.gap>7?'▲':t.gap<-7?'▼':'■'} ${t.word}</em><span>${t.news}</span></div>`;
 }
 function regionNav(r){
-  const g=REGIONS[r],tint={fields:'#a9a45f',orchard:'#8ea65a',hills:'#6f8a5a',pond:'#4a93a4',marsh:'#94975f',river:'#4a93a4',rail:'#7c6b56',green:'#8ea65a',yard:'#a9ba70'},lots=landsOf(r);
+  const g=REGIONS[r],tint={fields:'#a9a45f',orchard:'#8ea65a',hills:'#6f8a5a',pond:'#4a93a4',marsh:'#94975f',river:'#4a93a4',rail:'#7c6b56',green:'#8ea65a',yard:'#a9ba70',sea:'#2f7086',lakewater:'#4a96a0'},lots=landsOf(r);
   let art=rect(0,0,g.cols,g.rows,'#a9a45f');
   for(const [k,x,y,w,h] of g.scenery) art+=rect(x-1,y-1,w,h,tint[k]);
   for(const [x,y,w,h] of g.roads) art+=rect(x-1,y-1,w,h,'#58534a');
-  for(const l of lots){ const [x,y,w,h]=l.rect;art+=rect(x-1,y-1,w,h,l.kind?(firmOf(l.id)?.owner==='me'?'#ffd257':KINDS[l.kind].tone):{houses:'#d9c79a',razed:'#c98a4a'}[lotKind(l.id)]||'#ffd257'); }
+  for(const l of lots){ const [x,y,w,h]=l.rect;art+=rect(x-1,y-1,w,h,g.kit?g.kit.tone(l):{houses:'#d9c79a',razed:'#c98a4a'}[lotKind(l.id)]||'#ffd257'); }
   return `<nav id="map-nav" aria-label="村落快速定位"><button class="pan-view" data-action="pan" aria-label="小地图，点按移动视野" style="aspect-ratio:${g.cols}/${g.rows}">${pixelSVG(g.cols,g.rows,art,'mini-plan')}<i id="view-window"></i></button>
-    <div class="pan-list">${lots.map(l=>`<button class="pan-go" data-action="pan-land" data-land="${l.id}" style="--tone:${l.kind?KINDS[l.kind].tone:lotOf(l.id)?'#b0643f':g.color}">${l.name}</button>`).join('')}</div></nav>`;
+    <div class="pan-list">${lots.map(l=>`<button class="pan-go" data-action="pan-land" data-land="${l.id}" style="--tone:${g.kit?g.kit.tone(l):lotOf(l.id)?'#b0643f':g.color}">${l.name}</button>`).join('')}</div></nav>`;
 }
 function regionTabs(){
   const here=activeRegion();
-  return REGION_IDS.map(r=>`<button class="street-tab region-tab ${r===here?'here':''}" data-action="region" data-region="${r}" style="--street:${REGIONS[r].color}">
-    <b>${REGIONS[r].name}</b><small>${state.level<REGIONS[r].level?REGIONS[r].level+' 级':REGIONS[r].firm?myFirms().length+'/9 企业':landsOf(r).filter(l=>lotOf(l.id)).length+'/6 房产'}</small></button>`).join('');
+  return REGION_IDS.map(r=>`<button class="street-tab region-tab ${r===here?'here':''}" data-action="region" data-region="${r}" aria-label="${REGIONS[r].name}" style="--street:${REGIONS[r].color}">
+    <b>${REGIONS[r].short}</b><small>${state.level<REGIONS[r].level?REGIONS[r].level+' 级':regionCount(r)}</small></button>`).join('');
 }
 
 /* 面板 */
@@ -376,17 +383,4 @@ function openWorks(region){
     `<div class="info-banner">每修一项，整片房价 +${WORKS_GAIN}%，在售和以后开盘的都算。片区里每建成一个楼盘，其他楼盘再涨 2%。</div>
     ${WORKS_NAMES.map((name,i)=>`<div class="shelf-row"><span><b>${i<n?'✓ ':''}${name}</b><small>${i<n?'已完成':i===n?money(cost):'先完成上一项'}</small></span></div>`).join('')}
     <div class="modal-actions"><button class="btn green" data-action="land-build-works" data-region="${region}" ${lock?'disabled':''}>${lock||WORKS_NAMES[n]+' · '+money(cost)}</button></div>`);
-}
-function firmHeadHTML(g){
-  const w=state.firms.warn,mine=myFirms().length,held=Object.values(state.firms.lots).length-mine;
-  return `<div class="map-title-wrap"><h2>${g.name}<span class="count-pill">${mine}/9 持股</span></h2><span class="map-sub">${g.area}</span></div>
-    <div class="map-legend">${zoomHTML()}
-    <button class="btn tiny green" data-action="firm-book">实业账</button>
-    <button class="btn tiny" data-action="go-street" data-street="${activeStreet()}">回${STREETS[activeStreet()].name}</button></div>
-    <div class="land-strip">${w?`<b>${RIVALS[w.rival].name}盯上了${FIRMS[w.id].name}</b><span>还有 ${Math.max(0,w.until-state.day)} 天签约，想要就先竞标。</span>`:`<b>对手已拿下 ${held} 家</b><span>${g.intro}</span>`}</div>`;
-}
-function landLink(){
-  const n=Object.values(state.land.lots),busy=n.filter(x=>x.stage!=='sold').length;
-  return `<button class="btn cream wide land-link" data-action="land-book">房产账 · ${busy?busy+' 个楼盘在手，上月回款 '+shortMoney(state.land.last):'投资拆迁，盖楼卖房'} ›</button>
-    <button class="btn cream wide land-link" data-action="firm-book">实业账 · ${myFirms().length?myFirms().length+' 家企业，上月分红 '+shortMoney(state.firms.last):'竞标入股，按月分红'} ›</button>`;
 }

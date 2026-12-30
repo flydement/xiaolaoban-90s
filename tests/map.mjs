@@ -16,7 +16,7 @@ test(function cityPlanning(){
     };
     for(const road of plan.roads) put('road',...road);
     for(const [kind,...area] of plan.scenery){ assert(SCENERY[kind],kind);put(kind,...area); }
-    const final=STREET_LAYOUTS[id][2];
+    const final=STREET_LAYOUTS[id][4];
     for(const [key,rect] of Object.entries(final.blocks)) put(key,...rect);
     for(const slot of Object.keys(plan.blocks)){
       const [x,y,w,h]=blockBounds(plan,slot);
@@ -46,14 +46,14 @@ test(function cityPlanning(){
       assert(x>=1 && x+1<=plan.cols && y>=1 && y<=plan.rows);
     }
     signatures.add(JSON.stringify(plan.roads));
-    for(const [phase,waiting] of [[0,4],[1,2],[2,0]]){
+    for(const [phase,waiting] of [[0,7],[1,5],[2,3],[3,3],[4,0],[5,0]]){
       assert.equal(STREET_LAYOUTS[id][phase].waiting.length,waiting);
       const art=groundArt(id,phase,8,slot=>final.slots[slot]);
       assert(!/NaN|undefined/.test(art),id+' 底图坐标异常');
     }
   }
   assert.equal(signatures.size,STREET_IDS.length,'每条街的路网各不相同');
-  console.log('PASS 七街总平面：无空洞重叠、路网连通、284 间铺面间间临街、出口互通');
+  console.log('PASS 七街总平面：无空洞重叠、路网连通、387 间铺面间间临街、出口互通');
 });
 
 test(function streetLife(){

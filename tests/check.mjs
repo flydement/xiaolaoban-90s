@@ -1,6 +1,6 @@
 import {readData} from './harness.mjs';
 const D = readData('LEVELS','STREETS','FAME_TIERS','SIZE_TYPES','ROLE_BASE','BUILDINGS','BIZ','DOORS','DOOR_SLOT',
-  'STREET_EXPANSION','EXPANSION_DOORS','STREET_BELTS','BELT_DOORS','VILLAGE_DOORS','CITY_DOOR_COUNT','RANDOM_FADS','ROLE_POOL');
+  'STREET_EXPANSION','EXPANSION_DOORS','STREET_BELTS','BELT_DOORS','VILLAGE_DOORS','THIRD_DOORS','CITY_DOOR_COUNT','RANDOM_FADS','ROLE_POOL');
 
 const errors = [];
 function assert(cond, msg){ if(!cond) errors.push(msg); }
@@ -28,7 +28,7 @@ for (const b of biz) {
   if (b.special) assert(!!D.ROLE_BASE[b.special], `${b.name} 特殊岗位 ${b.special} 不在 ROLE_BASE`);
 }
 
-const doorIds = new Set([...D.DOORS,...D.EXPANSION_DOORS,...D.BELT_DOORS,...D.VILLAGE_DOORS].map(d => d.id));
+const doorIds = new Set([...D.DOORS,...D.EXPANSION_DOORS,...D.BELT_DOORS,...D.VILLAGE_DOORS,...D.THIRD_DOORS].map(d => d.id));
 assert(doorIds.size === D.CITY_DOOR_COUNT, '门面 id 重复');
 for (const d of D.DOORS) {
   assert(!!D.SIZE_TYPES[d.size], `门面 ${d.name} 规格未定义`);
@@ -36,7 +36,7 @@ for (const d of D.DOORS) {
 }
 for (const id of Object.keys(D.DOOR_SLOT)) assert(doorIds.has(id), `DOOR_SLOT 指向不存在的门面 ${id}`);
 assert(D.DOORS.some(d => d.size === 'small') && D.DOORS.some(d => d.size === 'medium') && D.DOORS.some(d => d.size === 'large'), '门面规格不全');
-assert(D.DOORS.length === 120 && D.EXPANSION_DOORS.length===67 && D.BELT_DOORS.length===81 && D.VILLAGE_DOORS.length===16 && D.CITY_DOOR_COUNT===284 && Object.keys(D.STREETS).length === 7, '城市门面数量不符');
+assert(D.DOORS.length === 120 && D.EXPANSION_DOORS.length===67 && D.BELT_DOORS.length===81 && D.VILLAGE_DOORS.length===16 && D.THIRD_DOORS.length===103 && D.CITY_DOOR_COUNT===387 && Object.keys(D.STREETS).length === 7, '城市门面数量不符');
 for(const st of Object.values(D.STREETS)){
   assert(st.doors.some(d=>d.size==='large'),st.name+' 缺整栋');
   const ex=D.STREET_EXPANSION[st.id];

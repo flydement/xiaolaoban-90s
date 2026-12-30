@@ -331,7 +331,7 @@ function shopStaffHTML(shop){
 function shopLedgerHTML(shop,f){
   const ctx=quoteContext(shop), q=dayQuote(shop,state.day,ctx);
   const sourceNames=ctx.buildings.filter(k=>ctx.b.adapt[k]).map(k=>BUILDINGS[k].name).join('、');
-  const items=[['专线',q.craft],['店铺外观',q.facade],['邻铺同款',ctx.match],['改装',q.fit],['后门与夜场',q.back],['街面治安',q.order],['共建',q.work],['人情',ctx.social],['分流',-ctx.network.competition],['连锁',ctx.network.chain],['招牌带客',ctx.network.referral],['巴士',q.link],['年代',q.era],['月度风潮',q.season],
+  const items=[['专线',q.craft],['店铺外观',q.facade],['邻铺同款',ctx.match],['改装',q.fit],['后门与夜场',q.back],['街面治安',q.order],['共建',q.work],['人情',ctx.social],['分流',-ctx.network.competition],['连锁',ctx.network.chain],['招牌带客',ctx.network.referral],['巴士',q.link],['沿线交通',q.transit],['年代',q.era],['月度风潮',q.season],
     ['事件',Math.round(100*(q.event-1))],['外街供货省进货费',ctx.network.supply]];
   const effects=items.filter(([,v])=>v).map(([label,n])=>`<span>${label} ${n>0?'+':''}${Number(n.toFixed(1))}%</span>`).join('');
   return `<div class="receipt">${shop.partialLedger?'迁移后本月已收':'本月已收'} ${money(shop.monthRevenue)} · 已记进货 ${money(shop.monthStock)}

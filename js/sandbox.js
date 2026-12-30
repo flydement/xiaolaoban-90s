@@ -28,7 +28,7 @@ function startSandbox(mode,intro=false){
 function sandboxOpenAll(){
   for(const id of STREET_IDS){
     state.streets[id]??={...newStreet(),openedDay:state.day};
-    state.streets[id].expanded=true;state.streets[id].belt=true;
+    state.streets[id].expanded=true;state.streets[id].belt=true;state.streets[id].third=true;
     if(VILLAGES[id]) state.streets[id].village={stage:'done',plan:0,paid:0,day:state.day};
   }
 }
@@ -78,6 +78,11 @@ function sandboxAction(key){
     case 'cash':state.cash+=1000000;break;
     case 'level':sandboxTop();break;
     case 'roads':sandboxOpenAll();break;
+    case 'era':{
+      const year=getDate(state.day).year,next=[1997,2000,2003,2006].find(y=>y>year);
+      if(!next) return false;
+      state.day=(next-1992)*360-60;state.dayBooked=false;state.nextRandomDay=state.day+30;tickTransit();break;
+    }
     case 'fill':sandboxFill([activeStreet()]);break;
     case 'rivals':sandboxFill([activeStreet()],'same');break;
     case 'max-street':sandboxMax([activeStreet()]);break;
@@ -124,12 +129,12 @@ function openSandbox(){
   if(!sandboxOn())return;
   const id=activeStreet(),n=streetShops(id).length,all=state.shops.length;
   const controls=[
-    ['cash','增加 ¥100 万'],['level','老板升到最高级'],['roads','开七街及两期道路'],
+    ['cash','增加 ¥100 万'],['level','老板升到最高级'],['roads','开七街、三期和旧村'],['era','跳到下个年代（地铁/高铁）'],
     ['fill','本街空铺补齐'],['rivals','本街空铺布置同业'],['max-street','本街店铺设施拉满'],
     ['max-all','全城现有店铺设施拉满'],['stress','全城满铺满级压测'],
     ['incident','演练本街突发事件'],['site','推进本街地标改建'],['shady','演练本街世道事件'],['night','演练本街夜场事件'],['snapshot','设临时检查点'],['restore','恢复检查点']
   ].map(([key,title])=>'<button class="btn '+(key==='stress'?'gold':'cream')+'" data-action="sandbox-act" data-mode="'+key+'" '+
-    ((key==='site'&&!Object.keys(SITES[id]).some(k=>state.streets[id].sites[k]?.stage!=='done')||key==='restore'&&!tourReturn.checkpoint||key==='shady'&&!shadyOn()||key==='night'&&!nightClubs().some(s=>shopStreet(s)===id)||key==='incident'&&!state.streets[id].expanded)?'disabled':'')+'>'+title+'</button>').join('');
+    ((key==='era'&&getDate(state.day).year>=2006||key==='site'&&!Object.keys(SITES[id]).some(k=>state.streets[id].sites[k]?.stage!=='done')||key==='restore'&&!tourReturn.checkpoint||key==='shady'&&!shadyOn()||key==='night'&&!nightClubs().some(s=>shopStreet(s)===id)||key==='incident'&&!state.streets[id].expanded)?'disabled':'')+'>'+title+'</button>').join('');
   openModal(panelHead('沙盒控制台',STREETS[id].name+' · '+n+' 间在营 · 全城 '+all+' 间 · '+money(state.cash))+
     '<div class="info-banner">沙盒进度不会保存。拉满包括硬装、设备、双专线、员工和公共设施。满铺压测只补空铺，已开的店不会被替换。跨日仍会跑真实日结及事件。</div>'+
     '<div class="action-grid sandbox-controls">'+controls+'</div>'+

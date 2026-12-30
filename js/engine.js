@@ -71,7 +71,7 @@ function newState(){
     order:null,lastOrder:null,ordersDone:0,streetProjects:{},projectResults:{},
     candidates:makeCandidates(4),
     effects:[],flags:{},eventLog:[],monthly:[],
-    nextRandomDay:45,fameBuff:0,shady:newShady(),land:newLand(),firms:newFirms(),selectedShopId:null,
+    nextRandomDay:45,fameBuff:0,shady:newShady(),land:newLand(),firms:newFirms(),areas:newAreas(),port:newPort(),transit:newTransit(),honors:{},selectedShopId:null,
     closedCosts:0,ledgerVersion:1,ui:{tab:'home',street:FIRST_STREET,sound:false}
   };
 }
@@ -118,6 +118,7 @@ function normalizeState(s){
     st.openedDay=bounded(old?.openedDay,0,s.day);
     st.expanded=old?.expanded===true;
     st.belt=st.expanded && old?.belt===true;
+    st.third=st.belt && old?.third===true;
     st.village=readVillage(old?.village,id,st,s.day);
     st.sites=readSites(old?.sites,id,s.day);
     for(const slot of Object.keys(streetLayout(id,st).slots)){
@@ -139,6 +140,10 @@ function normalizeState(s){
   s.story=readStory(s);
   s.land=readLand(s.land,s);
   s.firms=readFirms(s.firms,s);
+  s.areas=readAreas(s.areas,s);
+  s.port=readPort(s.port,s);
+  s.transit=readTransit(s.transit,s);
+  s.honors=readHonors(s.honors);
   s.shady=readShady(s.shady,s);
   const l=s.link;
   s.link=l && STREET_IDS.includes(l.a) && STREET_IDS.includes(l.b) && streets[l.a] && streets[l.b] &&
@@ -385,13 +390,13 @@ function dayQuote(shop,day=state.day,ctx=quoteContext(shop),advert=1){
   const env=envIndex(shop,buildings,day,ctx.looks);
   const craft=routeTotals(shop,buildings,shops,day).rate;
   const work=workRate(shop,day,buildings);
-  const link=linkRate(id,day);
+  const link=linkRate(id,day),transit=transitRate(id);
   const era=eraRate(shop,day), season=seasonRate(shop,day), event=eventMult(shop,day);
   const fit=fitSales(shop,day,ctx,advert),facade=facadeRate(storeStyle(shop),day);
   const back=sideRate(shop)+nightRate(shop)+adultPull(shop),order=orderRate(id);
-  const market=1+(back+order+network.chain+network.referral+social+work+link+fit+facade+ctx.match+storySector(bizOf(shop).sector))/100;
+  const market=1+(back+order+network.chain+network.referral+social+work+link+transit+fit+facade+ctx.match+storySector(bizOf(shop).sector))/100;
   const daily=Math.round(base*env*(1+craft/100)*market*(1-network.competition/100)*event*advert*(1+(era+season)/100));
-  return {daily:Math.max(0,daily),env,craft,work,link,era,season,event,fit,facade,back,order};
+  return {daily:Math.max(0,daily),env,craft,work,link,era,season,event,fit,facade,back,order,transit};
 }
 function predictedDaily(shop,buildings,shops){
   return dayQuote(shop,state.day,quoteContext(shop,buildings,shops)).daily;
@@ -564,7 +569,7 @@ function advanceDay(){
   if(!state.dayBooked) processDay();
   state.dayBooked = false;
   state.day++;
-  if(state.day % 30 === 0){ settleMonth();landMonth();firmMonth(); }
+  if(state.day % 30 === 0){ settleMonth();investMonth(); }
   state.effects=activeEffects();
   if(state.link?.until<=state.day){
     logEvent('联动','联营巴士本期结束，可重新选择两街。');
@@ -584,6 +589,9 @@ function advanceDay(){
   tickShady();
   tickLand();
   tickFirms();
+  tickAreas();
+  tickPort();
+  tickTransit();
   if(!modalOpen) maybeRandomEvent();
   checkLevel();
   save();
@@ -834,6 +842,10 @@ function resolveEvent(choice){
     settleHoldout(evt.scene,choice);
   } else if(evt.id==='firm'){
     settleFirmScene(evt.scene,choice);
+  } else if(evt.id==='area'){
+    settleArea(evt.scene,choice);
+  } else if(evt.id==='storm'){
+    settleStorm(evt.scene,choice);
   } else if(evt.id==='opening'){
     setSale(evt.scene,choice);
   } else if(evt.id==='village'){
@@ -859,6 +871,8 @@ function restoreDecision(){
     case 'site-done': if(presentSiteDone(...String(d.scene).split(':'))) return;break;
     case 'holdout': if(presentHoldout(d.scene)) return;break;
     case 'firm': if(presentFirmScene(d.scene)) return;break;
+    case 'area': if(presentArea(d.scene)) return;break;
+    case 'storm': if(presentStorm(d.scene)) return;break;
     case 'opening': if(presentOpening(d.scene)) return;break;
     case 'village': if(presentVillage(d.scene)) return;break;
     case 'village-done': if(presentVillageDone(d.scene)) return;break;

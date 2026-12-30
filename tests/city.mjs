@@ -25,7 +25,7 @@ test(function trading(){
   for(const id of STREET_IDS){
     assert(selectStreet(id));
     const st=STREETS[id];
-    assert.equal((mapGridHTML().match(/class="raw-land/g)||[]).length,4);
+    assert.equal((mapGridHTML().match(/class="raw-land/g)||[]).length,7);
     for(const slot of Object.keys(st.slots)){
       const key=st.slots[slot];
       for(const index of [0,1]){

@@ -21,7 +21,7 @@ function gaugeHTML(people){
 }
 function phaseClass(slot){
   if(slot==='W') return ' annex-plot village-plot';
-  return PHASE_SLOTS[2].includes(slot)?' annex-plot belt-plot':PHASE_SLOTS[1].includes(slot)?' annex-plot':'';
+  return PHASE_SLOTS[2].includes(slot)||PHASE_SLOTS[3].includes(slot)?' annex-plot belt-plot':PHASE_SLOTS[1].includes(slot)?' annex-plot':'';
 }
 function mapBuildingHTML(slot){
   const id=activeStreet(),st=streetLayout(id),key=slotBuilding(id,slot),b=BUILDINGS[key];
@@ -80,15 +80,15 @@ function mapHeadHTML(){
     <button class="btn tiny green office-open" data-action="office">总账房</button>
     <button class="btn tiny teal" data-action="renewals">翻新</button>
     <button class="btn tiny cream" data-action="next-vacancy">找空铺</button>
-    <button class="btn tiny ${state.streets[id].expanded?'cream':'gold'}" data-action="street-expansion" data-street="${id}">${state.streets[id].expanded?'扩建区':'扩建'}</button>
+    <button class="btn tiny ${nextPhase(id)?'gold':'cream'}" data-action="street-expansion" data-street="${id}">${nextPhase(id)?'扩建'+'一二三'[nextPhase(id)-1]+'期':'扩建区'}</button>
     <button class="btn tiny" data-action="city">城市地图</button></div>${flowStripHTML()}`;
 }
 // 待建街坊占着真实位置，点开就是开发计划。
 function waitingHTML(slot){
-  const id=activeStreet(),second=PHASE_SLOTS[2].includes(slot),plan=second?STREET_BELTS[id]:STREET_EXPANSION[id];
+  const id=activeStreet(),step=PHASE_SLOTS.findIndex(p=>p?.includes(slot)),plan=[,STREET_EXPANSION,STREET_BELTS,STREET_THIRDS][step][id];
   const name=BUILDINGS[plan.slots[slot]].name;
   return `<button class="raw-land" style="${blockPosition(blockBounds(STREET_PLANS[id],slot))}" data-action="street-expansion" data-street="${id}" data-slot="${slot}">
-    <b>待建 · ${name}</b><span>${second?'二期 · ':'一期 · '}${plan.neighbors[slot].length} 间铺面</span><small>老板 ${plan.level} 级 · ${shortMoney(plan.fee)}</small></button>`;
+    <b>待建 · ${name}</b><span>${'一二三'[step-1]}期 · ${plan.neighbors[slot].length} 间铺面</span><small>老板 ${plan.level} 级 · ${shortMoney(plan.fee)}</small></button>`;
 }
 function exitHTML([to,x,y,arrow]){
   const st=STREETS[to];
@@ -97,7 +97,7 @@ function exitHTML([to,x,y,arrow]){
 function mapGridHTML(){
   const st=streetLayout();
   return Object.keys(st.slots).map(mapBuildingHTML).join('')+st.doors.map(doorHTML).join('')+
-    st.waiting.map(waitingHTML).join('')+villageHTML(st.id)+STREET_PLANS[st.id].exits.map(exitHTML).join('');
+    st.waiting.map(waitingHTML).join('')+villageHTML(st.id)+STREET_PLANS[st.id].exits.map(exitHTML).join('')+transitStopsHTML(st.id,STREET_PLANS[st.id]);
 }
 function openBuildingInfo(key,slot){
   const id=activeStreet(),st=streetLayout(id);
@@ -125,6 +125,7 @@ function openBuildingInfo(key,slot){
       <p>${b.safe?'巡逻队有机会在纠纷发生前赶到。巡逻概率最高 98%。':b.desc}</p>基础人流 ${b.traffic} · 建筑繁荣 ${b.bpros}</div></div>
       ${siteNoticeHTML(id,slot)}
       ${lookShortcut(renewalTarget(id,slot))}
+      <button class="btn gold wide" data-action="office" data-view="public" data-scope="street">本街固定建筑一键升级 ›</button>
       <div class="section-title">设施升级 · 独立于共建</div>
       <div class="upgrade-row"><div class="upgrade-info"><b>${FACILITY_STAGES[f.now]} · Lv.${f.now}/3</b><span>${facilityBenefit(key)}${siteMoving(id,slot)?'。改建时返还一半设施投入':''}</span></div>
       <button class="btn teal" data-action="facility" data-slot="${slot}" ${f.reason?'disabled':''}>${f.reason||('升至 '+FACILITY_STAGES[f.next]+' · '+money(f.cost))}</button></div>
@@ -145,7 +146,8 @@ function workConfirm(slot,index){
 }
 // 位置是占全城图的百分比；城区在中间偏左，外围是三片新区。
 const CITY_PINS={wutong:[16,67,'school'],station:[63,34,'rail'],mill:[16,34,'factory'],wharf:[59,68,'ferry'],plaza:[39,49,'office'],academy:[39,27,'college'],west:[39,70,'bank']};
-const REGION_PINS={north:[20,10],east:[45,92],zone:[87,52]};
+const REGION_PINS={north:[20,10],east:[45,92],zone:[87,52],lake:[14,92],port:[79,92],cbd:[70,9]};
+const REGION_JOBS={north:'拆迁开发',east:'拆迁开发',zone:'实业投资',lake:'度假建设',port:'远洋贸易',cbd:'高楼商圈'};
 function openCity(id=activeStreet()){
   if(!Object.hasOwn(STREETS,id)) return;
   const street=streetLayout(id);
@@ -169,8 +171,8 @@ function openCity(id=activeStreet()){
     }).join('');
   }
   const projects=state.level>=9?'<button class="btn tiny" data-action="monument">世纪工程 ›</button>':'';
-  openModal(panelHead('全城图','共 '+STREET_IDS.length+' 街 · 3 片新区 · '+CITY_DOOR_COUNT+' 个门面 · 资金 '+money(state.cash))+
-    `<div class="city-sheet"><div class="city-map">${cityPlan()}${pins}${REGION_IDS.map(r=>`<button data-action="region" data-region="${r}" class="city-pin region-pin" style="left:${REGION_PINS[r][0]}%;top:${REGION_PINS[r][1]}%;--tone:${REGIONS[r].color}"><b>${REGIONS[r].name}</b><small>${state.level<REGIONS[r].level?REGIONS[r].level+' 级':REGIONS[r].firm?'实业投资':'拆迁开发'}</small></button>`).join('')}</div>
+  openModal(panelHead('全城图','共 '+STREET_IDS.length+' 街 · 6 片新区 · '+CITY_DOOR_COUNT+' 个门面 · 资金 '+money(state.cash))+
+    `<div class="city-sheet"><div class="city-map">${cityPlan()}${transitNet()}${pins}${REGION_IDS.map(r=>`<button data-action="region" data-region="${r}" class="city-pin region-pin" style="left:${REGION_PINS[r][0]}%;top:${REGION_PINS[r][1]}%;--tone:${REGIONS[r].color}"><b>${REGIONS[r].name}</b><small>${state.level<REGIONS[r].level?REGIONS[r].level+' 级':REGION_JOBS[r]}</small></button>`).join('')}</div>
     <div class="city-detail" style="--accent:${street.color}">
       <div class="edition">${street.area}　${Object.keys(street.slots).length} 处地标　${street.doors.length} 铺</div>
       <h3>${street.name}</h3><p>${street.intro}</p>
@@ -179,10 +181,11 @@ function openCity(id=activeStreet()){
       ${open?`<button class="btn green wide" data-action="go-street" data-street="${id}">进入${street.name} ›</button><button class="btn cream wide" data-action="street-expansion" data-street="${id}">查看扩建区</button>`:
       `<button class="btn green wide" data-action="open-street" data-street="${id}" ${lock?'disabled':''}>${lock||'入驻 '+money(street.cost)}</button>`}
     </div></div>
+    <button class="btn green wide" data-action="transit">交通规划 · 大巴、地铁、高铁 ›</button>
     <div class="section-title">联营巴士 ${projects}</div>
     <div class="muted">两条营业街互送客流 60 天。双方流水各加 6%，对街每有一个行业再加 2%。同时只能开一条线。</div>
     <div class="modal-actions">${routes||'选择一条营业街，并在另一条街也开店，就能发车。'}</div>
-    <div class="section-title">城郊 · 拆迁开发与实业投资</div>
+    <div class="section-title">六片新区</div>
     <div class="land-picks">${REGION_IDS.map(r=>`<button class="land-pick" data-action="region" data-region="${r}"><b>${REGIONS[r].name}</b><small>${REGIONS[r].intro}</small></button>`).join('')}</div>
     <button class="btn cream wide" data-action="changes">街区变迁录 · 七街 14 处地标 ›</button>
     <div class="section-title">街道账本</div>
@@ -193,7 +196,7 @@ function openCity(id=activeStreet()){
 function openExpansion(id=activeStreet()){
   if(!Object.hasOwn(STREET_EXPANSION,id)) return;
   const p=expansionPlan(id),street=STREETS[id],done=state.streets[id]?.expanded;
-  const sources=p.sources.map(k=>BUILDINGS[k]),belt=beltPlan(id);
+  const sources=p.sources.map(k=>BUILDINGS[k]),belt=beltPlan(id),third=thirdPlan(id);
   openModal(panelHead(p.name,street.name+' · '+(done?'扩建完成':'街区开发计划'))+
     `<div class="info-banner">地图上两片待建地块平整通路，新开 ${p.doors.length} 间可经营门面和 2 处可升级的固定设施。旧铺位置不变。</div>
     <div class="path-grid">${sources.map(b=>`<div class="path-card"><h4>${b.icon} ${b.name}</h4><p>${b.group} · 基础客流 ${b.traffic} 人/日</p><p>${b.safe?'巡逻队有机会在纠纷发生前赶到。巡逻概率最高 98%。':b.desc}</p></div>`).join('')}</div>
@@ -204,7 +207,11 @@ function openExpansion(id=activeStreet()){
     <div class="section-title">二期 · 联络路街坊</div>
     <div class="info-banner">余下两片待建地块接通支路，新开 ${belt.doors.length} 间门面，并落成${Object.values(belt.slots).map(k=>BUILDINGS[k].name).join('、')}。</div>
     <p class="muted">一期完工 · 老板 ${belt.level} 级 · 本街 ${belt.shops} 家店 · ${money(belt.fee)}</p>
-    <button class="btn teal" data-action="${state.streets[id]?.belt?'focus-belt':'do-belt'}" data-street="${id}" ${belt.reason&&!state.streets[id]?.belt?'disabled':''}>${state.streets[id]?.belt?'定位联络路':belt.reason||'确认二期建设'}</button>`);
+    <button class="btn teal" data-action="${state.streets[id]?.belt?'focus-belt':'do-belt'}" data-street="${id}" ${belt.reason&&!state.streets[id]?.belt?'disabled':''}>${state.streets[id]?.belt?'定位联络路':belt.reason||'确认二期建设'}</button>
+    <div class="section-title">三期 · ${third.name}</div>
+    <div class="info-banner">地图往东再推一条街：新开 ${third.doors.length} 间门面，建${Object.values(third.slots).map(k=>BUILDINGS[k].name).join('、')}三处新年代地标，每天多约 ${fmt(Object.values(third.slots).reduce((n,k)=>n+BUILDINGS[k].traffic,0))} 人的客流。</div>
+    <p class="muted">二期完工 · 老板 ${third.level} 级 · 本街 ${third.shops} 家店 · ${money(third.fee)}</p>
+    <button class="btn gold" data-action="${state.streets[id]?.third?'focus-third':'do-third'}" data-street="${id}" ${third.reason&&!state.streets[id]?.third?'disabled':''}>${state.streets[id]?.third?'定位三期街坊':third.reason||'确认三期建设'}</button>`);
 }
 function facilityBenefit(key){
   return BUILDINGS[key].safe?'每级巡逻提前化解纠纷概率 +10 个百分点，本街知名度 +8':

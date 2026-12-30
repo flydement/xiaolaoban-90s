@@ -3,11 +3,10 @@
 /* 实业投资：城南开发区九家企业，国企改制、外企合资、民营和乡镇厂。
    竞标入股 → 按股份分红 → 扩产、技改、定经营路线 → 和三家对手抢市场，也可以高位转让。
    和房产一样只进现金，不影响店铺利润和升级。企业与资本均为虚构。 */
-REGIONS.zone={name:'城南开发区',level:5,color:'#8a5a2f',cols:40,rows:26,area:'开发区 · 工厂与合资企业',firm:true,
+REGIONS.zone={name:'城南开发区',short:'开发区',level:5,color:'#8a5a2f',cols:40,rows:26,area:'开发区 · 工厂与合资企业',
   intro:'国企在改制，外商在看地，民营老板揣着现金。九家企业公开招股，价高者得。',
   roads:[[1,9,40,2],[14,1,2,26],[27,1,1,26],[1,18,40,1]],
   scenery:[['yard',1,1,13,8],['yard',16,1,11,8],['yard',28,1,13,8],['yard',1,11,13,7],['yard',16,11,11,7],['yard',28,11,13,7],['yard',1,19,13,8],['yard',16,19,11,8],['yard',28,19,13,8]]};
-REGION_IDS.push('zone');
 
 const KINDS={
   state:{name:'国企改制',tone:'#a83a2e',note:'订单稳，老工人多。留用全员能加评分'},
@@ -196,7 +195,7 @@ function firmMonth(){
     f.share=Math.max(5,Math.min(75,Math.round((f.share+shareDrift(id,f))*10)/10));
   }
   state.cash+=sum;state.firms.earned+=sum;state.firms.last=sum;
-  if(sum){ logEvent('实业','本月分红 '+money(sum)+'：'+lines.join('，')+'。');toast('🏭 实业分红 '+money(sum),'ok'); }
+  if(sum){ logEvent('实业','本月分红 '+money(sum)+'：'+lines.join('，')+'。');}
 }
 function tickFirms(){
   const z=state.firms;
@@ -275,6 +274,12 @@ function firmTile(x){
   const f=firmOf(x.id),cls=f?(f.owner==='me'?'open':'rival'):state.level<x.level?'locked':'ready';
   return {cls,name:x.name,status:firmStatus(x),action:'firm',key:'firm'};
 }
+REGIONS.zone.kit={lots:()=>Object.values(FIRMS),art:'firm',paved:true,tile:firmTile,
+  sign:x=>[firmOf(x.id)?.owner,firmOf(x.id)?.cap].join(),tone:x=>firmOf(x.id)?.owner==='me'?'#ffd257':KINDS[x.kind].tone,count:()=>myFirms().length+'/9 企业',
+  head:g=>{
+    const w=state.firms.warn,held=Object.keys(state.firms.lots).length-myFirms().length;
+    return kitHead(g,'<button class="btn tiny green" data-action="firm-book">实业账</button>',w?`<b>${RIVALS[w.rival].name}盯上了${FIRMS[w.id].name}</b><span>还有 ${Math.max(0,w.until-state.day)} 天签约，想要就先竞标。</span>`:`<b>对手已拿下 ${held} 家</b><span>${g.intro}</span>`);
+  }};
 let bidDraft={id:'',stake:1,bid:1,kept:1};
 function openFirm(id,change){
   const x=FIRMS[id],f=firmOf(id);

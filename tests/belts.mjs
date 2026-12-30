@@ -23,7 +23,7 @@ test(function roadsAndOldSave(){
     assert.equal(st.phase,2);
     assert(Object.entries(legacyBlocks).every(([k,v])=>st.blocks[k]===v));
     assert.equal(Object.keys(st.blocks).length,st.doors.length+Object.keys(st.slots).length);
-    assert(!mapGridHTML().includes('raw-land'));
+    assert(!mapGridHTML().includes('二期 · '));
     const door=belt.doors[0];buildShop(door.id,'xiaomaibu');closeModal();
     assert(upgradeFacility(id,'U'));save();state=load();
     assert(hasOpenDoor(door)&&shopByDoor(door.id));
@@ -33,7 +33,7 @@ test(function roadsAndOldSave(){
     assert(!repaired.streets[id].belt&&!repaired.shops.some(s=>s.doorId===door.id));
   }
   assert.equal(streetKeys().length,7);
-  assert.equal(CITY_DOOR_COUNT,284);
+  assert.equal(CITY_DOOR_COUNT,387);
   console.log('PASS 七街二期道路和铺位无重叠、旧坐标不变、旧档不自动开二期');
 });
 
@@ -43,8 +43,8 @@ test(function sandboxFillAndTraffic(){
   tourReturn={mode:'sandbox'};
   state.day=2280;state.level=10;state.cash=1e6;
   sandboxOpenAll(); sandboxFill(streetKeys());
-  assert.equal(state.shops.length,284);
-  assert.equal(new Set(state.shops.map(s=>s.doorId)).size,284);
+  assert.equal(state.shops.length,387);
+  assert.equal(new Set(state.shops.map(s=>s.doorId)).size,387);
   sandboxMax(streetKeys());
   assert(state.shops.every(s=>s.hard===5&&s.equip===5&&dualMaster(s)&&staffInfo(s).full&&staffInfo(s).specialOk));
   assert(streetKeys().every(id=>facilityLevel(id,'U')===3));

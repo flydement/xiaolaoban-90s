@@ -244,7 +244,7 @@ function tabHomeHTML(){
   const next=STREET_IDS.find(k=>!state.streets[k] && STREETS[k].level<=state.level);
   const pending=pendingLetters(),p=pending.find(k=>state.mail[k].status==='active')||pending[0];
   const contest=streetContest();
-  return `${storyCardHTML()}${officeLink()}${landLink()}${shadyCardHTML()}${pagerFace()}
+  return `${storyCardHTML()}${officeLink()}${investLink()}${shadyCardHTML()}${pagerFace()}
     ${p?storyRow(p):''}
     <div class="action-grid shortcuts">
       <button class="btn cream" data-action="city">${counterIcon('city')}全城图</button>
@@ -284,7 +284,7 @@ function tabReportHTMLNow(){
       <div class="sum-cell"><span>在营店铺</span><b>${state.shops.length} / ${Object.keys(state.streets).reduce((sum,id)=>sum+streetLayout(id).doors.length,0)}</b></div>
     </div>
     <div class="receipt">本月已收 <b>${money(state.monthRevenue)}</b><br>固定费用和已记进货 <b>${money(costs)}</b></div>
-    ${officeLink()}${landLink()}${profitChartHTML()}
+    ${officeLink()}${investLink()}${profitChartHTML()}
     ${masterLink()}<h4>按街查看 · 本月已收 / 上月利润</h4>
     ${streetKeys().map(k=>`<button class="store-line" data-action="go-street" data-street="${k}"><b>${STREETS[k].name}</b><span>${shortMoney(state.streets[k].monthRevenue)} / ${state.streets[k].lastProfit==null?'—':shortMoney(state.streets[k].lastProfit)} ›</span></button>`).join('')}
     ${ledgerHTML()}
@@ -308,11 +308,16 @@ function tabHelpHTML(){
       <li>每店专线 12 点，两条各 6 级，开业当天就能连升。3、4 级需对应硬装或设备达到 1、2 级，4 级起需满员，5 级起需专业岗位。两条线都能带客，每条给本街搭档 +12%，收到的加成最多 +24%。双 6 级专线月费八折，撤回一级返还 35%。</li>
       <li>店面页可定价，硬装、设备各 5 级。前店与后场各选 1 件行业改装，随硬装、设备在 1、3、5 级升档，买过可以免费换回。</li>
       <li>梧桐街、站前街、沿江路、职校南街边上有成片平房。二期扩建通车后可以拆迁：平房盖成小区，腾出的地开成临街铺面。点地图上的旧村就能拿主意，不想拆也可以一直留着。</li>
+      <li>南湖度假区（4 级）和东站新城（8 级）是空地，盖什么自己定。看地段、季节和邻居：喜欢挨着的加收入，冤家减收入，凑齐一套搭配全区都涨。还能定价、办活动、一键扩建。</li>
+      <li>每条街能扩建三期。三期把地图往东再推一条街，新开十几间铺面和三处新年代地标。地图顶上的「扩建」按钮会写明下一期。</li>
+      <li>交通跟着年代走：大巴一开始就能跑，地铁 1997 年起批，高铁 2003 年起批。沿线店铺、新区和楼盘一起涨，每月还有票款。在「经营」或全城图打开「交通规划」。地铁通车会抢走大巴的客人，把大巴改成接驳车就好。</li>
+      <li>临江新港（7 级）先修泊位，再选货物和航线发船。进价今天就知道，卖价要到岸才知道。买了保险不怕风浪，跑顺的线可以设成定期航线。</li>
+      <li>「投资总览」里有六片新区的账和十二面锦旗。</li>
       <li>街道栏里还有北郊乡和江东滩。那里的村子可以投资拆迁：选盖住宅、商业街还是工业园，再选怎么补偿村民，建成后按月卖房回款，或者留着收租。房价 1993 年冲高、1996 年见底、1998 年以后一路上涨，低点拿地、高点卖房最划算。</li>
-      <li>街道栏最后一格是城南开发区，九家企业公开招股。国企、民营、外企各有脾气，国资公司、外资和瑞丰实业会同场抬价。控股以后可以扩产、技改、定路线，跟对手抢份额；每月按股份分红，也能高位转让。</li>
+      <li>街道栏里的开发区就是城南开发区，九家企业公开招股。国企、民营、外企各有脾气，国资公司、外资和瑞丰实业会同场抬价。控股以后可以扩产、技改、定路线，跟对手抢份额；每月按股份分红，也能高位转让。</li>
       <li>地图上方的 − ＋ （键盘 + −）可以放大缩小。缩到整条街都在眼前以后再点一次 −，就是全城图。</li>
       <li>行当会过时。1998 年起新行当陆续上市，录像厅、卡带铺、街机厅、传呼台等老行当先走下坡，到年份的元旦从街上收场。可以在店里或总账房提前转型，保留硬装、设备、员工和 4 级以内的专线；收场那天也能不花钱只换招牌，但设备和专线要从头来。</li>
-      <li>「总账房」在地图顶上，经营页和账本里也有入口。一键升级硬装设备和专线、装改装件、招人培训、买铺，也能一键换装、一键开店。先留出月底要付的钱，再按你选的预算办。</li>
+      <li>「总账房」在地图顶上，经营页和账本里也有入口。一键升级硬装设备和专线、装改装件、招人培训、买铺，也能一键换装、一键开店，固定建筑的设施和共建也能一键升。先留出月底要付的钱，再按你选的预算办。</li>
       <li>地图点「翻新」或直接进店、点固定建筑。1992 至 2000 年每年上新，每栋每年首次翻新七五折。店铺与紧邻建筑外观同款可多收 4%，原装不参与。可逐栋翻新，也可在翻新册按组施工。</li>
       <li>年度评选全城只能交一次稿，可在奖金与 90 天头版推荐中二选一。12 月 30 日截稿，有奖可领时会暂停一次。</li>
       <li>每种生意首次双 6 级会进入城南名店录。以后换装、转行或拆铺，留影仍在；同行收录 1 种、3 种、全部时，改装件分别优惠 5%、10%、20%。</li>

@@ -4,9 +4,10 @@
    价格和门槛都沿用店内单次操作的规则，这里只负责挑先后、合并成一张单子。
    账本的走势图和店铺排行也在这里。 */
 const OFFICE_PAYBACK=240;
-const OFFICE_VIEWS={grow:'升级置业',dress:'换装',open:'开新店',renew:'老店转型'};
+const OFFICE_VIEWS={grow:'升级置业',public:'固定建筑',dress:'换装',open:'开新店',renew:'老店转型'};
 const OFFICE_SHARES=[[.25,'稳着来'],[.5,'拿一半'],[.85,'放手干']];
 const OFFICE_KINDS={base:'硬装设备',route:'专线',fit:'改装件',staff:'招人培训',door:'买下铺面'};
+const PUBLIC_KINDS={facility:'设施升级',work:'街坊共建'};
 const DOOR_LEVEL={small:2,medium:3,large:5},OPEN_LEVEL={small:1,medium:2,large:4};
 const newOffice=()=>({view:'grow',scope:'city',share:.5,full:false,skip:[],style:null,group:'all'});
 let office=newOffice();
@@ -161,7 +162,75 @@ function renewPlan(o){ return frozen(()=>{
     .sort((a,b)=>b.gain-a.gain).filter(r=>r.cost<=room&&((room-=r.cost),true));
   return {...officeTotals(budget,rows,rows.length),total:all.length};
 }); }
-function officePlan(o=office){ return o.view==='renew'?renewPlan(o):o.view==='dress'?dressPlan(o):o.view==='open'?openPlan(o):growPlan(o); }
+/* 固定建筑：设施 0→3 级、共建 0→3 级。先按“能给本街添几个百分点流水”排先后，
+   选完再把整条街按升级后的样子试算一遍，得出真正的月利变化。共建二选一时挑添得多的那项。 */
+const WORK_GUESS={workday:3.6,weekend:4.3,fair:3.6,summer:3.7,regular:2,safe:1,supply:1.5,rent:1};
+function publicSteps(id,slot,skip,take,share){
+  const list=[],flow=take.flow[slot]/take.total*100*.6;
+  if(!skip.includes('facility')){
+    const p=facilityPlan(id,slot);
+    if(p&&(!p.reason||p.reason==='资金不足')) list.push({id,slot,kind:'facility',cost:p.cost,level:p.next,gain:flow*.09*take.keep/100});
+  }
+  if(!skip.includes('work')){
+    const best=[0,1].map(i=>({i,p:workPlan(id,slot,i)})).filter(({p})=>p&&(!p.reason||p.reason==='资金不足'))
+      .map(({i,p})=>({id,slot,kind:'work',index:i,name:p.name,cost:p.cost,level:p.level,gain:(p.mode==='flow'?flow*.15:WORK_GUESS[p.mode]??9*(share[p.mode]||0))*take.keep/100}))
+      .sort((a,b)=>b.gain-a.gain)[0];
+    if(best) list.push(best);
+  }
+  return list;
+}
+function streetTake(id){
+  const shops=streetShops(id).filter(s=>!closedFor(s)),share={};
+  let keep=0,all=0;
+  for(const s of shops){ const n=dayQuote(s).daily*30;all+=n;keep+=n*(1-stockRate(s));share[bizOf(s).sector]=(share[bizOf(s).sector]||0)+n; }
+  for(const k of Object.keys(share)) share[k]/=all||1;
+  return {keep,share};
+}
+function publicProfit(id){ return frozen(()=>streetShops(id).filter(s=>!closedFor(s)).reduce((n,s)=>n+settledProfit(s),0)); }
+function recordPublic(st,step,building){
+  const book=step.kind==='facility'?st.facilities:st.works,old=book[step.slot];
+  book[step.slot]={building,level:step.level,paid:(old?.paid||0)+step.cost,...(step.kind==='work'?{index:step.index}:{})};
+}
+function publicPlan(o){
+  const budget=officeBudget(o.share),real=state.streets,cash=state.cash,ids=o.scope==='city'?streetKeys():[activeStreet()];
+  const picks=Object.fromEntries(ids.map(id=>[id,[]])),before={},rows=[];
+  let room=budget;
+  try{
+    state.streets={...real};
+    const pool=[];
+    for(const id of ids){
+      const slots=Object.keys(streetLayout(id).slots).filter(slot=>slotBuilding(id,slot)&&!siteMoving(id,slot));
+      const {keep,share}=frozen(()=>streetTake(id)),take={keep,total:totalFootTraffic(id),flow:Object.fromEntries(slots.map(s=>[s,dailyTraffic(id,s)]))};
+      state.streets[id]={...real[id],facilities:{...real[id].facilities},works:{...real[id].works}};
+      for(const slot of slots) pool.push({id,slot,next:()=>publicSteps(id,slot,o.skip,take,share)});
+    }
+    for(const x of pool) x.steps=x.next();
+    for(;;){
+      let best=null,from=null;
+      for(const x of pool) for(const s of x.steps){
+        if(s.cost>room||!o.full&&s.cost*30>s.gain*OFFICE_PAYBACK) continue;
+        if(!best||s.gain/s.cost>best.gain/best.cost){ best=s;from=x; }
+      }
+      if(!best) break;
+      room-=best.cost;picks[best.id].push(best);
+      recordPublic(state.streets[best.id],best,slotBuilding(best.id,best.slot));
+      from.steps=from.next();
+    }
+    for(const id of ids){
+      if(!picks[id].length) continue;
+      const after=publicProfit(id),now=state.streets[id];
+      state.streets[id]=real[id];
+      const gain=after-publicProfit(id);
+      state.streets[id]=now;
+      const spots=[...new Set(picks[id].map(s=>s.slot))],lvs=kind=>picks[id].filter(s=>s.kind===kind).length;
+      const detail=spots.slice(0,3).map(slot=>buildingName(id,slot)).join('、')+(spots.length>3?'等 '+spots.length+' 处':'')+' · '+
+        [lvs('facility')?'设施共升 '+lvs('facility')+' 级':'',lvs('work')?'共建共升 '+lvs('work')+' 级':''].filter(Boolean).join('，');
+      rows.push({id,steps:picks[id],name:STREETS[id].name,cost:picks[id].reduce((n,s)=>n+s.cost,0),gain,detail});
+    }
+  }finally{ state.streets=real;state.cash=cash; }
+  return {...officeTotals(budget,rows,rows.reduce((n,r)=>n+r.steps.length,0)),moving:ids.reduce((n,id)=>n+Object.keys(streetLayout(id).slots).filter(s=>siteMoving(id,s)).length,0)};
+}
+function officePlan(o=office){ return o.view==='public'?publicPlan(o):o.view==='renew'?renewPlan(o):o.view==='dress'?dressPlan(o):o.view==='open'?openPlan(o):growPlan(o); }
 
 // 确认时重新核算，账目和看到的那张单子对不上就不付钱。
 function approveOffice(cost,steps,o=office){
@@ -174,14 +243,15 @@ function approveOffice(cost,steps,o=office){
     for(const r of p.rows) placeShop(r.door,r.b);
   }else{
     state.cash-=p.cost;
-    if(o.view==='dress') for(const plan of p.rows.flatMap(r=>r.plans)) setFacade(plan);
+    if(o.view==='public'){ for(const r of p.rows) for(const s of r.steps) recordPublic(state.streets[r.id],s,slotBuilding(r.id,s.slot)); }
+    else if(o.view==='dress') for(const plan of p.rows.flatMap(r=>r.plans)) setFacade(plan);
     else for(const {shop,after} of p.rows){
       const {hard,equip,rented,tracks,fitouts}=after;
       Object.assign(shop,{hard,equip,rented,tracks:[...tracks],fitouts,staff:after.staff.map(p=>({...p,name:p.name||randName()}))});
       registerMaster(shop);
     }
   }
-  const what=o.view==='dress'?p.steps+' 处换上「'+FACADES[p.style].name+'」':o.view==='open'?'新开 '+p.steps+' 家店':o.view==='renew'?p.steps+' 家老店转型':p.rows.length+' 家店办了 '+p.steps+' 项升级置业';
+  const what=o.view==='public'?'固定建筑办了 '+p.steps+' 项升级':o.view==='dress'?p.steps+' 处换上「'+FACADES[p.style].name+'」':o.view==='open'?'新开 '+p.steps+' 家店':o.view==='renew'?p.steps+' 家老店转型':p.rows.length+' 家店办了 '+p.steps+' 项升级置业';
   logEvent('账房',where+what+'，花费 '+money(p.cost)+'。');
   toast('办妥 · '+what,'ok');
   playCue('coin');
@@ -193,7 +263,7 @@ function setOffice(d){
   if(['street','city'].includes(d.scope)) office.scope=d.scope;
   if(OFFICE_SHARES.some(([v])=>v===Number(d.share))) office.share=Number(d.share);
   if(d.full) office.full=d.full==='1';
-  if(Object.hasOwn(OFFICE_KINDS,d.kind||'')) office.skip=office.skip.includes(d.kind)?office.skip.filter(k=>k!==d.kind):[...office.skip,d.kind];
+  if(Object.hasOwn({...OFFICE_KINDS,...PUBLIC_KINDS},d.kind||'')) office.skip=office.skip.includes(d.kind)?office.skip.filter(k=>k!==d.kind):[...office.skip,d.kind];
   if(facadeAvailable(d.style)) office.style=d.style;
   if(Object.hasOwn(RENEW_GROUPS,d.group||'')) office.group=d.group;
 }
@@ -203,12 +273,14 @@ function openOffice(){
   const tabs=list=>`<div class="tabs shop-tabs">${list.map(([on,attr,label])=>`<button class="tab ${on?'active':''}" aria-pressed="${on}" data-action="office" ${attr}>${label}</button>`).join('')}</div>`;
   const chips=list=>`<div class="office-chips">${list.map(([on,attr,label])=>`<button class="${on?'on':''}" aria-pressed="${on}" data-action="office" ${attr}>${label}</button>`).join('')}</div>`;
   const back=(cost,gain)=>!cost?'不用本钱':gain>0?Math.max(1,Math.ceil(cost*30/gain))+' 天回本':'不回本';
-  const picks=view==='grow'?chips(Object.entries(OFFICE_KINDS).map(([k,label])=>[!o.skip.includes(k),`data-kind="${k}"`,label]))+
+  const kinds=view==='public'?PUBLIC_KINDS:OFFICE_KINDS;
+  const picks=['grow','public'].includes(view)?chips(Object.entries(kinds).map(([k,label])=>[!o.skip.includes(k),`data-kind="${k}"`,label]))+
       chips([[!o.full,'data-full="0"',OFFICE_PAYBACK+' 天内回本的'],[o.full,'data-full="1"','能升的全升满']]):
     view==='dress'?chips(facadeKeys.filter(k=>k!=='original'&&facadeAvailable(k)).map(k=>[k===p.style,`data-style="${k}"`,
       FACADES[k].name+(k===bestFacade()?' · 近月最旺':'')]))+chips(Object.entries(RENEW_GROUPS).map(([k,label])=>[k===o.group,`data-group="${k}"`,label])):'';
-  const verb={grow:'一键办理',dress:'一键换装',open:'一键开店',renew:'一键转型'}[view];
+  const verb={grow:'一键办理',public:'一键升级',dress:'一键换装',open:'一键开店',renew:'一键转型'}[view];
   const lead=!p.budget?'留出月底要付的钱，手头没有闲钱了。先营业几天再来。':
+    view==='public'?p.steps?`${p.rows.length} 条街的固定建筑，共 ${p.steps} 项。`:Object.keys(PUBLIC_KINDS).every(k=>o.skip.includes(k))?'上面至少选一类。':'这笔预算里没有合适的升级。可以加预算，或者选「能升的全升满」。':
     view==='grow'?p.steps?`${p.rows.length} 家店，共 ${p.steps} 项。`:o.skip.length===Object.keys(OFFICE_KINDS).length?'上面至少选一类。':'这笔预算里没有合适的升级。换个预算，或者去开新店。':
     view==='dress'?p.steps?`${p.steps} 处换上「${FACADES[p.style].name}」（${FACADES[p.style].brief}流水 +${FACADES[p.style].rate}%）。${p.steps<p.total?'预算只够换这些，还差 '+(p.total-p.steps)+' 处。':''}`:p.total?'预算不够换一处。':'都已经是这一款了。':
     view==='renew'?p.steps?`${p.steps} 家老店改做新行当，硬装、设备、员工和 4 级以内的专线都留下。${p.steps<p.total?'预算只够改这些，还差 '+(p.total-p.steps)+' 家。':''}`:p.total?'预算不够改一家。':'眼下没有走下坡的行当。新行当从 1998 年起陆续上市。':
@@ -222,13 +294,14 @@ function openOffice(){
       <button class="btn cream" data-action="close-modal">先不办</button></div>
     ${p.rows.map(r=>`<div class="upgrade-row office-row"><div class="upgrade-info"><b>${r.name}</b><span>${r.detail}</span></div>
       <b class="office-sum ${r.gain<0?'loss':''}">${signed(r.gain)}/月<small>${r.cost?money(r.cost)+' · ':''}${back(r.cost,r.gain)}</small></b></div>`).join('')}
-    <p class="muted">${{grow:'月利按繁荣养到目标后估算，价格和门槛与店里相同。满员但缺专业岗位的店，会换掉服务最低的一位。定价和后门生意还得你自己拿主意。',
+    <p class="muted">${{public:'客流和共建的好处由整条街的店分享，月利按全街重新试算。2、3 级需要本街有 2、3 家店在营。'+(p.moving?'还有 '+p.moving+' 处等着改建，升了只退一半，先不代办。':''),
+      grow:'月利按繁荣养到目标后估算，价格和门槛与店里相同。满员但缺专业岗位的店，会换掉服务最低的一位。定价和后门生意还得你自己拿主意。',
       dress:'新外观会替换原来的款式。店铺和紧邻建筑同款，流水再加 4%。月利按未来 30 天试算。',
       open:'按月利挑生意，已算上同街同业分流。成人场所不在代办之列，也不开快收场的老行当。',
       renew:'老行当到年份会从街上消失。提前转型，花新店造价的 45%；拖到收场那天，也可以不花钱只换招牌，但设备和专线要从头来。'}[view]}</p>`,'office');
 }
 function officeLink(){
-  return '<button class="btn gold wide office-link" data-action="office">总账房 · 一键升级、换装、开店 ›</button>';
+  return '<button class="btn gold wide office-link" data-action="office">总账房 · 店铺与固定建筑一键升级、换装、开店 ›</button>';
 }
 
 /* 月结走势：零线以上是赚，以下是亏。下方的月结表给出全部数字。 */

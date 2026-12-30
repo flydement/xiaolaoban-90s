@@ -336,6 +336,51 @@ function annexScene(id,f){
         series(4,i=>rect(12+i*25,25,21,20,ink)+series(4,j=>rect(13+i*25,26+j*3,19,2,i%2?'#7e8b8d':'#9aa7a5'))+rect(14+i*25,39,8,6,'#b98a4c')+rect(23+i*25,37,8,8,'#d0a565'))+
         rect(76,33,30,11,ruby)+rect(98,35,9,9,amber)+wheelArt(82,45,3)+wheelArt(100,45,3);
       break;
+    case 'skyline':
+      art+=series(4,i=>{const x=8+i*27,y=[6,-2,2,9][i];return rect(x,y,22,46-y,i%2?wall:light)+rect(x-1,y-2,24,3,trim)+
+        series(Math.floor((40-y)/5),j=>rect(x+2,y+4+j*5,18,3,(i+j)%4?'#7fa9bb':amber)+rect(x+10,y+4+j*5,2,3,trim));})+rect(38,38,44,8,trim)+pixelSign('高 层 公 寓',60,44,light,6);
+      break;
+    case 'hospital':
+      art+=rect(8,16,104,30,'#f4f1e4')+rect(6,13,108,4,trim)+rect(40,2,40,44,'#ffffff')+rect(38,0,44,3,trim)+rect(55,5,10,3,ruby)+rect(58,2,4,9,ruby)+
+        series(9,i=>i>2&&i<6?'':rect(12+i*11,21,7,6,blue)+rect(12+i*11,31,7,6,blue))+series(3,i=>rect(43+i*12,14,9,5,'#8fc2cf')+rect(43+i*12,22,9,5,'#8fc2cf'))+
+        rect(36,29,48,7,ruby)+pixelSign('人 民 医 院',60,35,light,6)+rect(48,37,24,9,'#8fc2cf')+rect(59,37,2,9,light)+rect(90,38,19,8,light)+rect(90,41,19,2,ruby)+wheelArt(94,46,2)+wheelArt(105,46,2);
+      break;
+    case 'foodcourt':
+      art+=artPath('M4 18L16 6h88l12 12Z',trim)+rect(8,18,104,28,wall)+rect(28,8,64,9,ruby)+pixelSign('美 食 广 场',60,15,light,8)+
+        series(6,i=>rect(10+i*17,21,15,4,[ruby,amber,blue][i%3])+rect(10+i*17,26,15,9,ink)+rect(12+i*17,28,11,4,'#f0b04a')+rect(10+i*17,34,15,3,light))+
+        series(5,i=>rect(14+i*21,41,12,2,'#7a4a2c')+rect(19+i*21,43,2,3,ink)+rect(12+i*21,42,2,4,amber)+rect(27+i*21,42,2,4,amber));
+      break;
+    case 'hyper':
+      art+=rect(5,14,110,32,wall)+rect(5,11,110,6,trim)+rect(26,3,68,14,amber)+rect(28,5,64,10,ruby)+pixelSign('仓储大卖场',60,13,light,8)+
+        rect(40,22,40,24,'#8fc2cf')+series(4,i=>rect(40+i*10,22,1,24,light))+rect(8,22,28,10,light)+pixelSign('特价',22,30,ruby,8)+rect(84,22,28,10,light)+pixelSign('班车',98,30,blue,8)+
+        series(4,i=>rect(9+i*7,38,5,4,'#a7b3b5')+rect(10+i*7,42,1,3,ink)+rect(13+i*7,42,1,3,ink))+rect(87,35,24,9,light)+rect(89,37,16,3,blue)+wheelArt(92,45,2.5)+wheelArt(106,45,2.5);
+      break;
+    case 'express':
+      art+=rect(6,14,108,32,'#d9d4c4')+rect(6,10,108,6,trim)+rect(30,4,60,10,blue)+pixelSign('快递分拨中心',60,12,light,7)+
+        series(5,i=>rect(9+i*21,20,18,18,ink)+rect(11+i*21,26,7,6,'#c79a5c')+rect(15+i*21,30,9,8,'#b98a4c'))+rect(6,38,108,3,'#4a4f55')+series(9,i=>rect(9+i*12,34+i%2,6,4,i%2?'#d0a565':'#b98a4c'))+
+        rect(18,40,26,6,amber)+rect(38,38,8,8,light)+wheelArt(23,46,2.5)+wheelArt(40,46,2.5);
+      break;
+    case 'creative':
+      art+=artPath('M6 20V12l18-9v9l18-9v9l18-9v9l18-9v9l18-9v9l18-9V20Z',trim)+rect(6,18,108,28,'#a85c44')+series(7,i=>rect(6,20+i*4,108,1,'#8f4a35'))+
+        rect(12,23,30,19,'#8fc2cf')+series(3,i=>rect(12+i*10,23,1,19,ink))+rect(12,32,30,1,ink)+rect(46,22,30,10,ink)+pixelSign('创 意',61,30,amber,8)+
+        rect(52,34,18,12,light)+rect(60,34,1,12,ink)+artDisc(94,31,9,amber)+artPath('M94 22a9 9 0 0 1 0 18Z',blue)+rect(90,28,8,6,ruby)+rect(82,-3,7,12,'#8f4a35');
+      break;
+    case 'theater':
+      art+=artPath('M4 30Q30 -6 60 4Q92 -6 116 30v4H4Z',light)+artPath('M10 30Q34 2 60 10Q88 2 110 30Z',trim)+series(7,i=>rect(20+i*13,16+Math.abs(3-i)*3,2,16-Math.abs(3-i)*3,light))+
+        rect(6,30,108,16,'#e7dcc4')+series(9,i=>rect(10+i*12,32,7,14,i%2?'#8fc2cf':blue))+rect(32,33,56,8,ruby)+pixelSign('江城大剧院',60,40,light,7);
+      break;
+    case 'sportpark':
+      art=rect(0,0,120,52,'#7fa35c')+rect(8,10,70,34,'#4f8a50')+series(4,i=>rect(8+i*18,10,9,34,'#5a9858'))+artLine('M10 12h66v30H10ZM43 12v30M10 21h8v12h-8M76 21h-8v12h8',light,1)+artDisc(43,27,6,light)+artDisc(43,27,5,'#5a9858')+
+        rect(84,12,30,24,'#c9694a')+artLine('M86 14h26v20H86ZM99 14v20',light,1)+series(3,i=>rect([4,80,115][i],-2,2,16,ink)+rect([1,77,111][i],-3,8,4,'#fff1ad'))+rect(36,42,48,9,ruby)+pixelSign('体 育 公 园',60,49,light,7);
+      return art;
+    case 'techpark':
+      art+=rect(6,8,34,38,'#9cc4d2')+rect(80,4,34,42,'#9cc4d2')+series(7,i=>rect(6,11+i*5,34,1,light)+rect(80,8+i*5,34,1,light))+series(3,i=>rect(14+i*9,8,1,38,trim)+rect(88+i*9,4,1,42,trim))+
+        rect(38,20,44,26,wall)+rect(38,24,44,6,'#6f9fb3')+rect(36,16,48,5,trim)+rect(42,32,36,8,blue)+pixelSign('软 件 园',60,39,light,7)+rect(50,41,20,5,ink)+series(4,i=>rect(9+i*8,17+i%3*10,4,3,amber)+rect(84+i*7,13+i%3*10,4,3,amber));
+      break;
+    case 'museum':
+      art+=artPath('M10 20L22 4h76l12 16Z',trim)+rect(14,20,92,22,wall)+rect(8,42,104,4,'#b5a380')+series(8,i=>rect(18+i*12,21,5,21,light)+rect(17+i*12,20,7,2,trim))+
+        rect(30,7,60,10,ink)+pixelSign('城市博物馆',60,15,amber,8)+rect(50,26,20,16,ink)+rect(59,26,2,16,light)+artDisc(34,44,3,'#4a7a6a')+rect(32,38,4,4,'#4a7a6a')+artDisc(86,44,3,'#4a7a6a')+rect(84,38,4,4,'#4a7a6a');
+      break;
   }
   return art+tree(8,47)+tree(111,47);
 }

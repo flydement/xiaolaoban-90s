@@ -1,0 +1,132 @@
+import {test} from './harness.mjs';
+
+// 三期：和旧村改造互不相干，旧档不会自动开。
+test(function thirdPhase(){
+  state=newState();closeModal();state.level=10;state.cash=1e9;state.nextRandomDay=1e9;
+  for(const id of STREET_IDS){
+    if(id!==FIRST_STREET) assert(openStreet(id));
+    const st=state.streets[id],t=STREET_THIRDS[id];
+    assert(!buildThird(id));st.expanded=true;assert(!buildThird(id));st.belt=true;
+    assert(thirdPlan(id).reason.includes('在营店')&&nextPhase(id)===3);
+    selectStreet(id);assert(mapGridHTML().includes('三期 · '));
+    for(const d of streetLayout(id).doors.filter(d=>d.size==='small').slice(0,t.shops)) placeShop(d,BIZ.xiaomaibu);
+    const before=totalFootTraffic(id),cash=state.cash;
+    openExpansion(id);closeModal();
+    assert(buildThird(id));assert.equal(state.cash,cash-t.fee);assert(!buildThird(id));
+    assert(totalFootTraffic(id)>before+500&&!nextPhase(id)&&!mapGridHTML().includes('raw-land'));
+    const village=VILLAGE_LAND[id];
+    assert.equal(streetLayout(id).phase,4);assert(!hasOpenDoor(DOOR_INDEX[village?.doors[0].id]));
+    if(village){ st.village={stage:'done',plan:0,paid:0,day:state.day};assert(streetLayout(id).phase===5&&hasOpenDoor(village.doors[0])&&hasOpenDoor(t.doors[0])); }
+    for(const slot of 'RST'){ openBuildingInfo(slotBuilding(id,slot),slot);closeModal();assert(WORKS[slotBuilding(id,slot)].length===2); }
+    const door=t.doors.find(d=>d.size==='small');placeShop(door,BIZ.xiaomaibu);
+    assert(dayQuote(shopByDoor(door.id)).daily>0);
+    assert(!/NaN|undefined/.test(mapGridHTML()+groundHTML()+walkersHTML()+miniPlan(id)),id);
+    const again=normalizeState(JSON.parse(JSON.stringify(state)));
+    assert(again.streets[id].third&&again.shops.some(s=>s.doorId===door.id));
+    const old=JSON.parse(JSON.stringify(state));delete old.streets[id].third;
+    const back=normalizeState(old);assert(!back.streets[id].third&&!back.shops.some(s=>s.doorId===door.id));
+  }
+  // 站前街、建设路开成人场所，三期也不能带来学生和孩子。
+  for(const id of ['station','mill']) for(const k of THIRD_SOURCES[id]) assert(!['pupil','student','family'].includes(crowdKind(k))||k==='creative');
+  console.log('PASS 七街三期的条件、客流、铺面、旧村先后与存档');
+});
+
+test(function transit(){
+  state=newState();closeModal();state.level=10;state.cash=1e9;state.nextRandomDay=1e9;
+  assert.equal(transitPlan('ring').reason,'先入驻沿线两条街');
+  for(const id of STREET_IDS) if(id!==FIRST_STREET) openStreet(id);
+  assert(transitPlan('one').reason.includes('1997'));assert(!buildTransit('one')&&!buildTransit('inter')&&!buildTransit('nope'));
+  placeShop(streetLayout('wutong').doors.find(d=>d.size==='small'),BIZ.xiaomaibu);
+  const shop=state.shops[0],plain=dayQuote(shop).daily,day=state.day;
+  assert(buildTransit('ring')&&!buildTransit('ring'));assert.equal(transitRate('wutong'),0);
+  state.day+=15;tickTransit();assert(railOf('ring').stage==='open'&&transitRate('wutong')===2);
+  const now=state.day;state.day=day;assert(dayQuote(shop).daily>=plain);state.day=now;
+  setFare('ring','cheap');const cheap=transitRate('wutong'),low=transitIncome('ring');setFare('ring','dear');
+  assert(transitRate('wutong')<cheap&&transitIncome('ring')>low);assert(!setFare('ring','x'));setFare('ring','fair');
+  state.day=5*360-60;
+  const own=transitIncome('ring');
+  assert(buildTransit('one'));assert(transitRate('wutong')<0,'地铁施工挡生意');
+  selectStreet('wutong');assert(mapGridHTML().includes('digging')&&mapGridHTML().includes('大巴站'));
+  state.day+=240;tickTransit();assert.equal(railOf('one').stage,'open');
+  assert(transitIncome('ring')<own&&metroRivals('ring').includes('one'));
+  const fare=transitIncome('one');assert(toggleFeeder('ring')&&transitIncome('one')>fare);
+  assert(!mapGridHTML().includes('digging')&&walkersHTML().includes('coach-line'));
+  for(const at of [2000,2003,2006]){ state.day=(at-1992)*360-60;for(const [id,l] of Object.entries(TRANSIT_LINES)) if(l.year<=at&&!railOf(id)) assert(buildTransit(id),id);state.day+=300;tickTransit(); }
+  for(const id of Object.keys(TRANSIT_LINES)) while(railOf(id).lv<TRANSIT_MAX) assert(buildTransit(id));
+  assert(Object.keys(TRANSIT_LINES).every(id=>!buildTransit(id)));
+  for(const id of STREET_IDS) assert(transitRate(id)>0&&transitRate(id)<=TRANSIT_CAP);
+  selectStreet('station');assert(walkersHTML().includes('bullet-train')&&mapGridHTML().includes('高铁站'));
+  const lakeId=plotsOf('lake')[0].id;assert(plotParts(lakeId,{[lakeId]:{type:Object.keys(VENUES)[0],lv:1}}).some(p=>p[0]==='通了车'));
+  assert(transitLand('lake')>0&&transitLand('north')>0);
+  const cash=state.cash,sum=transitMonth();assert(sum>0&&state.cash===cash+sum&&state.cumProfit===0);
+  openTransit();openCity();closeModal();assert(!/NaN|undefined/.test(transitNet()+transitLink()));
+  const same=normalizeState(JSON.parse(JSON.stringify(state)));assert.deepEqual(same.transit,state.transit);
+  const bad=JSON.parse(JSON.stringify(state));bad.day=100;bad.transit.lines.ring={stage:'open',lv:99,fare:'x'};bad.transit.lines.zzz={};
+  const fixed=normalizeState(bad).transit;assert(!fixed.lines.one&&!fixed.lines.zzz&&fixed.lines.ring.lv===3&&fixed.lines.ring.fare==='fair');
+  delete bad.transit;assert.deepEqual(normalizeState(bad).transit,newTransit());
+  console.log('PASS 大巴、地铁、高铁的年代、工期、票价、接驳、加成与存档');
+});
+
+test(function areasAndPort(){
+  state=newState();closeModal();state.level=10;state.cash=1e9;state.nextRandomDay=1e9;
+  for(const area of AREA_IDS){
+    for(const p of plotsOf(area)){
+      const type=Object.keys(VENUES).filter(t=>buildPlan(p.id,t)?.reason==='').sort((a,b)=>(VENUES[b].spot===p.spot)-(VENUES[a].spot===p.spot)||Object.values(state.areas.plots).filter(o=>o.type===a).length-Object.values(state.areas.plots).filter(o=>o.type===b).length)[0];
+      openParcel(p.id);closeModal();
+      assert(buildPlot(p.id,type)&&!buildPlot(p.id,type));
+    }
+  }
+  state=normalizeState(JSON.parse(JSON.stringify(state)));
+  state.day+=200;tickAreas();closeModal();pendingEvent=null;state.decision=null;
+  assert(AREA_IDS.every(a=>areaBuilt(a).length===plotsOf(a).length));
+  const cash=state.cash,got=areaMonth();assert(got>0&&state.cash===cash+got&&state.cumProfit===0);
+  const id=plotsOf('lake')[0].id,one=plotIncome(id);assert(upgradePlot(id));
+  const until=plotOf(id).until;if(until>state.day) state.day=until;tickAreas();closeModal();pendingEvent=null;state.decision=null;
+  assert(plotIncome(id)>one);
+  for(const area of AREA_IDS){ openArea(area);closeModal();assert(setPrice(area,'dear')&&!setPrice(area,'zz')); }
+  for(const area of AREA_IDS) for(const key of Object.keys(AREA_SCENES[area])){
+    assert(presentArea(area+':'+key));const c=pendingEvent.choices.find(c=>!c.disabled).choice;resolveEvent(c);closeModal();assert(!pendingEvent);
+  }
+  assert(razePlot(id)&&!plotOf(id));
+  // 港口
+  assert(buildDock('b1'));openDock('b1');closeModal();
+  const draft=Object.keys(CARGO).flatMap(cargo=>Object.keys(SEAWAYS).map(dest=>({cargo,dest,ins:true}))).find(d=>!voyage('b1',d).reason);
+  assert(draft&&setSail('b1',draft)&&!setSail('b1',draft));
+  state=normalizeState(JSON.parse(JSON.stringify(state)));
+  let n=0;while(state.port.trips.b1&&n++<120){ state.day++;tickPort();if(pendingEvent){ resolveEvent(pendingEvent.choices.find(c=>!c.disabled).choice);closeModal(); } }
+  assert(state.port.count===1);
+  openPortBook();openHoldings();closeModal();
+  investMonth();assert(Object.keys(state.honors).length>0);
+  const honors=JSON.stringify(state.honors),c=state.cash;checkHonors();assert(state.cash===c&&JSON.stringify(state.honors)===honors);
+  const raw=JSON.parse(JSON.stringify(state));raw.areas={plots:{x:{},[id]:{type:'zzz'}}};raw.port={docks:{b1:99},trips:{b1:{}}};raw.honors={roof:1};
+  const fixed=normalizeState(raw);assert(!Object.keys(fixed.areas.plots).length&&!Object.keys(fixed.port.trips).length&&!fixed.honors.roof);
+  console.log('PASS 南湖、东站新城、临江新港、投资总览与锦旗');
+});
+
+test(function publicWorks(){
+  state=newState();closeModal();state.level=10;state.nextRandomDay=1e9;state.cash=1e9;
+  for(const id of STREET_IDS) if(id!==FIRST_STREET) openStreet(id);
+  for(const id of ['wutong','station']){ Object.assign(state.streets[id],{expanded:true,belt:true});for(const d of streetLayout(id).doors.filter(d=>d.size==='small').slice(0,6)) placeShop(d,BIZ.xiaomaibu); }
+  state.cash=5e6;selectStreet('wutong');
+  const snap=JSON.stringify(state),o={...newOffice(),view:'public',scope:'city',full:true,share:.85};
+  const p=publicPlan(o);assert.equal(JSON.stringify(state),snap,'试算不改存档');
+  assert(p.steps>10&&p.cost<=p.budget&&p.gain>0);
+  assert(p.rows.every(r=>r.steps.every(s=>!siteMoving(r.id,s.slot))));
+  assert(!approveOffice(p.cost+1,p.steps,o));
+  // 单价与逐项办理相同
+  const probe=JSON.parse(snap),mine=publicPlan({...o,scope:'street'});
+  let sum=0;for(const s of mine.rows[0].steps){ const c=state.cash;assert(s.kind==='facility'?upgradeFacility(s.id,s.slot):investWork(s.id,s.slot,s.index));sum+=c-state.cash; }
+  assert.equal(sum,mine.cost);state=normalizeState(probe);
+  const q=publicPlan(o),cash=state.cash,was=publicProfit('wutong');assert(approveOffice(q.cost,q.steps,o));
+  assert.equal(state.cash,cash-q.cost);
+  assert(Math.abs(publicProfit('wutong')-was-q.rows.find(r=>r.id==='wutong').gain)<2);
+  state=normalizeState(JSON.parse(JSON.stringify(state)));
+  assert(publicPlan({...o,skip:['facility','work']}).steps===0);
+  setOffice({view:'public'});openOffice();closeModal();
+  assert(publicPlan({...o,full:false}).rows.every(r=>r.steps.length));
+  // 全城满铺时也得算得快
+  tourReturn={mode:'sandbox'};sandboxTop();sandboxOpenAll();sandboxFill(streetKeys());state.cash=1e10;
+  const at=performance.now(),big=publicPlan(o),ms=Math.round(performance.now()-at);
+  assert(big.steps>200&&ms<4000,'耗时 '+ms);
+  console.log('PASS 固定建筑一键升级：试算不改档、价格一致、收益核对 · '+big.steps+' 项 '+ms+' 毫秒');
+},{performance});

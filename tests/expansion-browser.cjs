@@ -16,13 +16,13 @@ const url=pathToFileURL(path.resolve(__dirname,'..',process.env.XLB_ENTRY||'inde
       await page.goto(url);
       await action('tour','.modal-card');
       await page.evaluate(()=>{state.paused=true;render()});
-      assert.equal(await page.locator('#mapGrid .raw-land').count(),4);
+      assert.equal(await page.locator('#mapGrid .raw-land').count(),7);
       await action('street-expansion','.map-head');
       assert.match(await page.locator('.modal-card').innerText(),/江堤夜市/);
       const before=await page.evaluate(()=>state.cash);
       await action('do-expand','.modal-card');
       assert.equal(await page.evaluate(()=>state.cash),before-225000);
-      assert.equal(await page.locator('#mapGrid .raw-land').count(),2);
+      assert.equal(await page.locator('#mapGrid .raw-land').count(),5);
       const seen=selector=>page.evaluate(sel=>{
         const a=document.querySelector(sel).getBoundingClientRect(),b=document.querySelector('.map-scroll').getBoundingClientRect();
         const x=a.x+a.width/2,y=a.y+a.height/2;

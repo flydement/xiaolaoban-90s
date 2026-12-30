@@ -73,7 +73,7 @@ function renderNow(){
   }
   setRegionHTML('sideTabs', sideTabsHTML(), 'tabs');
   setRegionHTML('tabBody', tabBodyHTML(), 'tabBody');
-  if(renderCache.street!==st.id){ renderCache.street=st.id;if(region) centerLand(landsOf(region).find(l=>!lotOf(l.id)&&!firmOf(l.id)&&state.level>=l.level)?.id||landsOf(region)[0].id);else homeView(); }
+  if(renderCache.street!==st.id){ renderCache.street=st.id;if(region) centerLand((landsOf(region).find(l=>regionTile(l).cls==='ready')||landsOf(region)[0]).id);else homeView(); }
   if(deskChanged) syncViewport();
 }
 
@@ -155,8 +155,8 @@ function moveToRegion(r){
   if(document.querySelector('.map-scroll').getBoundingClientRect().top<0) document.getElementById('mainCol').scrollIntoView({block:'start'});
 }
 function centerLand(id){
-  const l=LANDS[id]||FIRMS[id],g=REGIONS[l?.region];
-  if(g) centerMap((l.rect[0]-1+l.rect[2]/2)/g.cols,(l.rect[1]-1+l.rect[3]/2)/g.rows);
+  const g=REGIONS[activeRegion()],l=g&&landsOf(activeRegion()).find(l=>l.id===id);
+  if(l) centerMap((l.rect[0]-1+l.rect[2]/2)/g.cols,(l.rect[1]-1+l.rect[3]/2)/g.rows);
 }
 function syncViewport(){
   const frame=document.getElementById('view-window');
@@ -246,7 +246,7 @@ function bindEdgeSwipe(pane){
 const ZOOMS={'-2':'far','-1':'mid','0':'','1':'zoom'};
 function fitMap(st){
   const stage=document.querySelector('.map-stage'),pane=stage.parentElement;
-  stage.style.setProperty('--fit',Math.max(6,Math.min(pane.clientWidth/st.cols,pane.clientHeight/st.rows)).toFixed(2)+'px');
+  stage.style.setProperty('--fit',Math.max(5,Math.min(pane.clientWidth/st.cols,pane.clientHeight/st.rows)).toFixed(2)+'px');
   for(const [k,c] of Object.entries(ZOOMS)) if(c) stage.classList.toggle(c,Number(k)===Number(state.ui.zoom||0));
 }
 // 缩到看全整条街以后再缩，就退到全城图。
@@ -278,10 +278,10 @@ function focusSite(id,slot){
   centerSlot(slot);
   document.querySelector('#mapGrid [data-slot="'+slot+'"]')?.focus({preventScroll:true});
 }
-function focusExpansion(id,belt=false){
+function focusExpansion(id,step=1){
   if(!state.streets[id]?.expanded) return;
   moveToStreet(id);
-  const slot=PHASE_SLOTS[belt?2:1][0],target=document.querySelector('#mapGrid [data-slot="'+slot+'"]');
+  const slot=PHASE_SLOTS[step][0],target=document.querySelector('#mapGrid [data-slot="'+slot+'"]');
   centerSlot(slot);
   target?.focus({preventScroll:true});
 }
@@ -368,13 +368,37 @@ function handleCityAction(action,d){
     case 'firm-stance': afterAction(()=>setStance(d.firm,d.key),()=>openFirm(d.firm)); break;
     case 'firm-sell': afterAction(()=>sellFirm(d.firm),()=>openFirm(d.firm)); break;
     case 'firm-book': openFirmBook(); break;
+    case 'plot': openParcel(d.plot); break;
+    case 'plot-ask': openParcel(d.plot,true); break;
+    case 'plot-build': afterAction(()=>buildPlot(d.plot,d.type),()=>{closeModal();toast(VENUES[d.type].name+'动工','ok');}); break;
+    case 'plot-up': afterAction(()=>upgradePlot(d.plot),()=>openParcel(d.plot)); break;
+    case 'plot-raze': afterAction(()=>razePlot(d.plot),()=>openParcel(d.plot)); break;
+    case 'area-book': openArea(d.area); break;
+    case 'area-price': afterAction(()=>setPrice(d.area,d.key),()=>openArea(d.area)); break;
+    case 'area-fest': afterAction(()=>holdFest(d.area,d.key),()=>openArea(d.area)); break;
+    case 'area-boost': afterAction(()=>boostPlan(d.area).cost===Number(d.cost)&&boostArea(d.area),()=>openArea(d.area)); break;
+    case 'dock': openDock(d.dock); break;
+    case 'dock-up': afterAction(()=>buildDock(d.dock),()=>openDock(d.dock)); break;
+    case 'sail-draft': openDock(d.dock,{[d.key]:d.key==='ins'?d.value==='1':d.value}); break;
+    case 'sail': afterAction(()=>voyage(d.dock,sailDraft).cost===Number(d.cost)&&setSail(d.dock,sailDraft)&&(!d.auto||setAuto(d.dock,sailDraft)),()=>{closeModal();toast('🚢 开往'+SEAWAYS[sailDraft.dest].name,'ok');}); break;
+    case 'sail-auto': afterAction(()=>setAuto(d.dock,d.off?null:(({cargo,dest,ins})=>({cargo,dest,ins}))(state.port.trips[d.dock])),()=>openDock(d.dock)); break;
+    case 'port-book': openPortBook(); break;
+    case 'transit': openTransit(); break;
+    case 'transit-build': afterAction(()=>buildTransit(d.line),()=>{playCue('coin');openTransit();}); break;
+    case 'transit-fare': afterAction(()=>setFare(d.line,d.key),openTransit); break;
+    case 'transit-feeder': afterAction(()=>toggleFeeder(d.line),openTransit); break;
+    case 'holdings': openHoldings(); break;
     case 'pan-land': centerLand(d.land); break;
     case 'go-street': moveToStreet(d.street); break;
     case 'street-expansion': openExpansion(d.street||activeStreet());break;
     case 'focus-expansion': focusExpansion(d.street);break;
-    case 'focus-belt': focusExpansion(d.street,true);break;
+    case 'focus-belt': focusExpansion(d.street,2);break;
+    case 'focus-third': focusExpansion(d.street,3);break;
+    case 'do-third':
+      afterAction(()=>buildThird(d.street),()=>{playCue('coin');focusExpansion(d.street,3);toast('三期建成，新街坊开放了','ok');});
+      break;
     case 'do-belt':
-      afterAction(()=>buildBelt(d.street),()=>{focusExpansion(d.street,true);toast('联络路通车，新铺面已开放','ok');});
+      afterAction(()=>buildBelt(d.street),()=>{focusExpansion(d.street,2);toast('联络路通车，新铺面已开放','ok');});
       break;
     case 'do-expand':
       afterAction(()=>expandStreet(d.street),()=>{playCue('coin');focusExpansion(d.street);toast('扩建完成，新铺面已开放','ok');});

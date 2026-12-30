@@ -362,7 +362,7 @@ body:has(.modal-backdrop) #toasts{max-width:260px}
 
 /* 二期路网与市民：图层不接收点击，移动减弱时保留静态街景。 */
 
-.street-tabs{grid-template-columns:repeat(auto-fit,minmax(74px,1fr))}
+.street-tabs{grid-template-columns:repeat(auto-fit,minmax(56px,1fr))}
 .city-pin{width:23%}
 .city-pin .block-scene{width:60%}
 .sandbox-controls{grid-template-columns:repeat(auto-fit,minmax(min(100%,132px),1fr))}
