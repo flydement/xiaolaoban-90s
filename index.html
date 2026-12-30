@@ -2527,13 +2527,14 @@ function shopIndex(){
 }
 function streetNetwork(shop,shops){
   const id=shopStreet(shop);
-  if(frozenCache && shops===state.shops){
+  // 改设备、招人不影响同行关系：同一门脸、同一打法只算一次。
+  if(frozenCache && shops===state.shops) return memo('net:'+shop.doorId+':'+shop.bizId+competitionPosition(shop),()=>{
     // 外街只有批发部和同业门店影响结果，直接查档，不再逐店扫描全城。
     const index=shopIndex(),outside=index.pifabu.filter(s=>shopStreet(s)!==id);
     const away=[...(index.biz[shop.bizId]||[])].filter(k=>k!==id);
     const net=networkOf(shop,id,[...outside,...(index.local[id]||[])]);
     return {...net,chain:away.length*4};
-  }
+  });
   return networkOf(shop,id,shops);
 }
 function networkOf(shop,id,shops){
@@ -3295,7 +3296,8 @@ function routeInfo(shop,index,buildings=shopBuildings(shop),shops=state.shops,da
     case 'digital': strength=Math.min(1,Math.max(0,(year-1993)/5)); break;
     case 'pair':
       detail='同街有'+SECTORS[partner].name+'店即可联营';
-      strength=Number(shops.some(s=>s.doorId!==shop.doorId && shopStreet(s)===street && bizOf(s).sector===partner));
+      { const seek=()=>shops.some(s=>s.doorId!==shop.doorId && shopStreet(s)===street && bizOf(s).sector===partner);
+        strength=Number(shops===state.shops?memo('pair:'+shop.doorId+partner,seek):seek()); }
       break;
   }
   const points = RANK_POWER[rank];
@@ -5795,7 +5797,7 @@ function load(){
    ============================================================ */
 function bizOf(shop){ return BIZ[shop.bizId]; }
 function doorById(id){ return DOOR_INDEX[id]; }
-function shopByDoor(id){ return state.shops.find(s=>s.doorId===id); }
+function shopByDoor(id){ return frozenCache?memo('doors',()=>new Map([...state.shops].reverse().map(s=>[s.doorId,s]))).get(id):state.shops.find(s=>s.doorId===id); }
 function findShop(id){ return state.shops.find(s=>s.id===id); }
 
 function fameTierFor(pts){
@@ -5864,10 +5866,13 @@ function totalFootTraffic(id=activeStreet(),day=state.day){
 function envIndex(shop, buildings=shopBuildings(shop), day=state.day,looks){
   const b=bizOf(shop),id=shopStreet(shop);
   let total=0;
-  for(const slot of Object.keys(streetLayout(id).slots)){
+  const count=()=>Object.keys(streetLayout(id).slots).map(slot=>{
     const key=slotBuilding(id,slot,buildings);
-    if(b.adapt[key]) total+=dailyTraffic(id,slot,day,buildings,looks)*b.adapt[key]*BUILDINGS[key].consume;
-  }
+    return key?[key,dailyTraffic(id,slot,day,buildings,looks),BUILDINGS[key].consume]:null;
+  }).filter(Boolean);
+  // 街上各处当天来多少人，全街的店共用一份。
+  const usual=buildings===streetBuildings(id)&&(!looks||looks===state.streets[id]?.looks);
+  for(const [key,people,consume] of usual?memo('crowd:'+id+day,count):count()) if(b.adapt[key]) total+=people*b.adapt[key]*consume;
   // 同类客群有交叉，防止叠加六个来源时流水失控。
   const weighted=total/1000;
   return Math.max(.15,Math.min(weighted,1.65+Math.max(0,weighted-1.65)*.45)+adjacencyBonus(shop,buildings));
@@ -5919,16 +5924,29 @@ function quoteContext(shop,buildings=shopBuildings(shop),shops=state.shops,looks
     si.f*(b.special && si.specialOk?1.1:1)*price.price*price.count;
   return {id,b,buildings,shops,network,fame,social,price,base,fit:fitModifiers(shop),looks,match:matchingFacade(shop,buildings,looks)?4:0};
 }
+// 只有看日子的专线才逐天重算，其余的整月一个数。
+const DATED_ROUTES=new Set(['school','office','transit','tour','weekend','summer','winter','retro','digital']);
+function craftRate(shop,day,ctx){
+  ctx.routes||=[0,1].filter(i=>shop.tracks?.[i]).map(i=>DATED_ROUTES.has(RECIPES[shop.bizId][i].mode.split(':')[0])?{i}:{rate:routeInfo(shop,i,ctx.buildings,ctx.shops,day).rate});
+  return ctx.routes.reduce((n,r)=>n+(r.rate??routeInfo(shop,r.i,ctx.buildings,ctx.shops,day).rate),0);
+}
+// 一天里跟硬装、设备、员工无关的那部分行情。批量试算时每家店每天只算一次。
+function dayFactors(shop,day,id,buildings,looks){
+  const count=()=>({env:envIndex(shop,buildings,day,looks),work:workRate(shop,day,buildings),link:linkRate(id,day),transit:transitRate(id),
+    season:seasonRate(shop,day),event:eventMult(shop,day),order:orderRate(id),story:storySector(bizOf(shop).sector)});
+  if(!frozenCache||buildings!==streetBuildings(id)||looks&&looks!==state.streets[id]?.looks) return count();
+  const days=memo('days:'+shop.doorId+':'+shop.bizId+':'+shop.id,()=>new Map());
+  if(!days.has(day)) days.set(day,count());
+  return days.get(day);
+}
 function dayQuote(shop,day=state.day,ctx=quoteContext(shop),advert=1){
   const {id,buildings,shops,network,social,base}=ctx;
-  const env=envIndex(shop,buildings,day,ctx.looks);
-  const craft=routeTotals(shop,buildings,shops,day).rate;
-  const work=workRate(shop,day,buildings);
-  const link=linkRate(id,day),transit=transitRate(id);
-  const era=eraRate(shop,day), season=seasonRate(shop,day), event=eventMult(shop,day);
+  const {env,work,link,transit,season,event,order,story}=dayFactors(shop,day,id,buildings,ctx.looks);
+  const craft=craftRate(shop,day,ctx);
+  const era=eraRate(shop,day);
   const fit=fitSales(shop,day,ctx,advert),facade=facadeRate(storeStyle(shop),day);
-  const back=sideRate(shop)+nightRate(shop)+adultPull(shop),order=orderRate(id);
-  const market=1+(back+order+network.chain+network.referral+social+work+link+transit+fit+facade+ctx.match+storySector(bizOf(shop).sector))/100;
+  const back=sideRate(shop)+nightRate(shop)+adultPull(shop);
+  const market=1+(back+order+network.chain+network.referral+social+work+link+transit+fit+facade+ctx.match+story)/100;
   const daily=Math.round(base*env*(1+craft/100)*market*(1-network.competition/100)*event*advert*(1+(era+season)/100));
   return {daily:Math.max(0,daily),env,craft,work,link,era,season,event,fit,facade,back,order,transit};
 }
@@ -5953,8 +5971,14 @@ function monthlyCostEstimate(shop){
 }
 // 静态试算保留当前人手、口碑与街景，逐日模拟下一个 30 天的日历、季节和到期效果。
 function forecast(shop,looks){ return frozen(()=>forecastOf(shop,looks)); }
+// 试算某家店改装后的样子：把它换进原来的位置。批量试算时只带上会影响它的外街店，批发部和同业，免得家家扫一遍全城。
+function swapIn(shop){
+  if(!frozenCache||RECIPES[shop.bizId].some(r=>r.mode==='supply')) return state.shops.filter(s=>s.doorId!==shop.doorId).concat(shop);
+  const id=shopStreet(shop),far=memo('far:'+id+':'+shop.bizId,()=>state.shops.filter(s=>shopStreet(s)!==id&&(s.bizId==='pifabu'||s.bizId===shop.bizId)));
+  return [...far,...(shopIndex().local[id]||[]).filter(s=>s.doorId!==shop.doorId),shop];
+}
 function forecastOf(shop,looks){
-  const shops=shopByDoor(shop.doorId)===shop ? state.shops : state.shops.filter(s=>s.doorId!==shop.doorId).concat(shop);
+  const shops=shopByDoor(shop.doorId)===shop ? state.shops : swapIn(shop);
   const buildings=shopBuildings(shop);
   const ctx=quoteContext(shop,buildings,shops,looks);
   const daily=dayQuote(shop,state.day,ctx).daily;
@@ -7832,7 +7856,7 @@ function ownsAdult(id){ return shadyOn() && ownsBiz(id); }
 function adultPull(shop){
   if(!shadyOn()||shop.bizId==='lovehotel'||!(bizOf(shop).adult||nightRate(shop))) return 0;
   const id=shopStreet(shop);
-  return state.shops.some(s=>s.bizId==='lovehotel'&&shopStreet(s)===id)?10:0;
+  return memo('lovers:'+id,()=>state.shops.some(s=>s.bizId==='lovehotel'&&shopStreet(s)===id))?10:0;
 }
 // 关掉成人内容时，这些店按原价盘出去。
 function closeAdultShops(){
@@ -11135,26 +11159,39 @@ function officeOptions(shop,skip=[]){
   return list;
 }
 // 最快回本的一步。“全部升满”时，不划算的步骤也收，只是排到后面；改装件仍须增利。
-function officeStep(shop,view,profit,room,o){
-  let best=null;
-  for(const step of officeOptions(view,o.skip)){
-    if(step.cost>room) continue;
+// known 记着这家店各选项上次算出的增利：先拿它排队，只复核排头的，省掉大半试算。
+function officeStep(shop,view,profit,room,o,known=new Map()){
+  const rate=step=>{
     const after=quickProfit(step.after),gain=after-profit;
-    const days=gain>0?step.cost*30/gain:1e9+step.cost;
-    if(o.full?step.kind==='fit'&&gain<=0:days>OFFICE_PAYBACK) continue;
-    if(!best||days<best.days) best={...step,shop,profit:after,gain,days};
+    known.set(step.key,gain);
+    return Object.assign(step,{fresh:true,profit:after,gain});
+  };
+  const list=officeOptions(view,o.skip).filter(step=>step.cost<=room);
+  for(const step of list){
+    step.key=step.kind+step.name+step.cost;
+    if(known.has(step.key)) step.gain=known.get(step.key); else rate(step);
   }
-  return best;
+  const days=step=>step.gain>0?step.cost*30/step.gain:1e9+step.cost;
+  const fits=step=>o.full?step.kind!=='fit'||step.gain>0:days(step)<=OFFICE_PAYBACK;
+  const lead=()=>list.reduce((best,step)=>fits(step)&&(!best||days(step)<days(best))?step:best,null);
+  for(;;){
+    let best=lead();
+    // 旧账上没有划算的了，全部复核一遍再下结论。
+    if(!best||best.gain<=0){ const old=list.filter(step=>!step.fresh);if(old.length){ old.forEach(rate);best=lead(); } }
+    if(!best) return null;
+    if(best.fresh) return {...best,shop,days:days(best)};
+    rate(best);
+  }
 }
 function growPlan(o){ return frozen(()=>growPlanNow(o)); }
 function growPlanNow(o){
-  const budget=officeBudget(o.share),picks=new Map();
+  const budget=officeBudget(o.share),picks=new Map(),notes=new Map(),noteOf=s=>notes.get(s)||notes.set(s,new Map()).get(s);
   let room=budget;
-  const next=new Map((o.scope==='city'?state.shops:streetShops()).filter(s=>!closedFor(s)).map(s=>[s,officeStep(s,s,quickProfit(s),room,o)]));
+  const next=new Map((o.scope==='city'?state.shops:streetShops()).filter(s=>!closedFor(s)).map(s=>[s,officeStep(s,s,quickProfit(s),room,o,noteOf(s))]));
   for(;;){
     let step=null;
     for(const [shop,now] of next){
-      const s=now&&now.cost>room?officeStep(shop,picks.get(shop)?.after||shop,now.profit-now.gain,room,o):now;
+      const s=now&&now.cost>room?officeStep(shop,picks.get(shop)?.after||shop,now.profit-now.gain,room,o,noteOf(shop)):now;
       if(s!==now) next.set(shop,s);
       if(s&&(!step||s.days<step.days)) step=s;
     }
@@ -11163,7 +11200,7 @@ function growPlanNow(o){
     row.steps.push(step);row.cost+=step.cost;row.after=step.after;
     picks.set(step.shop,row);
     room-=step.cost;
-    next.set(step.shop,officeStep(step.shop,step.after,step.profit,room,o));
+    next.set(step.shop,officeStep(step.shop,step.after,step.profit,room,o,noteOf(step.shop)));
   }
   const rows=[...picks.values()].map(r=>({...r,gain:settledProfit(r.after)-settledProfit(r.shop),name:shopLabel(r.shop),detail:growDetail(r)}));
   return officeTotals(budget,rows,rows.reduce((n,r)=>n+r.steps.length,0));

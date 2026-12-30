@@ -60,26 +60,39 @@ function officeOptions(shop,skip=[]){
   return list;
 }
 // 最快回本的一步。“全部升满”时，不划算的步骤也收，只是排到后面；改装件仍须增利。
-function officeStep(shop,view,profit,room,o){
-  let best=null;
-  for(const step of officeOptions(view,o.skip)){
-    if(step.cost>room) continue;
+// known 记着这家店各选项上次算出的增利：先拿它排队，只复核排头的，省掉大半试算。
+function officeStep(shop,view,profit,room,o,known=new Map()){
+  const rate=step=>{
     const after=quickProfit(step.after),gain=after-profit;
-    const days=gain>0?step.cost*30/gain:1e9+step.cost;
-    if(o.full?step.kind==='fit'&&gain<=0:days>OFFICE_PAYBACK) continue;
-    if(!best||days<best.days) best={...step,shop,profit:after,gain,days};
+    known.set(step.key,gain);
+    return Object.assign(step,{fresh:true,profit:after,gain});
+  };
+  const list=officeOptions(view,o.skip).filter(step=>step.cost<=room);
+  for(const step of list){
+    step.key=step.kind+step.name+step.cost;
+    if(known.has(step.key)) step.gain=known.get(step.key); else rate(step);
   }
-  return best;
+  const days=step=>step.gain>0?step.cost*30/step.gain:1e9+step.cost;
+  const fits=step=>o.full?step.kind!=='fit'||step.gain>0:days(step)<=OFFICE_PAYBACK;
+  const lead=()=>list.reduce((best,step)=>fits(step)&&(!best||days(step)<days(best))?step:best,null);
+  for(;;){
+    let best=lead();
+    // 旧账上没有划算的了，全部复核一遍再下结论。
+    if(!best||best.gain<=0){ const old=list.filter(step=>!step.fresh);if(old.length){ old.forEach(rate);best=lead(); } }
+    if(!best) return null;
+    if(best.fresh) return {...best,shop,days:days(best)};
+    rate(best);
+  }
 }
 function growPlan(o){ return frozen(()=>growPlanNow(o)); }
 function growPlanNow(o){
-  const budget=officeBudget(o.share),picks=new Map();
+  const budget=officeBudget(o.share),picks=new Map(),notes=new Map(),noteOf=s=>notes.get(s)||notes.set(s,new Map()).get(s);
   let room=budget;
-  const next=new Map((o.scope==='city'?state.shops:streetShops()).filter(s=>!closedFor(s)).map(s=>[s,officeStep(s,s,quickProfit(s),room,o)]));
+  const next=new Map((o.scope==='city'?state.shops:streetShops()).filter(s=>!closedFor(s)).map(s=>[s,officeStep(s,s,quickProfit(s),room,o,noteOf(s))]));
   for(;;){
     let step=null;
     for(const [shop,now] of next){
-      const s=now&&now.cost>room?officeStep(shop,picks.get(shop)?.after||shop,now.profit-now.gain,room,o):now;
+      const s=now&&now.cost>room?officeStep(shop,picks.get(shop)?.after||shop,now.profit-now.gain,room,o,noteOf(shop)):now;
       if(s!==now) next.set(shop,s);
       if(s&&(!step||s.days<step.days)) step=s;
     }
@@ -88,7 +101,7 @@ function growPlanNow(o){
     row.steps.push(step);row.cost+=step.cost;row.after=step.after;
     picks.set(step.shop,row);
     room-=step.cost;
-    next.set(step.shop,officeStep(step.shop,step.after,step.profit,room,o));
+    next.set(step.shop,officeStep(step.shop,step.after,step.profit,room,o,noteOf(step.shop)));
   }
   const rows=[...picks.values()].map(r=>({...r,gain:settledProfit(r.after)-settledProfit(r.shop),name:shopLabel(r.shop),detail:growDetail(r)}));
   return officeTotals(budget,rows,rows.reduce((n,r)=>n+r.steps.length,0));

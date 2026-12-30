@@ -281,7 +281,7 @@ function load(){
    ============================================================ */
 function bizOf(shop){ return BIZ[shop.bizId]; }
 function doorById(id){ return DOOR_INDEX[id]; }
-function shopByDoor(id){ return state.shops.find(s=>s.doorId===id); }
+function shopByDoor(id){ return frozenCache?memo('doors',()=>new Map([...state.shops].reverse().map(s=>[s.doorId,s]))).get(id):state.shops.find(s=>s.doorId===id); }
 function findShop(id){ return state.shops.find(s=>s.id===id); }
 
 function fameTierFor(pts){
@@ -350,10 +350,13 @@ function totalFootTraffic(id=activeStreet(),day=state.day){
 function envIndex(shop, buildings=shopBuildings(shop), day=state.day,looks){
   const b=bizOf(shop),id=shopStreet(shop);
   let total=0;
-  for(const slot of Object.keys(streetLayout(id).slots)){
+  const count=()=>Object.keys(streetLayout(id).slots).map(slot=>{
     const key=slotBuilding(id,slot,buildings);
-    if(b.adapt[key]) total+=dailyTraffic(id,slot,day,buildings,looks)*b.adapt[key]*BUILDINGS[key].consume;
-  }
+    return key?[key,dailyTraffic(id,slot,day,buildings,looks),BUILDINGS[key].consume]:null;
+  }).filter(Boolean);
+  // 街上各处当天来多少人，全街的店共用一份。
+  const usual=buildings===streetBuildings(id)&&(!looks||looks===state.streets[id]?.looks);
+  for(const [key,people,consume] of usual?memo('crowd:'+id+day,count):count()) if(b.adapt[key]) total+=people*b.adapt[key]*consume;
   // 同类客群有交叉，防止叠加六个来源时流水失控。
   const weighted=total/1000;
   return Math.max(.15,Math.min(weighted,1.65+Math.max(0,weighted-1.65)*.45)+adjacencyBonus(shop,buildings));
@@ -405,16 +408,29 @@ function quoteContext(shop,buildings=shopBuildings(shop),shops=state.shops,looks
     si.f*(b.special && si.specialOk?1.1:1)*price.price*price.count;
   return {id,b,buildings,shops,network,fame,social,price,base,fit:fitModifiers(shop),looks,match:matchingFacade(shop,buildings,looks)?4:0};
 }
+// 只有看日子的专线才逐天重算，其余的整月一个数。
+const DATED_ROUTES=new Set(['school','office','transit','tour','weekend','summer','winter','retro','digital']);
+function craftRate(shop,day,ctx){
+  ctx.routes||=[0,1].filter(i=>shop.tracks?.[i]).map(i=>DATED_ROUTES.has(RECIPES[shop.bizId][i].mode.split(':')[0])?{i}:{rate:routeInfo(shop,i,ctx.buildings,ctx.shops,day).rate});
+  return ctx.routes.reduce((n,r)=>n+(r.rate??routeInfo(shop,r.i,ctx.buildings,ctx.shops,day).rate),0);
+}
+// 一天里跟硬装、设备、员工无关的那部分行情。批量试算时每家店每天只算一次。
+function dayFactors(shop,day,id,buildings,looks){
+  const count=()=>({env:envIndex(shop,buildings,day,looks),work:workRate(shop,day,buildings),link:linkRate(id,day),transit:transitRate(id),
+    season:seasonRate(shop,day),event:eventMult(shop,day),order:orderRate(id),story:storySector(bizOf(shop).sector)});
+  if(!frozenCache||buildings!==streetBuildings(id)||looks&&looks!==state.streets[id]?.looks) return count();
+  const days=memo('days:'+shop.doorId+':'+shop.bizId+':'+shop.id,()=>new Map());
+  if(!days.has(day)) days.set(day,count());
+  return days.get(day);
+}
 function dayQuote(shop,day=state.day,ctx=quoteContext(shop),advert=1){
   const {id,buildings,shops,network,social,base}=ctx;
-  const env=envIndex(shop,buildings,day,ctx.looks);
-  const craft=routeTotals(shop,buildings,shops,day).rate;
-  const work=workRate(shop,day,buildings);
-  const link=linkRate(id,day),transit=transitRate(id);
-  const era=eraRate(shop,day), season=seasonRate(shop,day), event=eventMult(shop,day);
+  const {env,work,link,transit,season,event,order,story}=dayFactors(shop,day,id,buildings,ctx.looks);
+  const craft=craftRate(shop,day,ctx);
+  const era=eraRate(shop,day);
   const fit=fitSales(shop,day,ctx,advert),facade=facadeRate(storeStyle(shop),day);
-  const back=sideRate(shop)+nightRate(shop)+adultPull(shop),order=orderRate(id);
-  const market=1+(back+order+network.chain+network.referral+social+work+link+transit+fit+facade+ctx.match+storySector(bizOf(shop).sector))/100;
+  const back=sideRate(shop)+nightRate(shop)+adultPull(shop);
+  const market=1+(back+order+network.chain+network.referral+social+work+link+transit+fit+facade+ctx.match+story)/100;
   const daily=Math.round(base*env*(1+craft/100)*market*(1-network.competition/100)*event*advert*(1+(era+season)/100));
   return {daily:Math.max(0,daily),env,craft,work,link,era,season,event,fit,facade,back,order,transit};
 }
@@ -439,8 +455,14 @@ function monthlyCostEstimate(shop){
 }
 // 静态试算保留当前人手、口碑与街景，逐日模拟下一个 30 天的日历、季节和到期效果。
 function forecast(shop,looks){ return frozen(()=>forecastOf(shop,looks)); }
+// 试算某家店改装后的样子：把它换进原来的位置。批量试算时只带上会影响它的外街店，批发部和同业，免得家家扫一遍全城。
+function swapIn(shop){
+  if(!frozenCache||RECIPES[shop.bizId].some(r=>r.mode==='supply')) return state.shops.filter(s=>s.doorId!==shop.doorId).concat(shop);
+  const id=shopStreet(shop),far=memo('far:'+id+':'+shop.bizId,()=>state.shops.filter(s=>shopStreet(s)!==id&&(s.bizId==='pifabu'||s.bizId===shop.bizId)));
+  return [...far,...(shopIndex().local[id]||[]).filter(s=>s.doorId!==shop.doorId),shop];
+}
 function forecastOf(shop,looks){
-  const shops=shopByDoor(shop.doorId)===shop ? state.shops : state.shops.filter(s=>s.doorId!==shop.doorId).concat(shop);
+  const shops=shopByDoor(shop.doorId)===shop ? state.shops : swapIn(shop);
   const buildings=shopBuildings(shop);
   const ctx=quoteContext(shop,buildings,shops,looks);
   const daily=dayQuote(shop,state.day,ctx).daily;

@@ -80,7 +80,7 @@ function ownsAdult(id){ return shadyOn() && ownsBiz(id); }
 function adultPull(shop){
   if(!shadyOn()||shop.bizId==='lovehotel'||!(bizOf(shop).adult||nightRate(shop))) return 0;
   const id=shopStreet(shop);
-  return state.shops.some(s=>s.bizId==='lovehotel'&&shopStreet(s)===id)?10:0;
+  return memo('lovers:'+id,()=>state.shops.some(s=>s.bizId==='lovehotel'&&shopStreet(s)===id))?10:0;
 }
 // 关掉成人内容时，这些店按原价盘出去。
 function closeAdultShops(){

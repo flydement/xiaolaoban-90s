@@ -361,13 +361,14 @@ function shopIndex(){
 }
 function streetNetwork(shop,shops){
   const id=shopStreet(shop);
-  if(frozenCache && shops===state.shops){
+  // 改设备、招人不影响同行关系：同一门脸、同一打法只算一次。
+  if(frozenCache && shops===state.shops) return memo('net:'+shop.doorId+':'+shop.bizId+competitionPosition(shop),()=>{
     // 外街只有批发部和同业门店影响结果，直接查档，不再逐店扫描全城。
     const index=shopIndex(),outside=index.pifabu.filter(s=>shopStreet(s)!==id);
     const away=[...(index.biz[shop.bizId]||[])].filter(k=>k!==id);
     const net=networkOf(shop,id,[...outside,...(index.local[id]||[])]);
     return {...net,chain:away.length*4};
-  }
+  });
   return networkOf(shop,id,shops);
 }
 function networkOf(shop,id,shops){

@@ -252,7 +252,8 @@ function routeInfo(shop,index,buildings=shopBuildings(shop),shops=state.shops,da
     case 'digital': strength=Math.min(1,Math.max(0,(year-1993)/5)); break;
     case 'pair':
       detail='同街有'+SECTORS[partner].name+'店即可联营';
-      strength=Number(shops.some(s=>s.doorId!==shop.doorId && shopStreet(s)===street && bizOf(s).sector===partner));
+      { const seek=()=>shops.some(s=>s.doorId!==shop.doorId && shopStreet(s)===street && bizOf(s).sector===partner);
+        strength=Number(shops===state.shops?memo('pair:'+shop.doorId+partner,seek):seek()); }
       break;
   }
   const points = RANK_POWER[rank];
