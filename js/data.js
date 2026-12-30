@@ -5,7 +5,7 @@
    ============================================================ */
 const DAY_MS = 1250;
 // 每次发布加一。存档里记着它：旧页面不会去碰新版本写的存档。
-const BUILD = 170, VERSION = '0.17.0';
+const BUILD = 171, VERSION = '0.17.1';
 const SAVE_KEY = 'xiaolaoban_90s_city_v3';
 const PREVIOUS_SAVE_KEY = 'xiaolaoban_90s_street_v2';
 const LEGACY_SAVE_KEY = 'xiaolaoban_90s_street_proto_v1';

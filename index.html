@@ -1766,7 +1766,7 @@ function blockBounds(plan,slot){
    ============================================================ */
 const DAY_MS = 1250;
 // 每次发布加一。存档里记着它：旧页面不会去碰新版本写的存档。
-const BUILD = 170, VERSION = '0.17.0';
+const BUILD = 171, VERSION = '0.17.1';
 const SAVE_KEY = 'xiaolaoban_90s_city_v3';
 const PREVIOUS_SAVE_KEY = 'xiaolaoban_90s_street_v2';
 const LEGACY_SAVE_KEY = 'xiaolaoban_90s_street_proto_v1';
@@ -5601,18 +5601,22 @@ function save(){
   state.build=BUILD;
   const text=JSON.stringify(state);
   try{ writeSave(text); }
-  catch(e){
-    if(!storageWarned) toast('浏览器未能自动保存，请到存档柜导出存档。','warn');
-    storageWarned=true;return;
-  }
+  catch(e){ saveFailed(e);return; }
+  if(storageWarned) toast('自动保存恢复了','ok');
   storageWarned=false;
   autoBackup();
 }
-// 空间满了先腾掉最不要紧的备份，正式存档优先。
+// 空间满了：先把备份压小，再压正式存档，还不够才腾掉最不要紧的备份。
 function writeSave(text){
+  const put=t=>{ try{ localStorage.setItem(SAVE_KEY,t);return true; }catch(e){ return false; } };
+  if(put(text)) return;
+  if(slimShelves()&&put(text)) return;
+  const small=packText(text);
+  if(put(small)) return;
   for(const spare of ['auto2','undo','prior2','auto1',null]){
-    try{ localStorage.setItem(SAVE_KEY,text);return; }
-    catch(e){ if(!spare) throw e;localStorage.removeItem(shelfKey(spare)); }
+    if(!spare){ localStorage.setItem(SAVE_KEY,small);return; }
+    localStorage.removeItem(shelfKey(spare));
+    if(put(small)) return;
   }
 }
 const numberOr=(n,fallback=0)=>Number.isFinite(n)?n:fallback;
@@ -5776,6 +5780,7 @@ function load(){
     let raw=null;
     try{
       raw=localStorage.getItem(key);
+      raw=unpackText(raw);
       const old=raw && JSON.parse(raw);
       // 存档比页面新：浏览器还开着旧页面。不读、不写，等刷新。
       if(old?.build>BUILD){ loadTrouble='stale';saveLocked=true;return null; }
@@ -6486,9 +6491,74 @@ const SHELF_KEPT=['prior','prior2','undo'];
 const shelfKey=name=>SAVE_KEY+'_'+name;
 let autoMonth=null, loadTrouble='', saveLocked=false;
 
+/* 压缩：先转成 UTF-8 字节，再做 LZW，每个码 15 位占一个字。存档重复多，能压到原来的一成左右。
+   头上写着原文长度，解出来对不上就当坏的。短文本不压。 */
+const PACK_MARK='XLBZ1|', PACK_MIN=2000, PACK_SIZE=32768, PACK_BASE=32;
+function packText(text){
+  if(text.length<PACK_MIN||text.startsWith(PACK_MARK)) return text;
+  let bytes;
+  try{ bytes=unescape(encodeURIComponent(text)); }catch(e){ return text; }
+  const out=[];let book=new Map(),next=256,at=bytes.charCodeAt(0);
+  for(let i=1;i<bytes.length;i++){
+    const c=bytes.charCodeAt(i),key=at*256+c,hit=book.get(key);
+    if(hit!==undefined){ at=hit;continue; }
+    out.push(String.fromCharCode(at+PACK_BASE));
+    if(next<PACK_SIZE) book.set(key,next++); else{ book=new Map();next=256; }
+    at=c;
+  }
+  out.push(String.fromCharCode(at+PACK_BASE));
+  return PACK_MARK+bytes.length+'|'+out.join('');
+}
+function unpackText(raw){
+  if(!raw||!raw.startsWith(PACK_MARK)) return raw;
+  const bar=raw.indexOf('|',PACK_MARK.length),size=Number(raw.slice(PACK_MARK.length,bar)),out=[];
+  let book=[],last='';
+  for(let i=bar+1;i<raw.length;i++){
+    const code=raw.charCodeAt(i)-PACK_BASE;
+    let word=code<256?String.fromCharCode(code):book[code-256];
+    if(word===undefined){ if(!last||code!==256+book.length) throw Error('存档压缩内容残缺');word=last+last[0]; }
+    out.push(word);
+    if(last){ if(256+book.length<PACK_SIZE) book.push(last+word[0]); else book=[]; }
+    last=word;
+  }
+  const bytes=out.join('');
+  if(bytes.length!==size) throw Error('存档压缩内容残缺');
+  return decodeURIComponent(escape(bytes));
+}
+const shelfText=name=>{ const raw=localStorage.getItem(shelfKey(name));try{ return unpackText(raw); }catch(e){ return raw; } };
+const storeText=(name,text)=>localStorage.setItem(shelfKey(name),packText(text));
+// 把还没压过的备份压小。换成更短的内容不需要额外空间。返回有没有腾出地方。
+function slimShelves(){
+  let any=false;
+  for(const name of Object.keys(SHELF_NAMES)){
+    try{
+      const raw=localStorage.getItem(shelfKey(name)),small=raw&&packText(raw);
+      if(!raw||small.length>=raw.length||unpackText(small)!==raw) continue;
+      localStorage.setItem(shelfKey(name),small);any=true;
+    }catch(e){ /* 这份留着原样。 */ }
+  }
+  return any;
+}
+// 真的写不进去：说清原因，当场给出带走进度的办法。只弹一次，之后每天仍会自动重试。
+let failShown=false;
+function saveFailed(e){
+  if(!storageWarned){ failShown=false;toast('浏览器没能保存进度，请导出存档。','warn'); }
+  storageWarned=true;
+  // 正开着别的窗口就等一等，下次存档时再弹。
+  if(failShown||modalOpen||pendingEvent) return;
+  failShown=true;state.paused=true;openSaveFailed(e);
+}
+function openSaveFailed(e){
+  const full=/quota|full|exceed/i.test((e?.name||'')+(e?.message||''));
+  openModal(`<div class="intro-card rescue"><h2>浏览器没能保存进度</h2>
+    <p>${full?'这个浏览器给网页的存储空间满了，备份已经压缩过还是放不下。可以清一清手机空间，或者关掉别的网页再试。':'这个浏览器不让网页存东西。多半是无痕窗口，或者在微信、QQ 里直接打开的。请用手机自带的浏览器打开。'}</p>
+    <p>现在这局还在，先导出一份再关页面。换到别的浏览器，从存档柜导入就能接着玩。</p>
+    <div class="modal-actions"><button class="btn green" data-action="export-save">导出存档</button><button class="btn teal" data-action="save-text">复制成文字</button><button class="btn cream" data-action="save-retry">再试一次</button></div></div>`);
+}
+
 function readShelf(name){
   try{
-    const got=JSON.parse(localStorage.getItem(shelfKey(name)));
+    const got=JSON.parse(unpackText(localStorage.getItem(shelfKey(name))));
     // 坏档留的是原文；要是现在读得懂了，就当普通存档用。
     const box=name==='broken'&&got?{at:0,data:got}:got;
     return box && typeof box==='object' && Array.isArray(box.data?.shops)?box:null;
@@ -6497,7 +6567,7 @@ function readShelf(name){
 function putShelf(name){
   if(tourReturn) return false;
   try{
-    localStorage.setItem(shelfKey(name),JSON.stringify({at:Date.now(),data:state}));
+    storeText(name,JSON.stringify({at:Date.now(),data:state}));
     return true;
   }catch(e){ return false; }
 }
@@ -6516,7 +6586,8 @@ function autoBackup(){
 }
 function keepPrior(raw){
   try{
-    const last=localStorage.getItem(shelfKey('prior')),text='{"at":'+Date.now()+',"data":'+raw+'}';
+    slimShelves();
+    const last=localStorage.getItem(shelfKey('prior')),text=packText('{"at":'+Date.now()+',"data":'+raw+'}');
     if(last) try{ localStorage.setItem(shelfKey('prior2'),last); }catch(e){ /* 空间不足时只留最近一份。 */ }
     try{ localStorage.setItem(shelfKey('prior'),text); }
     catch(e){ for(const k of ['prior2','auto2','undo']) localStorage.removeItem(shelfKey(k));localStorage.setItem(shelfKey('prior'),text); }
@@ -6525,7 +6596,7 @@ function keepPrior(raw){
 // 只有更长的原文才替换已有的：残缺的坏档不能挤掉完整的那份。
 function keepBroken(raw){
   loadTrouble='broken';
-  try{ if((localStorage.getItem(shelfKey('broken'))||'').length<raw.length) localStorage.setItem(shelfKey('broken'),raw); }catch(e){ /* 空间不足时保留原键。 */ }
+  try{ if((shelfText('broken')||'').length<raw.length) storeText('broken',raw); }catch(e){ /* 空间不足时保留原键。 */ }
 }
 function loadBackup(){
   for(const name of [...SHELF_AUTO,'prior']){
@@ -6972,13 +7043,13 @@ function tabHelpHTML(){
       <li>交通跟着年代走：大巴一开始就能跑，地铁 1997 年起批，高铁 2003 年起批。沿线店铺、新区和楼盘一起涨，每月还有票款。在「经营」或全城图打开「交通规划」。地铁通车会抢走大巴的客人，把大巴改成接驳车就好。</li>
       <li>临江新港（7 级）先修泊位，再选货物和航线发船。进价今天就知道，卖价要到岸才知道。买了保险不怕风浪，跑顺的线可以设成定期航线。自家工厂的货走自家船更便宜，到岸后厂里分红和份额都涨，远洋线还捎回设备。「一键配船」会替空泊位挑航线。</li>
       <li>六片新区都能往南扩建两期，点地图顶上的「扩建二期」。北郊、江东各多六个村子，开发区多六家企业，新港多三个泊位、保税仓、疏港铁路和北美线，南湖和新城多八块空地。</li>
-      <li>车站、医院、剧院这类公共建筑可以参股，产权归市里，最多持股 49%，按客流月月分红。点固定建筑，或在「投资总览」里一键参股。</li>
+      <li>车站、医院、酒店、夜市、汽车城等固定建筑可以参股，产权归市里，最多持股 49%，按客流月月分红。点固定建筑，或在「投资总览」里一键参股。</li>
       <li>「投资总览」里有六片新区的账和十四面锦旗。</li>
       <li>城市地图里还有北郊乡和江东滩。那里的村子可以投资拆迁：选盖住宅、商业街还是工业园，再选怎么补偿村民，建成后按月卖房回款，或者留着收租。房价 1993 年冲高、1996 年见底、1998 年以后一路上涨，低点拿地、高点卖房最划算。</li>
       <li>城市地图里的城南开发区，企业公开招股。国企、民营、外企各有脾气，国资公司、外资和瑞丰实业会同场抬价。控股以后可以扩产、技改、定路线，跟对手抢份额；每月按股份分红，也能高位转让。</li>
       <li>地图上方的 − ＋ （键盘 + −）可以放大缩小。缩到整条街都在眼前以后再点一次 −，就是全城图。</li>
       <li>行当会过时。1998 年起新行当陆续上市，录像厅、卡带铺、街机厅、传呼台等老行当先走下坡，到年份的元旦从街上收场。可以在店里或总账房提前转型，保留硬装、设备、员工和 4 级以内的专线；收场那天也能不花钱只换招牌，但设备和专线要从头来。</li>
-      <li>「总账房」在地图顶上，经营页和账本里也有入口。一键升级硬装设备和专线、装改装件、招人培训、买铺，也能一键换装、一键开店，一批最多办 100 家，没办完就接着点；固定建筑的设施和共建也能一键升。先留出月底要付的钱，再按你选的预算办。</li>
+      <li>「总账房」在地图顶上，经营页和账本里也有入口。一键升级硬装设备和专线、装改装件、招人培训、买铺，也能一键换装、一键开店，一批最多办 100 家，没办完就接着点；一键开店时世纪大厦每条街最多一座；固定建筑的设施和共建也能一键升。先留出月底要付的钱，再按你选的预算办。</li>
       <li>地图点「翻新」或直接进店、点固定建筑。1992 至 2000 年每年上新，每栋每年首次翻新七五折。店铺与紧邻建筑外观同款可多收 4%，原装不参与。可逐栋翻新，也可在翻新册按组施工。</li>
       <li>年度评选全城只能交一次稿，可在奖金与 90 天头版推荐中二选一。12 月 30 日截稿，有奖可领时会暂停一次。</li>
       <li>每种生意首次双 6 级会进入城南名店录。以后换装、转行或拆铺，留影仍在；同行收录 1 种、3 种、全部时，改装件分别优惠 5%、10%、20%。</li>
@@ -10511,10 +10582,11 @@ function transitLink(){
 <script>
 'use strict';
 
-/* 参股公共建筑：车站、医院、剧院这类地标产权归市里，只拿出最多 49% 的收益权招股。
+/* 参股固定建筑：车站、医院、酒店、夜市、汽车城这类地标产权归市里，只拿出最多 49% 的收益权招股。
    分红跟着这栋楼的真实客流走，设施升级、街坊共建都会抬高它。只进现金，不算店铺利润。 */
 const STAKE_MAX=49, STAKE_STEPS=[10,25,49], STAKE_VALUE=450, STAKE_RATE=.055, STAKE_SELL=.95, STAKE_BACK=1.1;
-const PUBLIC_OWNED=new Set(['rail','bus','ferry','market','terminal','bridge','clinic','hospital','post','telecom','depot','exhibition','conference','college','campus','museum','theater','cinema','stadium','sportpark','venue','logistics']);
+const PUBLIC_OWNED=new Set(['rail','bus','ferry','market','terminal','bridge','clinic','hospital','post','telecom','depot','exhibition','conference','college','campus','museum','theater','cinema','stadium','sportpark','venue','logistics',
+  'hotel','grandhotel','nightmarket','autocity','bazaar','mall','foodcourt','hyper','outlet','funfair','bookcity','techpark','ecommerce','creative','express','fish','yards','canteen','bank','office','hub']);
 function newShares(){ return {lots:{},earned:0,spent:0,last:0}; }
 const shareKey=(id,slot)=>id+':'+slot;
 function readShares(raw,s){
@@ -10580,7 +10652,7 @@ function shareMonth(){
     o.earned+=got;sum+=got;
   }
   state.cash+=sum;state.shares.earned+=sum;state.shares.last=sum;
-  if(sum) logEvent('参股','公共建筑本月分红 '+money(sum)+'。');
+  if(sum) logEvent('参股','固定建筑本月分红 '+money(sum)+'。');
   return sum;
 }
 const shareSpots=scope=>(scope==='city'?Object.keys(state.streets):[activeStreet()]).flatMap(id=>Object.keys(streetLayout(id).slots).filter(slot=>PUBLIC_OWNED.has(slotBuilding(id,slot))).map(slot=>({id,slot})));
@@ -10603,13 +10675,13 @@ function shareHTML(id,slot){
   return `<div class="section-title">参股 · 产权归市里，最多 ${STAKE_MAX}%</div>
     <p class="muted">${now?`持股 ${now}%，每月分红约 ${money(Math.round(publicYield(id,slot)*now/100))}，已分红 ${money(o.earned)}。`:'整栋估值 '+money(publicValue(id,slot))+'。'}客流越旺分红越多，设施升级和共建也会抬高分红。${siteMoving(id,slot)?'以后改建，市里按投入加一成赎回。':''}</p>
     <div class="land-picks">${STAKE_STEPS.map(n=>{ const p=sharePlan(id,slot,n);return `<button class="land-pick ${now>=n?'on':''}" data-action="share-buy" data-street="${id}" data-slot="${slot}" data-value="${n}" data-cost="${p.cost}" ${p.reason?'disabled':''}><b>${now&&now<n?'加到':'持股'} ${n}%</b><small>${p.reason||money(p.cost)+'<br>每月约 +'+money(p.gain)}</small></button>`; }).join('')}</div>
-    <div class="modal-actions">${now?`<button class="btn cream" data-action="share-sell" data-street="${id}" data-slot="${slot}">退股收回 ${money(shareWorth(id,slot))}</button>`:''}<button class="btn cream" data-action="shares">公共建筑参股 ›</button></div>`;
+    <div class="modal-actions">${now?`<button class="btn cream" data-action="share-sell" data-street="${id}" data-slot="${slot}">退股收回 ${money(shareWorth(id,slot))}</button>`:''}<button class="btn cream" data-action="shares">固定建筑参股 ›</button></div>`;
 }
 let shareScope='city';
 function openShares(scope=shareScope){
   shareScope=scope;
   const z=state.shares,p=shareBatch(scope),list=shareSpots(scope).sort((a,b)=>heldPct(b.id,b.slot)-heldPct(a.id,a.slot));
-  openModal(panelHead('公共建筑参股','资金 '+money(state.cash))+`<div class="info-banner">车站、医院、剧院的产权归市里，你最多持股 ${STAKE_MAX}%，按月分红。改建时按投入加一成赎回。</div>
+  openModal(panelHead('固定建筑参股','资金 '+money(state.cash))+`<div class="info-banner">车站、医院、酒店、夜市、汽车城等的产权归市里，你最多持股 ${STAKE_MAX}%，按月分红。改建时按投入加一成赎回。</div>
     <div class="sum-grid"><div class="sum-cell"><span>累计投入</span><b>${money(z.spent)}</b></div><div class="sum-cell"><span>累计收回</span><b>${money(z.earned)}</b></div><div class="sum-cell"><span>本月底预计分红</span><b>${money(shareIncome())}</b></div><div class="sum-cell"><span>已参股</span><b>${Object.keys(z.lots).length} 处</b></div></div>
     <div class="land-picks two">${[['street',STREETS[activeStreet()].name],['city','全城']].map(([k,n])=>`<button class="land-pick ${scope===k?'on':''}" aria-pressed="${scope===k}" data-action="shares" data-scope="${k}"><b>${n}</b></button>`).join('')}</div>
     <button class="btn green wide" data-action="share-batch" data-scope="${scope}" data-cost="${p.cost}" ${p.rows.length?'':'disabled'}>${p.rows.length?`一键参股 ${p.rows.length} 处到 ${STAKE_MAX}% · ${money(p.cost)} · 每月约 +${money(p.gain)}`:'没有买得起的股份（最多动用一半资金）'}</button>
@@ -10671,7 +10743,7 @@ function openHoldings(){
   openModal(panelHead('投资总览','资金 '+money(state.cash))+`<div class="sum-grid"><div class="sum-cell"><span>累计投入</span><b>${money(spent)}</b></div><div class="sum-cell"><span>累计进账</span><b>${money(earned)}</b></div>
       <div class="sum-cell"><span>上月投资进账</span><b>${signed(investLast())}</b></div><div class="sum-cell"><span>锦旗</span><b>${got} / ${Object.keys(HONORS).length}</b></div></div>
     <div class="section-title">六片新区</div>${holdingRows()}
-    <div class="section-title">公共建筑</div><button class="store-line" data-action="shares"><b>参股车站、医院、剧院</b><span>${Object.keys(state.shares.lots).length?Object.keys(state.shares.lots).length+' 处 · 上月分红 '+shortMoney(state.shares.last):'最多 49%，按月分红'} ›</span></button>
+    <div class="section-title">固定建筑</div><button class="store-line" data-action="shares"><b>参股车站、酒店、夜市、汽车城</b><span>${Object.keys(state.shares.lots).length?Object.keys(state.shares.lots).length+' 处 · 上月分红 '+shortMoney(state.shares.last):'最多 49%，按月分红'} ›</span></button>
     <div class="section-title">账本</div><div class="modal-actions"><button class="btn cream" data-action="land-book">房产账</button><button class="btn cream" data-action="firm-book">实业账</button><button class="btn cream" data-action="area-book" data-area="lake">南湖经营</button><button class="btn cream" data-action="area-book" data-area="cbd">新城经营</button><button class="btn cream" data-action="port-book">航运账</button><button class="btn cream" data-action="transit">交通规划</button></div>
     <div class="section-title">锦旗 · 达成后月底自动发奖</div>${Object.entries(HONORS).map(([k,[name,todo,prize,goal,now]])=>`<div class="shelf-row"><span><b>${state.honors[k]?'🎖️ ':''}${name}</b><small>${todo} · ${state.honors[k]?'已得奖金 ':'奖金 '}${money(prize)}</small></span><small>${state.honors[k]?'✓':shortMoneyless(Math.min(goal,Math.max(0,now())))+' / '+shortMoneyless(goal)}</small></div>`).join('')}
     <p class="muted">投资收支只进现金，不算进店铺利润和升级进度。</p>`);
@@ -11265,20 +11337,25 @@ function dressPlan(o){
 
 /* 开新店：空铺逐个试算全部已解锁业态，挑月利最高的。前面选中的店会先摆进街里，后面的同业分流才算得准。
    成人场所有临检风险，不替老板做主。 */
+// 一条街同一行当代办到多少家为止，连同已经开着的一起数：世纪大厦一座，别的整栋行当两家，小铺中铺不限。
+const tradeCap=b=>b.id==='tower'?1:b.size==='large'?2:Infinity;
 function openPlan(o){
   const budget=officeBudget(o.share),real=state.shops,rows=[];
   const doors=(o.scope==='city'?streetKeys():[activeStreet()]).flatMap(id=>streetLayout(id).doors)
     .filter(d=>state.level>=OPEN_LEVEL[d.size]&&!shopByDoor(d.id));
   let room=budget,seen=0;
+  const tally={},key=(street,id)=>street+':'+id,count=(street,id)=>{ tally[key(street,id)]=(tally[key(street,id)]||0)+1; };
+  for(const s of real) count(shopStreet(s),s.bizId);
+  const spare=(street,b)=>(tally[key(street,b.id)]||0)<tradeCap(b);
   try{
     state.shops=[...real];
     for(const door of doors){
       if(rows.length>=OFFICE_BATCH) break;
       seen++;
-      const best=frozen(()=>tradePool().filter(b=>!aging(b.id)&&b.size===door.size&&b.build<=room&&!businessLock(b))
+      const best=frozen(()=>tradePool().filter(b=>!aging(b.id)&&b.size===door.size&&b.build<=room&&!businessLock(b)&&spare(door.street,b))
         .map(b=>({b,plan:businessPlan(door,b)})).reduce((a,x)=>!a||x.plan.profit>a.plan.profit?x:a,null));
       if(!best||best.plan.profit<=0||best.b.build*30/best.plan.profit>OFFICE_PAYBACK) continue;
-      room-=best.b.build;
+      room-=best.b.build;count(door.street,best.b.id);
       state.shops.push({...best.plan.shop,id:-1-rows.length});
       rows.push({door,b:best.b,cost:best.b.build,gain:best.plan.profit,name:STREETS[door.street].name+door.name,detail:'开'+best.b.name});
     }
@@ -11437,7 +11514,7 @@ function openOffice(){
     <p class="muted">${{public:'客流和共建的好处由整条街的店分享，月利按全街重新试算。2、3 级需要本街有 2、3 家店在营。'+(p.moving?'还有 '+p.moving+' 处等着改建，升了只退一半，先不代办。':''),
       grow:'月利按繁荣养到目标后估算，价格和门槛与店里相同。满员但缺专业岗位的店，会换掉服务最低的一位。定价和后门生意还得你自己拿主意。',
       dress:'新外观会替换原来的款式。店铺和紧邻建筑同款，流水再加 4%。月利按未来 30 天试算。',
-      open:'按月利挑生意，已算上同街同业分流。成人场所不在代办之列，也不开快收场的老行当。',
+      open:'按月利挑生意，已算上同街同业分流；整栋铺面会错开行当，世纪大厦每条街最多一座。成人场所不在代办之列，也不开快收场的老行当。',
       renew:'老行当到年份会从街上消失。提前转型，花新店造价的 45%；拖到收场那天，也可以不花钱只换招牌，但设备和专线要从头来。'}[view]}</p>`,'office');
 }
 function officeLink(){
@@ -12658,7 +12735,7 @@ function exportSave(){
 }
 
 // 锁住时手里的进度是空的，导出要给浏览器里的原文。
-function exportRaw(){ downloadText(localStorage.getItem(SAVE_KEY)||localStorage.getItem(shelfKey('broken'))||'','xiaolaoban-90s-original.json'); }
+function exportRaw(){ downloadText(unpackText(localStorage.getItem(SAVE_KEY))||shelfText('broken')||'','xiaolaoban-90s-original.json'); }
 // 带上时间戳，绕开浏览器留着的旧页面。
 function freshPage(){ location.replace(location.pathname+(location.protocol==='file:'?'':'?t='+Date.now())); }
 function handleImportFile(file){
@@ -12881,10 +12958,11 @@ function handleCityAction(action,d){
     case 'raw-save': exportRaw();break;
     case 'found-skip': dismissFound();closeModal();if(!state.shops.length&&!state.waitForShop) openIntro();break;
     case 'save-text': openSaveText();break;
+    case 'save-retry': storageWarned=true;save();if(!storageWarned) closeModal();else toast('还是没存上','warn');break;
     case 'copy-save': { const t=document.getElementById('saveText');t.select();
       (navigator.clipboard?.writeText(t.value)||Promise.reject()).catch(()=>{ if(!document.execCommand('copy')) throw 0; }).then(()=>toast('已复制，找个地方存起来','ok'),()=>toast('请长按文字，手动复制','warn'));break; }
     case 'paste-save': adoptText(document.getElementById('pasteText').value);break;
-    case 'shelf-broken': downloadText(localStorage.getItem(shelfKey('broken')),'xiaolaoban-90s-broken.txt');break;
+    case 'shelf-broken': downloadText(shelfText('broken'),'xiaolaoban-90s-broken.txt');break;
     case 'tour': startTour(d.origin==='intro');window.scrollTo(0,0);break;
     case 'exit-tour': endTour();window.scrollTo(0,0);break;
     case 'sandbox-entry': sandboxEntry(d.origin==='intro');break;
@@ -13243,6 +13321,8 @@ function init(){
     render();
     openIntro();
   }
+  // 旧版留下的备份没压过，先腾出地方。
+  slimShelves();
   // 占住这份存档，先前开着的页面会让出来。只写标记，不碰存档本身。
   try{ localStorage.setItem(shelfKey('tab'),Date.now()+'-'+Math.random()); }catch(e){ /* 无存储权限。 */ }
   if(!saveLocked&&(!modalOpen||document.querySelector('.intro-card'))) openFound();

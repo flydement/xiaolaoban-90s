@@ -116,7 +116,7 @@ function exportSave(){
 }
 
 // 锁住时手里的进度是空的，导出要给浏览器里的原文。
-function exportRaw(){ downloadText(localStorage.getItem(SAVE_KEY)||localStorage.getItem(shelfKey('broken'))||'','xiaolaoban-90s-original.json'); }
+function exportRaw(){ downloadText(unpackText(localStorage.getItem(SAVE_KEY))||shelfText('broken')||'','xiaolaoban-90s-original.json'); }
 // 带上时间戳，绕开浏览器留着的旧页面。
 function freshPage(){ location.replace(location.pathname+(location.protocol==='file:'?'':'?t='+Date.now())); }
 function handleImportFile(file){
@@ -339,10 +339,11 @@ function handleCityAction(action,d){
     case 'raw-save': exportRaw();break;
     case 'found-skip': dismissFound();closeModal();if(!state.shops.length&&!state.waitForShop) openIntro();break;
     case 'save-text': openSaveText();break;
+    case 'save-retry': storageWarned=true;save();if(!storageWarned) closeModal();else toast('还是没存上','warn');break;
     case 'copy-save': { const t=document.getElementById('saveText');t.select();
       (navigator.clipboard?.writeText(t.value)||Promise.reject()).catch(()=>{ if(!document.execCommand('copy')) throw 0; }).then(()=>toast('已复制，找个地方存起来','ok'),()=>toast('请长按文字，手动复制','warn'));break; }
     case 'paste-save': adoptText(document.getElementById('pasteText').value);break;
-    case 'shelf-broken': downloadText(localStorage.getItem(shelfKey('broken')),'xiaolaoban-90s-broken.txt');break;
+    case 'shelf-broken': downloadText(shelfText('broken'),'xiaolaoban-90s-broken.txt');break;
     case 'tour': startTour(d.origin==='intro');window.scrollTo(0,0);break;
     case 'exit-tour': endTour();window.scrollTo(0,0);break;
     case 'sandbox-entry': sandboxEntry(d.origin==='intro');break;
@@ -701,6 +702,8 @@ function init(){
     render();
     openIntro();
   }
+  // 旧版留下的备份没压过，先腾出地方。
+  slimShelves();
   // 占住这份存档，先前开着的页面会让出来。只写标记，不碰存档本身。
   try{ localStorage.setItem(shelfKey('tab'),Date.now()+'-'+Math.random()); }catch(e){ /* 无存储权限。 */ }
   if(!saveLocked&&(!modalOpen||document.querySelector('.intro-card'))) openFound();

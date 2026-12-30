@@ -152,20 +152,25 @@ function dressPlan(o){
 
 /* 开新店：空铺逐个试算全部已解锁业态，挑月利最高的。前面选中的店会先摆进街里，后面的同业分流才算得准。
    成人场所有临检风险，不替老板做主。 */
+// 一条街同一行当代办到多少家为止，连同已经开着的一起数：世纪大厦一座，别的整栋行当两家，小铺中铺不限。
+const tradeCap=b=>b.id==='tower'?1:b.size==='large'?2:Infinity;
 function openPlan(o){
   const budget=officeBudget(o.share),real=state.shops,rows=[];
   const doors=(o.scope==='city'?streetKeys():[activeStreet()]).flatMap(id=>streetLayout(id).doors)
     .filter(d=>state.level>=OPEN_LEVEL[d.size]&&!shopByDoor(d.id));
   let room=budget,seen=0;
+  const tally={},key=(street,id)=>street+':'+id,count=(street,id)=>{ tally[key(street,id)]=(tally[key(street,id)]||0)+1; };
+  for(const s of real) count(shopStreet(s),s.bizId);
+  const spare=(street,b)=>(tally[key(street,b.id)]||0)<tradeCap(b);
   try{
     state.shops=[...real];
     for(const door of doors){
       if(rows.length>=OFFICE_BATCH) break;
       seen++;
-      const best=frozen(()=>tradePool().filter(b=>!aging(b.id)&&b.size===door.size&&b.build<=room&&!businessLock(b))
+      const best=frozen(()=>tradePool().filter(b=>!aging(b.id)&&b.size===door.size&&b.build<=room&&!businessLock(b)&&spare(door.street,b))
         .map(b=>({b,plan:businessPlan(door,b)})).reduce((a,x)=>!a||x.plan.profit>a.plan.profit?x:a,null));
       if(!best||best.plan.profit<=0||best.b.build*30/best.plan.profit>OFFICE_PAYBACK) continue;
-      room-=best.b.build;
+      room-=best.b.build;count(door.street,best.b.id);
       state.shops.push({...best.plan.shop,id:-1-rows.length});
       rows.push({door,b:best.b,cost:best.b.build,gain:best.plan.profit,name:STREETS[door.street].name+door.name,detail:'开'+best.b.name});
     }
@@ -324,7 +329,7 @@ function openOffice(){
     <p class="muted">${{public:'客流和共建的好处由整条街的店分享，月利按全街重新试算。2、3 级需要本街有 2、3 家店在营。'+(p.moving?'还有 '+p.moving+' 处等着改建，升了只退一半，先不代办。':''),
       grow:'月利按繁荣养到目标后估算，价格和门槛与店里相同。满员但缺专业岗位的店，会换掉服务最低的一位。定价和后门生意还得你自己拿主意。',
       dress:'新外观会替换原来的款式。店铺和紧邻建筑同款，流水再加 4%。月利按未来 30 天试算。',
-      open:'按月利挑生意，已算上同街同业分流。成人场所不在代办之列，也不开快收场的老行当。',
+      open:'按月利挑生意，已算上同街同业分流；整栋铺面会错开行当，世纪大厦每条街最多一座。成人场所不在代办之列，也不开快收场的老行当。',
       renew:'老行当到年份会从街上消失。提前转型，花新店造价的 45%；拖到收场那天，也可以不花钱只换招牌，但设备和专线要从头来。'}[view]}</p>`,'office');
 }
 function officeLink(){

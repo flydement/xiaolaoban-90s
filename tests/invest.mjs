@@ -62,7 +62,7 @@ test(function publicShares(){
   const {id,slot}=shareSpots('city').find(r=>r.id==='station'),profit=state.cumProfit;
   assert.equal(slotBuilding(id,slot),'rail');
   for(const bad of [50,100,0,-5,12.5]) assert(!buyShare(id,slot,bad),'最多 49%');
-  assert(!PUBLIC_OWNED.has('police')&&!PUBLIC_OWNED.has('home')&&!shareHTML('wutong','C').includes('参股'));
+  assert(!PUBLIC_OWNED.has('police')&&!PUBLIC_OWNED.has('home')&&!shareHTML('wutong','D').includes('参股')&&shareHTML('wutong','C').includes('参股'));
   let cash=state.cash;const p=sharePlan(id,slot,10);assert(buyShare(id,slot,10)&&state.cash===cash-p.cost&&heldPct(id,slot)===10);
   const was=publicYield(id,slot);assert(upgradeFacility(id,slot)||true);
   assert(buyShare(id,slot,49)&&!buyShare(id,slot,49)&&heldPct(id,slot)===49);
@@ -74,6 +74,11 @@ test(function publicShares(){
   assert(sellShare(id,slot)&&!heldPct(id,slot));
   const b=shareBatch('city');cash=state.cash;assert(b.rows.length>15&&b.cost<=cash/2&&!buyShareBatch('city',b.cost+50)&&buyShareBatch('city',b.cost)&&state.cash===cash-b.cost);
   assert(Object.values(state.shares.lots).every(o=>o.pct<=49));openShares('city');openShares('street');closeModal();
+  // 酒店、夜市、汽车城这些也能入股；每一处的回本都在一到四年
+  for(const k of ['hotel','grandhotel','nightmarket','autocity','mall','foodcourt','funfair']) assert(PUBLIC_OWNED.has(k)&&BUILDINGS[k]);
+  assert([...PUBLIC_OWNED].every(k=>BUILDINGS[k])&&!['police','school','home','estate','garden','library'].some(k=>PUBLIC_OWNED.has(k)));
+  const names=new Set(shareSpots('city').map(r=>slotBuilding(r.id,r.slot)));assert(names.has('hotel')&&names.has('nightmarket')&&names.has('autocity'));
+  for(const r of shareSpots('city')){ const m=publicValue(r.id,r.slot)/publicYield(r.id,r.slot);assert(m>9&&m<48,slotBuilding(r.id,r.slot)+' 回本 '+m); }
   // 改建后赎回
   const [key,held]=Object.entries(state.shares.lots)[0];held.building=held.building==='museum'?'bus':'museum';cash=state.cash;redeemShares();
   assert(!state.shares.lots[key]&&state.cash>cash);

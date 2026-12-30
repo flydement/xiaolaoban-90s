@@ -85,18 +85,22 @@ function save(){
   state.build=BUILD;
   const text=JSON.stringify(state);
   try{ writeSave(text); }
-  catch(e){
-    if(!storageWarned) toast('浏览器未能自动保存，请到存档柜导出存档。','warn');
-    storageWarned=true;return;
-  }
+  catch(e){ saveFailed(e);return; }
+  if(storageWarned) toast('自动保存恢复了','ok');
   storageWarned=false;
   autoBackup();
 }
-// 空间满了先腾掉最不要紧的备份，正式存档优先。
+// 空间满了：先把备份压小，再压正式存档，还不够才腾掉最不要紧的备份。
 function writeSave(text){
+  const put=t=>{ try{ localStorage.setItem(SAVE_KEY,t);return true; }catch(e){ return false; } };
+  if(put(text)) return;
+  if(slimShelves()&&put(text)) return;
+  const small=packText(text);
+  if(put(small)) return;
   for(const spare of ['auto2','undo','prior2','auto1',null]){
-    try{ localStorage.setItem(SAVE_KEY,text);return; }
-    catch(e){ if(!spare) throw e;localStorage.removeItem(shelfKey(spare)); }
+    if(!spare){ localStorage.setItem(SAVE_KEY,small);return; }
+    localStorage.removeItem(shelfKey(spare));
+    if(put(small)) return;
   }
 }
 const numberOr=(n,fallback=0)=>Number.isFinite(n)?n:fallback;
@@ -260,6 +264,7 @@ function load(){
     let raw=null;
     try{
       raw=localStorage.getItem(key);
+      raw=unpackText(raw);
       const old=raw && JSON.parse(raw);
       // 存档比页面新：浏览器还开着旧页面。不读、不写，等刷新。
       if(old?.build>BUILD){ loadTrouble='stale';saveLocked=true;return null; }

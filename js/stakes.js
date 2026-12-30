@@ -1,9 +1,10 @@
 'use strict';
 
-/* 参股公共建筑：车站、医院、剧院这类地标产权归市里，只拿出最多 49% 的收益权招股。
+/* 参股固定建筑：车站、医院、酒店、夜市、汽车城这类地标产权归市里，只拿出最多 49% 的收益权招股。
    分红跟着这栋楼的真实客流走，设施升级、街坊共建都会抬高它。只进现金，不算店铺利润。 */
 const STAKE_MAX=49, STAKE_STEPS=[10,25,49], STAKE_VALUE=450, STAKE_RATE=.055, STAKE_SELL=.95, STAKE_BACK=1.1;
-const PUBLIC_OWNED=new Set(['rail','bus','ferry','market','terminal','bridge','clinic','hospital','post','telecom','depot','exhibition','conference','college','campus','museum','theater','cinema','stadium','sportpark','venue','logistics']);
+const PUBLIC_OWNED=new Set(['rail','bus','ferry','market','terminal','bridge','clinic','hospital','post','telecom','depot','exhibition','conference','college','campus','museum','theater','cinema','stadium','sportpark','venue','logistics',
+  'hotel','grandhotel','nightmarket','autocity','bazaar','mall','foodcourt','hyper','outlet','funfair','bookcity','techpark','ecommerce','creative','express','fish','yards','canteen','bank','office','hub']);
 function newShares(){ return {lots:{},earned:0,spent:0,last:0}; }
 const shareKey=(id,slot)=>id+':'+slot;
 function readShares(raw,s){
@@ -69,7 +70,7 @@ function shareMonth(){
     o.earned+=got;sum+=got;
   }
   state.cash+=sum;state.shares.earned+=sum;state.shares.last=sum;
-  if(sum) logEvent('参股','公共建筑本月分红 '+money(sum)+'。');
+  if(sum) logEvent('参股','固定建筑本月分红 '+money(sum)+'。');
   return sum;
 }
 const shareSpots=scope=>(scope==='city'?Object.keys(state.streets):[activeStreet()]).flatMap(id=>Object.keys(streetLayout(id).slots).filter(slot=>PUBLIC_OWNED.has(slotBuilding(id,slot))).map(slot=>({id,slot})));
@@ -92,13 +93,13 @@ function shareHTML(id,slot){
   return `<div class="section-title">参股 · 产权归市里，最多 ${STAKE_MAX}%</div>
     <p class="muted">${now?`持股 ${now}%，每月分红约 ${money(Math.round(publicYield(id,slot)*now/100))}，已分红 ${money(o.earned)}。`:'整栋估值 '+money(publicValue(id,slot))+'。'}客流越旺分红越多，设施升级和共建也会抬高分红。${siteMoving(id,slot)?'以后改建，市里按投入加一成赎回。':''}</p>
     <div class="land-picks">${STAKE_STEPS.map(n=>{ const p=sharePlan(id,slot,n);return `<button class="land-pick ${now>=n?'on':''}" data-action="share-buy" data-street="${id}" data-slot="${slot}" data-value="${n}" data-cost="${p.cost}" ${p.reason?'disabled':''}><b>${now&&now<n?'加到':'持股'} ${n}%</b><small>${p.reason||money(p.cost)+'<br>每月约 +'+money(p.gain)}</small></button>`; }).join('')}</div>
-    <div class="modal-actions">${now?`<button class="btn cream" data-action="share-sell" data-street="${id}" data-slot="${slot}">退股收回 ${money(shareWorth(id,slot))}</button>`:''}<button class="btn cream" data-action="shares">公共建筑参股 ›</button></div>`;
+    <div class="modal-actions">${now?`<button class="btn cream" data-action="share-sell" data-street="${id}" data-slot="${slot}">退股收回 ${money(shareWorth(id,slot))}</button>`:''}<button class="btn cream" data-action="shares">固定建筑参股 ›</button></div>`;
 }
 let shareScope='city';
 function openShares(scope=shareScope){
   shareScope=scope;
   const z=state.shares,p=shareBatch(scope),list=shareSpots(scope).sort((a,b)=>heldPct(b.id,b.slot)-heldPct(a.id,a.slot));
-  openModal(panelHead('公共建筑参股','资金 '+money(state.cash))+`<div class="info-banner">车站、医院、剧院的产权归市里，你最多持股 ${STAKE_MAX}%，按月分红。改建时按投入加一成赎回。</div>
+  openModal(panelHead('固定建筑参股','资金 '+money(state.cash))+`<div class="info-banner">车站、医院、酒店、夜市、汽车城等的产权归市里，你最多持股 ${STAKE_MAX}%，按月分红。改建时按投入加一成赎回。</div>
     <div class="sum-grid"><div class="sum-cell"><span>累计投入</span><b>${money(z.spent)}</b></div><div class="sum-cell"><span>累计收回</span><b>${money(z.earned)}</b></div><div class="sum-cell"><span>本月底预计分红</span><b>${money(shareIncome())}</b></div><div class="sum-cell"><span>已参股</span><b>${Object.keys(z.lots).length} 处</b></div></div>
     <div class="land-picks two">${[['street',STREETS[activeStreet()].name],['city','全城']].map(([k,n])=>`<button class="land-pick ${scope===k?'on':''}" aria-pressed="${scope===k}" data-action="shares" data-scope="${k}"><b>${n}</b></button>`).join('')}</div>
     <button class="btn green wide" data-action="share-batch" data-scope="${scope}" data-cost="${p.cost}" ${p.rows.length?'':'disabled'}>${p.rows.length?`一键参股 ${p.rows.length} 处到 ${STAKE_MAX}% · ${money(p.cost)} · 每月约 +${money(p.gain)}`:'没有买得起的股份（最多动用一半资金）'}</button>

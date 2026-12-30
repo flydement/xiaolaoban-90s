@@ -94,7 +94,11 @@ test(function officeTest(){
     state=newState();tourReturn={mode:'sandbox'};sandboxTop();sandboxOpenAll();state.cash=1e10;state.shops=[];
     const empty=streetLayout('wutong').doors.length,o={...newOffice(),view:'open',scope:'street',share:.85};
     const p=officePlan(o);assert.equal(p.steps,Math.min(empty,OFFICE_BATCH));assert.equal(p.left,empty-p.steps);
-    assert(approve(p,o));clear(o);assert.equal(state.shops.length,empty);
+    assert(approve(p,o));clear(o);
+    // 不扎堆：世纪大厦一条街一座，别的整栋最多两家，铺面照样开得满
+    const n={};for(const s of state.shops) n[s.bizId]=(n[s.bizId]||0)+1;
+    assert(n.tower<=1&&Object.entries(n).every(([k,v])=>v<=tradeCap(BIZ[k])));
+    assert(n.tower===1&&state.shops.length>=empty*.9,'开出 '+state.shops.length+' / '+empty);
     tourReturn=null;state=normalizeState(JSON.parse(keep));
   }
 

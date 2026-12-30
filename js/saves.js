@@ -9,9 +9,74 @@ const SHELF_KEPT=['prior','prior2','undo'];
 const shelfKey=name=>SAVE_KEY+'_'+name;
 let autoMonth=null, loadTrouble='', saveLocked=false;
 
+/* 压缩：先转成 UTF-8 字节，再做 LZW，每个码 15 位占一个字。存档重复多，能压到原来的一成左右。
+   头上写着原文长度，解出来对不上就当坏的。短文本不压。 */
+const PACK_MARK='XLBZ1|', PACK_MIN=2000, PACK_SIZE=32768, PACK_BASE=32;
+function packText(text){
+  if(text.length<PACK_MIN||text.startsWith(PACK_MARK)) return text;
+  let bytes;
+  try{ bytes=unescape(encodeURIComponent(text)); }catch(e){ return text; }
+  const out=[];let book=new Map(),next=256,at=bytes.charCodeAt(0);
+  for(let i=1;i<bytes.length;i++){
+    const c=bytes.charCodeAt(i),key=at*256+c,hit=book.get(key);
+    if(hit!==undefined){ at=hit;continue; }
+    out.push(String.fromCharCode(at+PACK_BASE));
+    if(next<PACK_SIZE) book.set(key,next++); else{ book=new Map();next=256; }
+    at=c;
+  }
+  out.push(String.fromCharCode(at+PACK_BASE));
+  return PACK_MARK+bytes.length+'|'+out.join('');
+}
+function unpackText(raw){
+  if(!raw||!raw.startsWith(PACK_MARK)) return raw;
+  const bar=raw.indexOf('|',PACK_MARK.length),size=Number(raw.slice(PACK_MARK.length,bar)),out=[];
+  let book=[],last='';
+  for(let i=bar+1;i<raw.length;i++){
+    const code=raw.charCodeAt(i)-PACK_BASE;
+    let word=code<256?String.fromCharCode(code):book[code-256];
+    if(word===undefined){ if(!last||code!==256+book.length) throw Error('存档压缩内容残缺');word=last+last[0]; }
+    out.push(word);
+    if(last){ if(256+book.length<PACK_SIZE) book.push(last+word[0]); else book=[]; }
+    last=word;
+  }
+  const bytes=out.join('');
+  if(bytes.length!==size) throw Error('存档压缩内容残缺');
+  return decodeURIComponent(escape(bytes));
+}
+const shelfText=name=>{ const raw=localStorage.getItem(shelfKey(name));try{ return unpackText(raw); }catch(e){ return raw; } };
+const storeText=(name,text)=>localStorage.setItem(shelfKey(name),packText(text));
+// 把还没压过的备份压小。换成更短的内容不需要额外空间。返回有没有腾出地方。
+function slimShelves(){
+  let any=false;
+  for(const name of Object.keys(SHELF_NAMES)){
+    try{
+      const raw=localStorage.getItem(shelfKey(name)),small=raw&&packText(raw);
+      if(!raw||small.length>=raw.length||unpackText(small)!==raw) continue;
+      localStorage.setItem(shelfKey(name),small);any=true;
+    }catch(e){ /* 这份留着原样。 */ }
+  }
+  return any;
+}
+// 真的写不进去：说清原因，当场给出带走进度的办法。只弹一次，之后每天仍会自动重试。
+let failShown=false;
+function saveFailed(e){
+  if(!storageWarned){ failShown=false;toast('浏览器没能保存进度，请导出存档。','warn'); }
+  storageWarned=true;
+  // 正开着别的窗口就等一等，下次存档时再弹。
+  if(failShown||modalOpen||pendingEvent) return;
+  failShown=true;state.paused=true;openSaveFailed(e);
+}
+function openSaveFailed(e){
+  const full=/quota|full|exceed/i.test((e?.name||'')+(e?.message||''));
+  openModal(`<div class="intro-card rescue"><h2>浏览器没能保存进度</h2>
+    <p>${full?'这个浏览器给网页的存储空间满了，备份已经压缩过还是放不下。可以清一清手机空间，或者关掉别的网页再试。':'这个浏览器不让网页存东西。多半是无痕窗口，或者在微信、QQ 里直接打开的。请用手机自带的浏览器打开。'}</p>
+    <p>现在这局还在，先导出一份再关页面。换到别的浏览器，从存档柜导入就能接着玩。</p>
+    <div class="modal-actions"><button class="btn green" data-action="export-save">导出存档</button><button class="btn teal" data-action="save-text">复制成文字</button><button class="btn cream" data-action="save-retry">再试一次</button></div></div>`);
+}
+
 function readShelf(name){
   try{
-    const got=JSON.parse(localStorage.getItem(shelfKey(name)));
+    const got=JSON.parse(unpackText(localStorage.getItem(shelfKey(name))));
     // 坏档留的是原文；要是现在读得懂了，就当普通存档用。
     const box=name==='broken'&&got?{at:0,data:got}:got;
     return box && typeof box==='object' && Array.isArray(box.data?.shops)?box:null;
@@ -20,7 +85,7 @@ function readShelf(name){
 function putShelf(name){
   if(tourReturn) return false;
   try{
-    localStorage.setItem(shelfKey(name),JSON.stringify({at:Date.now(),data:state}));
+    storeText(name,JSON.stringify({at:Date.now(),data:state}));
     return true;
   }catch(e){ return false; }
 }
@@ -39,7 +104,8 @@ function autoBackup(){
 }
 function keepPrior(raw){
   try{
-    const last=localStorage.getItem(shelfKey('prior')),text='{"at":'+Date.now()+',"data":'+raw+'}';
+    slimShelves();
+    const last=localStorage.getItem(shelfKey('prior')),text=packText('{"at":'+Date.now()+',"data":'+raw+'}');
     if(last) try{ localStorage.setItem(shelfKey('prior2'),last); }catch(e){ /* 空间不足时只留最近一份。 */ }
     try{ localStorage.setItem(shelfKey('prior'),text); }
     catch(e){ for(const k of ['prior2','auto2','undo']) localStorage.removeItem(shelfKey(k));localStorage.setItem(shelfKey('prior'),text); }
@@ -48,7 +114,7 @@ function keepPrior(raw){
 // 只有更长的原文才替换已有的：残缺的坏档不能挤掉完整的那份。
 function keepBroken(raw){
   loadTrouble='broken';
-  try{ if((localStorage.getItem(shelfKey('broken'))||'').length<raw.length) localStorage.setItem(shelfKey('broken'),raw); }catch(e){ /* 空间不足时保留原键。 */ }
+  try{ if((shelfText('broken')||'').length<raw.length) storeText('broken',raw); }catch(e){ /* 空间不足时保留原键。 */ }
 }
 function loadBackup(){
   for(const name of [...SHELF_AUTO,'prior']){
