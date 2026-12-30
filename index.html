@@ -6978,7 +6978,7 @@ function tabHelpHTML(){
       <li>城市地图里的城南开发区，企业公开招股。国企、民营、外企各有脾气，国资公司、外资和瑞丰实业会同场抬价。控股以后可以扩产、技改、定路线，跟对手抢份额；每月按股份分红，也能高位转让。</li>
       <li>地图上方的 − ＋ （键盘 + −）可以放大缩小。缩到整条街都在眼前以后再点一次 −，就是全城图。</li>
       <li>行当会过时。1998 年起新行当陆续上市，录像厅、卡带铺、街机厅、传呼台等老行当先走下坡，到年份的元旦从街上收场。可以在店里或总账房提前转型，保留硬装、设备、员工和 4 级以内的专线；收场那天也能不花钱只换招牌，但设备和专线要从头来。</li>
-      <li>「总账房」在地图顶上，经营页和账本里也有入口。一键升级硬装设备和专线、装改装件、招人培训、买铺，也能一键换装、一键开店，固定建筑的设施和共建也能一键升。先留出月底要付的钱，再按你选的预算办。</li>
+      <li>「总账房」在地图顶上，经营页和账本里也有入口。一键升级硬装设备和专线、装改装件、招人培训、买铺，也能一键换装、一键开店，一批最多办 100 家，没办完就接着点；固定建筑的设施和共建也能一键升。先留出月底要付的钱，再按你选的预算办。</li>
       <li>地图点「翻新」或直接进店、点固定建筑。1992 至 2000 年每年上新，每栋每年首次翻新七五折。店铺与紧邻建筑外观同款可多收 4%，原装不参与。可逐栋翻新，也可在翻新册按组施工。</li>
       <li>年度评选全城只能交一次稿，可在奖金与 90 天头版推荐中二选一。12 月 30 日截稿，有奖可领时会暂停一次。</li>
       <li>每种生意首次双 6 级会进入城南名店录。以后换装、转行或拆铺，留影仍在；同行收录 1 种、3 种、全部时，改装件分别优惠 5%、10%、20%。</li>
@@ -11117,6 +11117,8 @@ function openStaffPlan(only=true){
    价格和门槛都沿用店内单次操作的规则，这里只负责挑先后、合并成一张单子。
    账本的走势图和店铺排行也在这里。 */
 const OFFICE_PAYBACK=240;
+// 一张单子最多办这么多家（处），其余留到下一批：满城几百家店时，手机上也不用久等。
+const OFFICE_BATCH=100;
 const OFFICE_VIEWS={grow:'升级置业',public:'固定建筑',dress:'换装',open:'开新店',renew:'老店转型'};
 const OFFICE_SHARES=[[.25,'稳着来'],[.5,'拿一半'],[.85,'放手干']];
 const OFFICE_KINDS={base:'硬装设备',route:'专线',fit:'改装件',staff:'招人培训',door:'买下铺面'};
@@ -11201,7 +11203,9 @@ function growPlan(o){ return frozen(()=>growPlanNow(o)); }
 function growPlanNow(o){
   const budget=officeBudget(o.share),picks=new Map(),notes=new Map(),noteOf=s=>notes.get(s)||notes.set(s,new Map()).get(s);
   let room=budget;
-  const next=new Map((o.scope==='city'?state.shops:streetShops()).filter(s=>!closedFor(s)).map(s=>[s,officeStep(s,s,quickProfit(s),room,o,noteOf(s))]));
+  const ready=(o.scope==='city'?state.shops:streetShops()).filter(s=>!closedFor(s)).map(s=>[s,officeStep(s,s,quickProfit(s),room,o,noteOf(s))]).filter(([,step])=>step);
+  // 先办回本最快的一百家。
+  const next=new Map(ready.sort((a,b)=>a[1].days-b[1].days).slice(0,OFFICE_BATCH));
   for(;;){
     let step=null;
     for(const [shop,now] of next){
@@ -11217,7 +11221,7 @@ function growPlanNow(o){
     next.set(step.shop,officeStep(step.shop,step.after,step.profit,room,o,noteOf(step.shop)));
   }
   const rows=[...picks.values()].map(r=>({...r,gain:settledProfit(r.after)-settledProfit(r.shop),name:shopLabel(r.shop),detail:growDetail(r)}));
-  return officeTotals(budget,rows,rows.reduce((n,r)=>n+r.steps.length,0));
+  return {...officeTotals(budget,rows,rows.reduce((n,r)=>n+r.steps.length,0)),left:Math.max(0,ready.length-OFFICE_BATCH)};
 }
 function growDetail({shop,after,steps}){
   const list=[],hires=steps.filter(s=>s.label==='hire').length,trains=steps.filter(s=>s.label==='train').length;
@@ -11248,7 +11252,7 @@ function dressPlan(o){
   for(const id of o.scope==='city'?streetKeys():[activeStreet()]) plans.push(...renewalBatch(id,o.group,style).plans);
   plans.sort((a,b)=>(b.t.shop?1:0)-(a.t.shop?1:0));
   total=plans.length;
-  const picked=plans.filter(p=>p.cost<=room&&((room-=p.cost),true)),rows=[];
+  const picked=plans.slice(0,OFFICE_BATCH).filter(p=>p.cost<=room&&((room-=p.cost),true)),rows=[];
   for(const id of streetKeys()){
     const mine=picked.filter(p=>p.t.id===id);
     if(!mine.length) continue;
@@ -11256,7 +11260,7 @@ function dressPlan(o){
     rows.push({plans:mine,name:STREETS[id].name,cost:mine.reduce((n,p)=>n+p.cost,0),gain:renewalEstimate(id,mine).profit,
       detail:[stores?stores+' 家店铺':'',mine.length>stores?(mine.length-stores)+' 处固定建筑':''].filter(Boolean).join(' · ')});
   }
-  return {...officeTotals(budget,rows,picked.length),style,total};
+  return {...officeTotals(budget,rows,picked.length),style,total,left:Math.max(0,total-OFFICE_BATCH)};
 }
 
 /* 开新店：空铺逐个试算全部已解锁业态，挑月利最高的。前面选中的店会先摆进街里，后面的同业分流才算得准。
@@ -11265,10 +11269,12 @@ function openPlan(o){
   const budget=officeBudget(o.share),real=state.shops,rows=[];
   const doors=(o.scope==='city'?streetKeys():[activeStreet()]).flatMap(id=>streetLayout(id).doors)
     .filter(d=>state.level>=OPEN_LEVEL[d.size]&&!shopByDoor(d.id));
-  let room=budget;
+  let room=budget,seen=0;
   try{
     state.shops=[...real];
     for(const door of doors){
+      if(rows.length>=OFFICE_BATCH) break;
+      seen++;
       const best=frozen(()=>tradePool().filter(b=>!aging(b.id)&&b.size===door.size&&b.build<=room&&!businessLock(b))
         .map(b=>({b,plan:businessPlan(door,b)})).reduce((a,x)=>!a||x.plan.profit>a.plan.profit?x:a,null));
       if(!best||best.plan.profit<=0||best.b.build*30/best.plan.profit>OFFICE_PAYBACK) continue;
@@ -11277,7 +11283,7 @@ function openPlan(o){
       rows.push({door,b:best.b,cost:best.b.build,gain:best.plan.profit,name:STREETS[door.street].name+door.name,detail:'开'+best.b.name});
     }
   }finally{ state.shops=real; }
-  return {...officeTotals(budget,rows,rows.length),total:doors.length};
+  return {...officeTotals(budget,rows,rows.length),total:doors.length,left:doors.length-seen};
 }
 /* 老店转型：走下坡的行当提前改成接班的新行当，多赚的先改。 */
 function renewPlan(o){ return frozen(()=>{
@@ -11285,8 +11291,8 @@ function renewPlan(o){ return frozen(()=>{
   let room=budget;
   const rows=all.map(shop=>({shop,cost:heirCost(shop),gain:settledProfit(modernized(shop))-settledProfit(shop),name:shopLabel(shop),
     detail:'改成'+heirOf(shop.bizId).name+' · 老行当 '+heirOf(shop.bizId).gone+' 年收场'}))
-    .sort((a,b)=>b.gain-a.gain).filter(r=>r.cost<=room&&((room-=r.cost),true));
-  return {...officeTotals(budget,rows,rows.length),total:all.length};
+    .sort((a,b)=>b.gain-a.gain).slice(0,OFFICE_BATCH).filter(r=>r.cost<=room&&((room-=r.cost),true));
+  return {...officeTotals(budget,rows,rows.length),total:all.length,left:Math.max(0,all.length-OFFICE_BATCH)};
 }); }
 /* 固定建筑：设施 0→3 级、共建 0→3 级。先按“能给本街添几个百分点流水”排先后，
    选完再把整条街按升级后的样子试算一遍，得出真正的月利变化。共建二选一时挑添得多的那项。 */
@@ -11320,8 +11326,8 @@ function recordPublic(st,step,building){
 function publicPlan(o){ return frozen(()=>publicPlanNow(o)); }
 function publicPlanNow(o){
   const budget=officeBudget(o.share),real=state.streets,cash=state.cash,ids=o.scope==='city'?streetKeys():[activeStreet()];
-  const picks=Object.fromEntries(ids.map(id=>[id,[]])),before={},rows=[];
-  let room=budget;
+  const picks=Object.fromEntries(ids.map(id=>[id,[]])),rows=[];
+  let room=budget,left=0;
   try{
     state.streets={...real};
     const pool=[];
@@ -11332,17 +11338,21 @@ function publicPlanNow(o){
       for(const slot of slots) pool.push({id,slot,next:()=>publicSteps(id,slot,o.skip,take,share)});
     }
     for(const x of pool) x.steps=x.next();
+    let spots=0;
+    const wants=s=>s.cost<=room&&(o.full||s.cost*30<=s.gain*OFFICE_PAYBACK);
     for(;;){
       let best=null,from=null;
-      for(const x of pool) for(const s of x.steps){
-        if(s.cost>room||!o.full&&s.cost*30>s.gain*OFFICE_PAYBACK) continue;
+      for(const x of pool) if(x.picked||spots<OFFICE_BATCH) for(const s of x.steps){
+        if(!wants(s)) continue;
         if(!best||s.gain/s.cost>best.gain/best.cost){ best=s;from=x; }
       }
       if(!best) break;
+      if(!from.picked){ from.picked=true;spots++; }
       room-=best.cost;picks[best.id].push(best);
       recordPublic(state.streets[best.id],best,slotBuilding(best.id,best.slot));forgetBuildings();
       from.steps=from.next();
     }
+    left=pool.filter(x=>!x.picked&&x.steps.some(wants)).length;
     for(const id of ids){
       if(!picks[id].length) continue;
       const after=publicProfit(id),now=state.streets[id];
@@ -11355,7 +11365,7 @@ function publicPlanNow(o){
       rows.push({id,steps:picks[id],name:STREETS[id].name,cost:picks[id].reduce((n,s)=>n+s.cost,0),gain,detail});
     }
   }finally{ state.streets=real;state.cash=cash;forgetBuildings(); }
-  return {...officeTotals(budget,rows,rows.reduce((n,r)=>n+r.steps.length,0)),moving:ids.reduce((n,id)=>n+Object.keys(streetLayout(id).slots).filter(s=>siteMoving(id,s)).length,0)};
+  return {...officeTotals(budget,rows,rows.reduce((n,r)=>n+r.steps.length,0)),left,moving:ids.reduce((n,id)=>n+Object.keys(streetLayout(id).slots).filter(s=>siteMoving(id,s)).length,0)};
 }
 function officePlan(o=office){ return o.view==='public'?publicPlan(o):o.view==='renew'?renewPlan(o):o.view==='dress'?dressPlan(o):o.view==='open'?openPlan(o):growPlan(o); }
 
@@ -11363,6 +11373,8 @@ function officePlan(o=office){ return o.view==='public'?publicPlan(o):o.view==='
 function approveOffice(cost,steps,o=office){
   const p=officePlan(o);
   if(!p.steps||p.cost!==cost||p.steps!==steps||p.cost>state.cash) return false;
+  // 换装分批时认准同一款，免得下一批又推荐别的，来回重换。
+  if(o.view==='dress'&&p.left) o.style=p.style;
   const where=o.scope==='city'?'全城':STREETS[activeStreet()].name;
   if(o.view==='renew'){
     for(const r of p.rows) modernize(r.shop.id);
@@ -11405,19 +11417,20 @@ function openOffice(){
       chips([[!o.full,'data-full="0"',OFFICE_PAYBACK+' 天内回本的'],[o.full,'data-full="1"','能升的全升满']]):
     view==='dress'?chips(facadeKeys.filter(k=>k!=='original'&&facadeAvailable(k)).map(k=>[k===p.style,`data-style="${k}"`,
       FACADES[k].name+(k===bestFacade()?' · 近月最旺':'')]))+chips(Object.entries(RENEW_GROUPS).map(([k,label])=>[k===o.group,`data-group="${k}"`,label])):'';
+  const unit={grow:'家',public:'处',dress:'处',open:'间',renew:'家'}[view];
   const verb={grow:'一键办理',public:'一键升级',dress:'一键换装',open:'一键开店',renew:'一键转型'}[view];
   const lead=!p.budget?'留出月底要付的钱，手头没有闲钱了。先营业几天再来。':
     view==='public'?p.steps?`${p.rows.length} 条街的固定建筑，共 ${p.steps} 项。`:Object.keys(PUBLIC_KINDS).every(k=>o.skip.includes(k))?'上面至少选一类。':'这笔预算里没有合适的升级。可以加预算，或者选「能升的全升满」。':
     view==='grow'?p.steps?`${p.rows.length} 家店，共 ${p.steps} 项。`:o.skip.length===Object.keys(OFFICE_KINDS).length?'上面至少选一类。':'这笔预算里没有合适的升级。换个预算，或者去开新店。':
-    view==='dress'?p.steps?`${p.steps} 处换上「${FACADES[p.style].name}」（${FACADES[p.style].brief}流水 +${FACADES[p.style].rate}%）。${p.steps<p.total?'预算只够换这些，还差 '+(p.total-p.steps)+' 处。':''}`:p.total?'预算不够换一处。':'都已经是这一款了。':
-    view==='renew'?p.steps?`${p.steps} 家老店改做新行当，硬装、设备、员工和 4 级以内的专线都留下。${p.steps<p.total?'预算只够改这些，还差 '+(p.total-p.steps)+' 家。':''}`:p.total?'预算不够改一家。':'眼下没有走下坡的行当。新行当从 1998 年起陆续上市。':
+    view==='dress'?p.steps?`${p.steps} 处换上「${FACADES[p.style].name}」（${FACADES[p.style].brief}流水 +${FACADES[p.style].rate}%）。${p.steps<Math.min(p.total,OFFICE_BATCH)?'预算只够换这些，还差 '+(p.total-p.steps)+' 处。':''}`:p.total?'预算不够换一处。':'都已经是这一款了。':
+    view==='renew'?p.steps?`${p.steps} 家老店改做新行当，硬装、设备、员工和 4 级以内的专线都留下。${p.steps<Math.min(p.total,OFFICE_BATCH)?'预算只够改这些，还差 '+(p.total-p.steps)+' 家。':''}`:p.total?'预算不够改一家。':'眼下没有走下坡的行当。新行当从 1998 年起陆续上市。':
     p.steps?`${p.total} 间空铺，挑出 ${p.steps} 间开店。每家先配一名店员，开完可以回「升级置业」补齐。`:p.total&&!p.budget?'':p.total?'剩下的空铺没有 '+OFFICE_PAYBACK+' 天内能回本的生意。':'没有能开的空铺。去扩建街坊或入驻新街。';
   openModal(panelHead('总账房','资金 '+money(state.cash)+' · 本月待付 '+money(pendingBills())+'，已先留出')+
     tabs(Object.entries(OFFICE_VIEWS).map(([k,label])=>[k===view,`data-view="${k}"`,label]))+
     chips([[o.scope==='street','data-scope="street"',STREETS[activeStreet()].name],[o.scope==='city','data-scope="city"','全城'],
       ...OFFICE_SHARES.map(([v,label])=>[v===o.share,`data-share="${v}"`,label+' '+shortMoney(officeBudget(v))])])+picks+
-    `<div class="info-banner">${lead}${p.steps?`预计每月${p.gain<0?'少赚':'多赚'} <b>${money(Math.abs(p.gain))}</b>，${back(p.cost,p.gain)}。`:''}</div>
-    <div class="modal-actions"><button class="btn green" data-action="do-office" data-price="${p.cost}" data-steps="${p.steps}" ${p.steps?'':'disabled'}>${verb} · ${money(p.cost)}</button>
+    `<div class="info-banner">${lead}${p.steps&&p.left?`一批最多办 ${OFFICE_BATCH} ${unit}，还有 ${p.left} ${unit}，办完这批接着点。`:''}${p.steps?`预计每月${p.gain<0?'少赚':'多赚'} <b>${money(Math.abs(p.gain))}</b>，${back(p.cost,p.gain)}。`:''}</div>
+    <div class="modal-actions"><button class="btn green" data-action="do-office" data-price="${p.cost}" data-steps="${p.steps}" ${p.steps?'':'disabled'}>${verb}${p.left?'这一批':''} · ${money(p.cost)}</button>
       <button class="btn cream" data-action="close-modal">先不办</button></div>
     ${p.rows.map(r=>`<div class="upgrade-row office-row"><div class="upgrade-info"><b>${r.name}</b><span>${r.detail}</span></div>
       <b class="office-sum ${r.gain<0?'loss':''}">${signed(r.gain)}/月<small>${r.cost?money(r.cost)+' · ':''}${back(r.cost,r.gain)}</small></b></div>`).join('')}

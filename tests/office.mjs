@@ -13,6 +13,8 @@ test(function officeTest(){
   assert(state.shops.length>30);
   state.cash=6e6;
   const plan=o=>officePlan({...newOffice(),...o}),approve=(p,o)=>approveOffice(p.cost,p.steps,{...newOffice(),...o});
+  // 分批办到没有可办的，返回又点了几次。
+  const clear=o=>{ for(let n=0;;n++){ const p=plan(o);if(!p.steps) return n;assert(n<30&&p.rows.length<=OFFICE_BATCH&&approve(p,o)); } };
   const frame=JSON.stringify(state);
   const times={};
   for(const view of Object.keys(OFFICE_VIEWS)) for(const scope of ['street','city']) for(const [share] of OFFICE_SHARES){
@@ -56,7 +58,8 @@ test(function officeTest(){
   // 能升的全升满：钱管够时每家店都到顶。
   state.cash=1e9;
   const at=performance.now(),full=plan({full:true,share:.85});times.full=Math.round(performance.now()-at);
-  assert(approve(full,{full:true,share:.85}));
+  assert(full.rows.length<=OFFICE_BATCH&&approve(full,{full:true,share:.85}));
+  assert(clear({full:true,share:.85})<20);
   for(const s of state.shops.filter(s=>!closedFor(s))){
     assert(s.hard===HARD.length-1 && s.equip===EQUIP.length-1 && dualMaster(s) && !s.rented,shopLabel(s));
     assert(staffInfo(s).full && staffInfo(s).specialOk && s.staff.every(x=>x.service===100));
@@ -66,7 +69,8 @@ test(function officeTest(){
   // 一键换装：全城同款，含固定建筑；预算不够时只换一部分。
   for(const share of [.85]){
     const o={view:'dress',share},d=plan(o);
-    assert.equal(d.steps,d.total);assert(approve(d,o));
+    assert.equal(d.steps,Math.min(d.total,OFFICE_BATCH));assert.equal(d.left,d.total-d.steps);
+    assert(approve(d,o));o.style=d.style;clear(o);
     for(const id of streetKeys()) assert(streetTargets(id).every(t=>t.record?.style===d.style));
     assert.equal(plan(o).steps,0);
   }
@@ -83,6 +87,16 @@ test(function officeTest(){
   assert.equal(new Set(state.shops.map(s=>s.doorId)).size,state.shops.length);
   assert(state.shops.slice(n).every(s=>!bizOf(s).adult && s.staff[0].name && bizOf(s).size===doorById(s.doorId).size));
   assert(normalizeState(JSON.parse(JSON.stringify(state))));
+
+  // 满街空铺：一批一百，几批办完，不重不漏
+  {
+    const keep=JSON.stringify(state);
+    state=newState();tourReturn={mode:'sandbox'};sandboxTop();sandboxOpenAll();state.cash=1e10;state.shops=[];
+    const empty=streetLayout('wutong').doors.length,o={...newOffice(),view:'open',scope:'street',share:.85};
+    const p=officePlan(o);assert.equal(p.steps,Math.min(empty,OFFICE_BATCH));assert.equal(p.left,empty-p.steps);
+    assert(approve(p,o));clear(o);assert.equal(state.shops.length,empty);
+    tourReturn=null;state=normalizeState(JSON.parse(keep));
+  }
 
   for(const view of Object.keys(OFFICE_VIEWS)){ setOffice({view});openOffice();assert(modalOpen);closeModal(); }
   setOffice({kind:'door'});assert.deepEqual([...office.skip],['door']);setOffice({kind:'door'});assert.equal(office.skip.length,0);

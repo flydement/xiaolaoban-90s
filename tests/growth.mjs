@@ -176,10 +176,10 @@ test(function publicWorks(){
   tourReturn={mode:'sandbox'};sandboxTop();sandboxOpenAll();sandboxFill(streetKeys());state.cash=1e10;
   const at=performance.now(),big=publicPlan(o),ms=Math.round(performance.now()-at);
   assert(big.steps>200&&ms<4000,'耗时 '+ms);
-  // 店铺一键升级：全城满铺也只复核排头的选项，平均每走一步试算不到三次
+  // 店铺一键升级：一批一百家，只复核排头的选项，挑店之外平均每走一步试算不到三次
   let quick=0;const rate=quickProfit;quickProfit=s=>{ quick++;return rate(s); };
   const grow=officePlan({...newOffice(),view:'grow',scope:'city',share:.85});quickProfit=rate;
-  assert(grow.steps>10000&&grow.gain>0&&quick<grow.steps*3,'试算 '+quick+' 次，共 '+grow.steps+' 步');
+  assert(grow.rows.length===OFFICE_BATCH&&grow.left===state.shops.length-OFFICE_BATCH&&grow.gain>0&&quick<grow.steps*3+state.shops.length*14,'试算 '+quick+' 次，共 '+grow.steps+' 步');
   // 批量试算与单店试算口径一致
   const probes=state.shops.filter((s,i)=>i%40===0),lone=probes.map(s=>forecastOf(settled(s)).profit);
   assert.deepEqual(frozen(()=>probes.map(settledProfit)),lone);
