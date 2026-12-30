@@ -77,14 +77,22 @@ function newState(){
 }
 let storageWarned=false;
 function save(){
-  if(tourReturn) return;
-  try{
-    localStorage.setItem(SAVE_KEY,JSON.stringify(state));
-    storageWarned=false;
-    autoBackup();
-  }catch(e){
-    if(!storageWarned) toast('浏览器未能自动保存，请到说明页导出存档。','warn');
-    storageWarned=true;
+  if(tourReturn||saveLocked) return;
+  state.build=BUILD;
+  const text=JSON.stringify(state);
+  try{ writeSave(text); }
+  catch(e){
+    if(!storageWarned) toast('浏览器未能自动保存，请到存档柜导出存档。','warn');
+    storageWarned=true;return;
+  }
+  storageWarned=false;
+  autoBackup();
+}
+// 空间满了先腾掉最不要紧的备份，正式存档优先。
+function writeSave(text){
+  for(const spare of ['auto2','undo','prior2','auto1',null]){
+    try{ localStorage.setItem(SAVE_KEY,text);return; }
+    catch(e){ if(!spare) throw e;localStorage.removeItem(shelfKey(spare)); }
   }
 }
 const numberOr=(n,fallback=0)=>Number.isFinite(n)?n:fallback;
@@ -245,8 +253,15 @@ function load(){
     let raw=null;
     try{
       raw=localStorage.getItem(key);
-      const loaded=raw && normalizeState(JSON.parse(raw));
-      if(loaded) return loaded;
+      const old=raw && JSON.parse(raw);
+      // 存档比页面新：浏览器还开着旧页面。不读、不写，等刷新。
+      if(old?.build>BUILD){ loadTrouble='stale';saveLocked=true;return null; }
+      const shops=old?.shops?.length,build=old?.build,loaded=old && normalizeState(old);
+      if(loaded){
+        if(key===SAVE_KEY && (build!==BUILD || loaded.shops.length<shops)) keepPrior(raw);
+        if(loaded.shops.length<shops) loadTrouble='partial';
+        return loaded;
+      }
     }catch(e){ /* 独立尝试上一版，读取时不覆盖原档。 */ }
     if(raw && key===SAVE_KEY){
       keepBroken(raw);
@@ -254,6 +269,8 @@ function load(){
       if(backup) return backup;
     }
   }
+  // 有存档却一份也读不出：锁住，不能让新开局盖掉它。
+  if(loadTrouble==='broken') saveLocked=true;
   return null;
 }
 /* ============================================================
@@ -591,7 +608,7 @@ function advanceDay(){
   tickFirms();
   tickAreas();
   tickPort();
-  tickTransit();
+  tickTransit();tickPhone();
   if(!modalOpen) maybeRandomEvent();
   checkLevel();
   save();

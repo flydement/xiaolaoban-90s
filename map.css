@@ -262,3 +262,18 @@ html,body{overscroll-behavior-x:none}
 .transit-card>.btn.wide{margin-top:12px}
 .city-sheet+.btn{margin-top:14px}
 .modal .btn.wide+.section-title{margin-top:18px}
+
+.save-text{width:100%;height:110px;box-sizing:border-box;font:12px/1.4 monospace;border:1.5px solid var(--line);background:#fffaf0;padding:8px}
+
+/* 随身通讯：从 BP 机到智能机 */
+.visit-link{width:100%;margin:6px 0}
+.pager.phone-hanxian{background:#22344a}
+.phone-hanxian .screen,.bp-title.phone-hanxian{background:#a9cfa0;color:#14301f}
+.pager.phone-bar{background:#3d4f63;border-radius:14px}
+.phone-bar .screen,.bp-title.phone-bar{background:#cfe08a;color:#1c2c14;border-radius:5px}
+.pager.phone-flip{background:#b9bfc9;color:#20242b;border-radius:16px 16px 8px 8px}
+.phone-flip .screen,.bp-title.phone-flip{background:linear-gradient(#2b64b8,#163a78);color:#fff;border-radius:4px;font-family:inherit}
+.pager.phone-smart{background:#111318;border-radius:12px}
+.phone-smart .screen,.bp-title.phone-smart{background:linear-gradient(120deg,#244b57,#533a63);color:#fff;border-radius:7px;font-family:inherit;box-shadow:none}
+.phone-flip .screen b,.phone-smart .screen b{border-color:#ffffff66}
+.phone-bar .pager-keys i,.phone-flip .pager-keys i,.phone-smart .pager-keys i{border-radius:50%;width:9px;height:9px}

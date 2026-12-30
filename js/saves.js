@@ -1,15 +1,19 @@
 'use strict';
 
 /* 存档柜：三个手动存档位，两份按月自动备份，一份“替换前”的底。
-   正式存档读坏时先把原文收起来，再从自动备份接着玩，不会直接覆盖。 */
+   正式存档读坏时先把原文收起来，再从自动备份接着玩；一份都读不出就锁住，不会被新开局覆盖。
+   换了版本第一次打开，先把更新前的原文留底。 */
 const SHELF_SLOTS=['slot1','slot2','slot3'], SHELF_AUTO=['auto1','auto2'];
-const SHELF_NAMES={slot1:'存档一',slot2:'存档二',slot3:'存档三',auto1:'本月自动备份',auto2:'上次自动备份',undo:'替换前的进度'};
+const SHELF_NAMES={slot1:'存档一',slot2:'存档二',slot3:'存档三',auto1:'本月自动备份',auto2:'上次自动备份',undo:'替换前的进度',prior:'更新前的进度',prior2:'再上次更新前',broken:'以前没读出来的存档'};
+const SHELF_KEPT=['prior','prior2','undo'];
 const shelfKey=name=>SAVE_KEY+'_'+name;
-let autoMonth=null, loadTrouble='';
+let autoMonth=null, loadTrouble='', saveLocked=false;
 
 function readShelf(name){
   try{
-    const box=JSON.parse(localStorage.getItem(shelfKey(name)));
+    const got=JSON.parse(localStorage.getItem(shelfKey(name)));
+    // 坏档留的是原文；要是现在读得懂了，就当普通存档用。
+    const box=name==='broken'&&got?{at:0,data:got}:got;
     return box && typeof box==='object' && Array.isArray(box.data?.shops)?box:null;
   }catch(e){ return null; }
 }
@@ -33,15 +37,23 @@ function autoBackup(){
   }catch(e){ return; }
   putShelf('auto1');
 }
-// 原文只收第一份，之后的坏档多半是同一次故障留下的。
+function keepPrior(raw){
+  try{
+    const last=localStorage.getItem(shelfKey('prior')),text='{"at":'+Date.now()+',"data":'+raw+'}';
+    if(last) try{ localStorage.setItem(shelfKey('prior2'),last); }catch(e){ /* 空间不足时只留最近一份。 */ }
+    try{ localStorage.setItem(shelfKey('prior'),text); }
+    catch(e){ for(const k of ['prior2','auto2','undo']) localStorage.removeItem(shelfKey(k));localStorage.setItem(shelfKey('prior'),text); }
+  }catch(e){ /* 留底失败不影响读档。 */ }
+}
+// 只有更长的原文才替换已有的：残缺的坏档不能挤掉完整的那份。
 function keepBroken(raw){
   loadTrouble='broken';
-  try{ if(!localStorage.getItem(shelfKey('broken'))) localStorage.setItem(shelfKey('broken'),raw); }catch(e){ /* 空间不足时保留原键。 */ }
+  try{ if((localStorage.getItem(shelfKey('broken'))||'').length<raw.length) localStorage.setItem(shelfKey('broken'),raw); }catch(e){ /* 空间不足时保留原键。 */ }
 }
 function loadBackup(){
-  for(const name of SHELF_AUTO){
+  for(const name of [...SHELF_AUTO,'prior']){
     try{
-      const box=readShelf(name),s=box && normalizeState(box.data);
+      const box=readShelf(name),s=box&&!(box.data.build>BUILD) && normalizeState(box.data);
       if(s){ loadTrouble='backup';return s; }
     }catch(e){ /* 换下一份。 */ }
   }
@@ -49,7 +61,9 @@ function loadBackup(){
 }
 // 换进另一份进度。原来的先放进“替换前”，可以换回来。
 function adoptSave(next){
-  putShelf('undo');
+  if(!saveLocked) putShelf('undo');
+  dismissFound();
+  saveLocked=false;loadTrouble='';
   state=next;
   autoMonth=null;
   postLetters();
@@ -62,6 +76,7 @@ function adoptSave(next){
 function loadShelf(name){
   if(tourReturn || !Object.hasOwn(SHELF_NAMES,name)) return false;
   const box=readShelf(name);
+  if(box?.data.build>BUILD){ toast('这份存档来自更新的版本，请先刷新页面','warn');return false; }
   let next=null;
   try{ next=box && normalizeState(box.data); }catch(e){ /* 下面统一提示。 */ }
   if(!next){ toast('这份存档读不出来','warn');return false; }
@@ -75,12 +90,66 @@ function storeShelf(name){
   toast(SHELF_NAMES[name]+'已存好','ok');
   return true;
 }
+/* 以前更新时被误当成坏档、又被新开局盖掉的进度：找得到就问一次。 */
+const saveMark=d=>d.day+'/'+d.shops.length+'/'+Math.round(numberOr(d.cash));
+function foundSaves(){
+  let seen=[];
+  try{ seen=JSON.parse(localStorage.getItem(shelfKey('seen')))||[]; }catch(e){ /* 当作没问过。 */ }
+  return ['broken','prior','prior2',...SHELF_AUTO].map(name=>({name,d:readShelf(name)?.data}))
+    .filter(({d})=>d&&d.shops.length&&numberOr(d.day)>state.day+30&&!seen.includes(saveMark(d))).sort((a,b)=>b.d.day-a.d.day);
+}
+function dismissFound(){
+  try{ localStorage.setItem(shelfKey('seen'),JSON.stringify(['broken','prior','prior2',...SHELF_AUTO].map(readShelf).filter(Boolean).map(b=>saveMark(b.data)))); }catch(e){ /* 下次再问。 */ }
+}
+function openFound(){
+  const best=foundSaves()[0];
+  if(!best) return false;
+  openModal(panelHead('找到一份走得更远的进度','可能是以前更新时没读出来的')+
+    `${shelfRow(best.name)}<p>现在这局是第 ${state.day} 天，${state.shops.length} 家店。读取后，现在这局会放进「替换前的进度」，随时能换回来。</p>
+    <div class="confirm-actions"><button class="btn cream" data-action="found-skip">不用，继续现在这局</button></div>`);
+  return true;
+}
+// 存档还在，只是这次读不了：先别开新局。
+function openRescue(){
+  if(loadTrouble==='other') return openYielded();
+  const stale=loadTrouble==='stale',rows=[...SHELF_KEPT,...SHELF_AUTO,...SHELF_SLOTS].filter(readShelf);
+  openModal(`<div class="intro-card rescue"><h2>${stale?'页面还是旧版本':'存档没有丢，这次没读出来'}</h2>
+    <p>${stale?'你的存档是新版本写的，这个页面是浏览器留着的旧版。刷新后就能接着玩，存档没有动过。':'多半是更新时页面没有下载完整。先刷新一次；还不行，就从下面的备份接着玩。原来的存档一个字都没有改。'}</p>
+    <div class="modal-actions"><button class="btn green" data-action="fresh-page">刷新页面</button><button class="btn cream" data-action="raw-save">导出原存档</button>${stale?'':'<button class="btn cream" data-action="import-save">导入存档</button>'}</div>
+    ${stale||!rows.length?'':'<div class="section-title">备份</div>'+rows.map(shelfRow).join('')}
+    ${stale?'':'<div class="section-title">都不要了</div><button class="btn red" data-action="reset-confirm">放弃旧存档，重新开局</button>'}</div>`);
+}
+// 同一个浏览器开了两个页面时，后打开的说了算，前一个停下来，免得互相覆盖。
+function yieldSave(){
+  if(saveLocked) return;
+  loadTrouble='other';saveLocked=true;state.paused=true;render();openYielded();
+}
+function openYielded(){
+  openModal(`<div class="intro-card rescue"><h2>另一个页面在玩这局</h2><p>为了不互相覆盖，这个页面停止了存档。</p>
+    <div class="modal-actions"><button class="btn green" data-action="fresh-page">在这里接着玩</button></div></div>`);
+}
+function openSaveText(){
+  openModal(panelHead('用文字搬存档','换手机、换浏览器，或者下载不了文件时用')+
+    `<div class="section-title">复制</div><textarea class="save-text" id="saveText" readonly aria-label="当前存档文字">${JSON.stringify(state).replace(/&/g,'&amp;').replace(/</g,'&lt;')}</textarea>
+    <div class="modal-actions"><button class="btn green" data-action="copy-save">复制全部</button></div>
+    <div class="section-title">粘贴</div><textarea class="save-text" id="pasteText" aria-label="粘贴存档文字" placeholder="把存档文字粘贴到这里"></textarea>
+    <div class="modal-actions"><button class="btn teal" data-action="paste-save">读取粘贴的存档</button><button class="btn cream" data-action="saves">返回</button></div>`);
+}
+function adoptText(text){
+  try{
+    const raw=JSON.parse(text);
+    if(raw?.build>BUILD){ toast('这份存档来自更新的版本，请先刷新页面','warn');return false; }
+    const next=normalizeState(raw);
+    if(!next){ toast('这不是有效的小老板存档','warn');return false; }
+    adoptSave(next);toast('存档已导入并暂停，点 1× 继续营业','ok');return true;
+  }catch(e){ toast('存档解析失败，请确认内容完整','warn');return false; }
+}
 function shelfRow(name){
   const box=readShelf(name),manual=SHELF_SLOTS.includes(name),d=box?.data;
   const when=box && new Date(numberOr(box.at));
   const label=d?`${getDate(bounded(d.day,0,1e7)).str} · ${bounded(d.level,1,10)} 级 · ${d.shops.length} 家店 · ${shortMoney(numberOr(d.cash))}`:'空着';
   return `<div class="shelf-row ${d?'':'empty'}"><span><b>${SHELF_NAMES[name]}</b><small>${label}</small>
-    ${d?`<small>存于 ${when.getMonth()+1} 月 ${when.getDate()} 日 ${String(when.getHours()).padStart(2,'0')}:${String(when.getMinutes()).padStart(2,'0')}</small>`:''}</span>
+    ${d&&box.at?`<small>存于 ${when.getMonth()+1} 月 ${when.getDate()} 日 ${String(when.getHours()).padStart(2,'0')}:${String(when.getMinutes()).padStart(2,'0')}</small>`:''}</span>
     ${manual?`<button class="btn tiny green" data-action="${d?'shelf-over':'shelf-save'}" data-name="${name}">${d?'覆盖':'存入'}</button>`:''}
     ${d?`<button class="btn tiny teal" data-action="shelf-load" data-name="${name}">${name==='undo'?'换回来':'读取'}</button>`:''}</div>`;
 }
@@ -88,12 +157,14 @@ function openSaves(){
   if(tourReturn) return;
   let broken=false;
   try{ broken=!!localStorage.getItem(shelfKey('broken')); }catch(e){ /* 无存储权限。 */ }
-  openModal(panelHead('存档柜','平时自动保存，这里多留几份')+
+  openModal(panelHead('存档柜','v'+VERSION+' · '+(storageWarned?'自动保存失败，请导出存档':'每天自动保存'))+
     `<div class="section-title">手动存档</div>${SHELF_SLOTS.map(shelfRow).join('')}
-    <div class="section-title">自动备份</div>${[...SHELF_AUTO,'undo'].map(shelfRow).join('')}
+    <div class="section-title">自动备份</div>${SHELF_AUTO.map(shelfRow).join('')}
+    <div class="section-title">更新与替换前的留底</div>${SHELF_KEPT.map(shelfRow).join('')}${readShelf('broken')?shelfRow('broken'):''}
     ${broken?'<div class="info-banner warn">有一份读不出来的旧存档，原文还留着。</div><div class="modal-actions"><button class="btn cream" data-action="shelf-broken">导出原文</button></div>':''}
-    <p class="muted">每月底自动备份，留最近两份。读档、导入或重开前，当前进度会放进「替换前的进度」。</p>
-    <div class="modal-actions"><button class="btn cream" data-action="export-save">导出存档</button><button class="btn cream" data-action="import-save">导入存档</button></div>`,'saves');
+    <p class="muted">每月底自动备份，留最近两份；每次更新后第一次打开，先把更新前的进度留底。读档、导入或重开前，当前进度会放进「替换前的进度」。</p>
+    <div class="modal-actions"><button class="btn cream" data-action="export-save">导出存档</button><button class="btn cream" data-action="import-save">导入存档</button><button class="btn cream" data-action="save-text">用文字搬存档</button></div>
+    <p class="muted">存档留在这个浏览器里。清理浏览器数据、用无痕窗口或换一个浏览器打开，都看不到它。重要进度请导出一份。</p>`,'saves');
 }
 function confirmShelf(name){
   const d=readShelf(name)?.data;

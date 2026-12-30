@@ -5,7 +5,7 @@ const {pathToFileURL}=require('node:url');
 const path=require('node:path');
 (async()=>{
   const browser=await chromium.launch(process.env.XLB_CHROME?{executablePath:process.env.XLB_CHROME}:{channel:'chrome'});
-  const url=pathToFileURL(path.resolve(__dirname,'..',process.env.XLB_ENTRY||'index.html')).href;
+  const url=pathToFileURL(path.resolve(__dirname,'..',process.env.XLB_ENTRY||'dev.html')).href;
   const context=await browser.newContext({viewport:{width:1280,height:860}});
   const page=await context.newPage(),errors=[];
   page.on('pageerror',e=>errors.push(e.message));
@@ -92,7 +92,10 @@ const path=require('node:path');
   await page.evaluate(()=>localStorage.setItem(SAVE_KEY,'{坏'));
   await page.reload();
   assert(await page.evaluate(()=>localStorage.getItem(shelfKey('broken'))==='{坏'));
-  assert((await page.textContent('#toasts')).includes('存档柜'));
+  await page.waitForSelector('text=存档没有丢');
+  assert.equal(await page.evaluate(()=>{save();return localStorage.getItem(SAVE_KEY);}),'{坏');
+  await page.click('[data-action="shelf-load"][data-name="undo"]');
+  assert.equal(await page.evaluate(()=>saveLocked),false);
   console.log('PASS 存档柜、重开可撤销与坏档提示');
 
   for(const [width,height] of [[320,640],[390,844],[844,390]]){

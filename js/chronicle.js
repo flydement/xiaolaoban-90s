@@ -165,7 +165,7 @@ function postLetters(){
     let m=state.mail[key];
     if(m?.status==='done') continue;
     if(m && ['active','new'].includes(m.status) && state.day>=m.until){
-      logEvent('传呼',person.name+'的「'+story.title+'」已过期，30 天后重新邀约。');
+      logEvent(phoneNow().word,person.name+'的「'+story.title+'」已过期，30 天后重新邀约。');
       m.status='later';
       m.until=state.day+30;
     }
@@ -173,12 +173,12 @@ function postLetters(){
     const due=letterDue(key);
     if(due==null || state.day<due || (stage && state.npcs[id].favor<20)) continue;
     state.mail[key]={status:'new',from:state.day,until:state.day+30};
-    logEvent('传呼',person.name+'呼你，请速回电。「'+story.title+'」30 天内可接。');
+    logEvent(phoneNow().word,person.name+phoneNow().verb+'。「'+story.title+'」30 天内可接。');
     arrived.push(person.name);
   }
   if(arrived.length){
-    toast('📟 '+arrived.slice(0,2).join('、')+(arrived.length>2?'等':'')+'呼你，请查看传呼机','ok');
-    if(typeof playCue==='function') playCue('pager');
+    toast((phoneNow().year<1999?'📟 ':'📱 ')+arrived.slice(0,2).join('、')+(arrived.length>2?'等':'')+phoneNow().verb+'，请查看'+phoneNow().name,'ok');
+    if(typeof playCue==='function') playCue(phoneNow().cue);
   }
 }
 function letterValue(key){
@@ -197,7 +197,7 @@ function answerLetter(key,action){
   }else if(action==='later' && m.status==='new'){
     m.status='later';
     m.until=state.day+30;
-    logEvent('传呼','已约好 30 天后再聊「'+story.title+'」。');
+    logEvent(phoneNow().word,'已约好 30 天后再聊「'+story.title+'」。');
   }else{
     if(action==='complete'){
       if(m.status!=='active' || !goalProgress(story.goal).met) return false;

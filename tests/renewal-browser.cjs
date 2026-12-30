@@ -4,7 +4,7 @@ const assert=require('node:assert/strict');
 const {pathToFileURL}=require('node:url');
 const fs=require('node:fs');
 const path=require('node:path');
-const url=pathToFileURL(path.resolve(__dirname,'..',process.env.XLB_ENTRY||'index.html')).href;
+const url=pathToFileURL(path.resolve(__dirname,'..',process.env.XLB_ENTRY||'dev.html')).href;
 const dir=process.env.XLB_SNAPSHOTS;
 if(dir) fs.mkdirSync(dir,{recursive:true});
 

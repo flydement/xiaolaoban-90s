@@ -2,7 +2,7 @@ const {chromium}=require('playwright');
 const {pathToFileURL}=require('node:url');
 const path=require('node:path');
 const assert=require('node:assert/strict');
-const url=pathToFileURL(path.resolve(__dirname,'..',process.env.XLB_ENTRY||'index.html')).href;
+const url=pathToFileURL(path.resolve(__dirname,'..',process.env.XLB_ENTRY||'dev.html')).href;
 async function run(browser,touch){
   const page=await browser.newPage({isMobile:touch,hasTouch:touch,reducedMotion:'reduce',
     viewport:touch?{width:320,height:740}:{width:1366,height:900}});

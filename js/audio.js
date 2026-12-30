@@ -4,7 +4,7 @@
 let audioCtx=null;
 function playCue(type){
   if(!state?.ui.sound || !audioCtx || audioCtx.state!=='running') return;
-  const notes={pager:[1318,0,1318,0,988,1318],coin:[784,1047,1568],button:[698,880],tune:[392,523,659,587,523,784,659,523]};
+  const notes={pager:[1318,0,1318,0,988,1318],sms:[1568,1568,0,1568,1568],chord:[659,784,988,1175,988,1319],coin:[784,1047,1568],button:[698,880],tune:[392,523,659,587,523,784,659,523]};
   (notes[type]||notes.button).forEach((freq,i)=>{
     if(!freq) return;
     const t=audioCtx.currentTime+i*.085;

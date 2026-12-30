@@ -5,7 +5,7 @@ const {pathToFileURL}=require('node:url');
 const path=require('node:path');
 (async()=>{
   const browser=await chromium.launch(process.env.XLB_CHROME?{executablePath:process.env.XLB_CHROME}:{channel:'chrome'});
-  const url=pathToFileURL(path.resolve(__dirname,'..',process.env.XLB_ENTRY||'index.html')).href,errors=[];
+  const url=pathToFileURL(path.resolve(__dirname,'..',process.env.XLB_ENTRY||'dev.html')).href,errors=[];
   await Promise.all([[1440,900],[390,844],[320,640]].map(async([width,height])=>{
     const page=await (await browser.newContext({viewport:{width,height},reducedMotion:'reduce'})).newPage();page.setDefaultTimeout(8000);
     page.on('pageerror',e=>errors.push(width+' '+e.message));

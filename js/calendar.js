@@ -18,7 +18,7 @@ function agenda(start,end){
     }else{
       if(stage && state.npcs[id].favor<20) continue;
       const day=m?.status==='later'?m.until:letterDue(key);
-      if(day!=null) add(day,'传呼',title,jump);
+      if(day!=null) add(day,phoneNow(day).word,title,jump);
     }
   }
   if(state.order) add(state.order.start+ORDER_DAYS,'联销',orderBrief(state.order.key).title+' · 合同结算','data-action="orders"');
@@ -83,5 +83,5 @@ function openCalendar(focus=state.day){
         ${rows||'本月暂无安排。'}</div></div>
       <div class="modal-note">红色日期是休息日，1995 年起双休。可选 30 天内的日期快进，遇待选择事件或回电、交付的最后一天会停下。后篇传呼需保持 20 好感。</div>
       <div class="modal-actions"><button class="btn cream" data-action="calendar">回到今天</button>
-      <button class="btn teal" data-action="pager">传呼记录</button><button class="btn cream" data-action="paper">城南晚报</button></div>`);
+      <button class="btn teal" data-action="pager">${phoneNow().word}记录</button><button class="btn cream" data-action="paper">城南晚报</button></div>`);
 }

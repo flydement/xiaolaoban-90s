@@ -95,6 +95,7 @@ function openResetConfirm(){
   openModal(
     '<div class="confirm-card">' +
       '<h2>重新开始一局？</h2>' +
+      (saveLocked?'<p>旧存档读不出来，重开后它的原文会一直留在存档柜，随时能导出。</p>':'') +
       '<p style="font-size:13px;line-height:1.7">梧桐街回到 1992 年 3 月 1 日，资金 ¥25,000。现在的进度会放进存档柜，反悔了可以换回来。</p>' +
       '<div class="confirm-actions">' +
         '<button class="btn red" data-action="do-reset"><span>确认重开</span></button>' +
@@ -105,6 +106,7 @@ function openResetConfirm(){
 }
 
 function exportSave(){
+  if(saveLocked) return exportRaw();
   save();
   try{
     const d = getDate(state.day);
@@ -113,18 +115,16 @@ function exportSave(){
   }catch(e){ toast('导出失败，请检查浏览器权限','warn'); }
 }
 
+// 锁住时手里的进度是空的，导出要给浏览器里的原文。
+function exportRaw(){ downloadText(localStorage.getItem(SAVE_KEY)||localStorage.getItem(shelfKey('broken'))||'','xiaolaoban-90s-original.json'); }
+// 带上时间戳，绕开浏览器留着的旧页面。
+function freshPage(){ location.replace(location.pathname+(location.protocol==='file:'?'':'?t='+Date.now())); }
 function handleImportFile(file){
   if(!file || tourReturn) return;
   const reader = new FileReader();
   reader.onload = function(){
     if(tourReturn) return;
-    try{
-      const raw = JSON.parse(String(reader.result));
-      const normalized = normalizeState(raw);
-      if(!normalized){ toast('这个文件不是有效的小老板存档','warn'); return; }
-      adoptSave(normalized);
-      toast('存档已导入并暂停，点 1× 继续营业','ok');
-    }catch(e){ toast('存档解析失败，请确认文件没有损坏','warn'); }
+    adoptText(String(reader.result));
   };
   reader.onerror = function(){ toast('读取存档文件失败','warn'); };
   reader.readAsText(file);
@@ -332,6 +332,13 @@ function handleCityAction(action,d){
     case 'shelf-save': storeShelf(d.name);openSaves();break;
     case 'shelf-over': confirmShelf(d.name);break;
     case 'shelf-load': loadShelf(d.name);break;
+    case 'fresh-page': freshPage();break;
+    case 'raw-save': exportRaw();break;
+    case 'found-skip': dismissFound();closeModal();if(!state.shops.length&&!state.waitForShop) openIntro();break;
+    case 'save-text': openSaveText();break;
+    case 'copy-save': { const t=document.getElementById('saveText');t.select();
+      (navigator.clipboard?.writeText(t.value)||Promise.reject()).catch(()=>{ if(!document.execCommand('copy')) throw 0; }).then(()=>toast('已复制，找个地方存起来','ok'),()=>toast('请长按文字，手动复制','warn'));break; }
+    case 'paste-save': adoptText(document.getElementById('pasteText').value);break;
     case 'shelf-broken': downloadText(localStorage.getItem(shelfKey('broken')),'xiaolaoban-90s-broken.txt');break;
     case 'tour': startTour(d.origin==='intro');window.scrollTo(0,0);break;
     case 'exit-tour': endTour();window.scrollTo(0,0);break;
@@ -462,6 +469,8 @@ function handleCityAction(action,d){
     case 'orders': openOrders(); break;
     case 'order-pick': confirmOrder(d.key,d.mode==='rush');break;
     case 'sign-order': afterAction(()=>signOrder(d.key,activeStreet(),d.mode==='rush'),openOrders);break;
+    case 'visit': if(d.kind) visitKind=d.kind==='normal'?'normal':'pref';openVisit();break;
+    case 'do-visit': afterAction(()=>visitAll(),openVisit);break;
     case 'gift': afterAction(()=>giftNpc(d.npc,d.kind),()=>openPerson(d.npc)); break;
     case 'answer':
       afterAction(()=>answerLetter(d.key,d.choice),()=>{
@@ -524,7 +533,7 @@ function handleCityAction(action,d){
     case 'stamp': afterAction(()=>stampYear(d.year),()=>{playCue('tune');openYear(d.year);});break;
     case 'sound':
       state.ui.sound=!state.ui.sound;
-      if(state.ui.sound) startSound().then(()=>playCue('pager'));
+      if(state.ui.sound) startSound().then(()=>playCue(phoneNow().cue));
       if(modalOpen) openIntro(); else {save();render();}
       break;
     case 'monument': openMonument();break;
@@ -556,7 +565,7 @@ document.addEventListener('click', function(e){
   else if(action === 'change' || action === 'confirm-change'){ changeBusiness(el.dataset.door, el.dataset.biz, action==='change'); }
   else if(action === 'open-shop'){ openShopModal(Number(el.dataset.id)); }
   else if(action === 'open-building'){ openBuildingInfo(el.dataset.building, el.dataset.slot); }
-  else if(action === 'close-modal'){ closeModal(); render(); }
+  else if(action === 'close-modal'){ if(saveLocked) openRescue();else{ closeModal(); render(); } }
   else if(action === 'build-shop'){ buildShop(el.dataset.door, el.dataset.biz); }
   else if(action === 'upgrade-hard'){ upgradeHard(Number(el.dataset.shop)); }
   else if(action === 'upgrade-equip'){ upgradeEquip(Number(el.dataset.shop)); }
@@ -580,7 +589,8 @@ document.addEventListener('click', function(e){
   }
   else if(action === 'reset-confirm'){ openResetConfirm(); }
   else if(action === 'do-reset'){
-    putShelf('undo');autoMonth=null;
+    if(!saveLocked) putShelf('undo');
+    dismissFound();autoMonth=null;saveLocked=false;loadTrouble='';
     try{ localStorage.removeItem(SAVE_KEY); localStorage.removeItem(PREVIOUS_SAVE_KEY); localStorage.removeItem(LEGACY_SAVE_KEY); }catch(err){}
     state = newState();
     closeModal(); render(); openIntro();
@@ -603,7 +613,7 @@ document.addEventListener('change',function(e){
 document.addEventListener('keydown', function(e){
   if(e.defaultPrevented || !state || e.metaKey || e.ctrlKey || e.altKey) return;
   if(modalOpen){
-    if(e.key==='Escape' && !pendingEvent && !document.querySelector('.intro-card')){ closeModal(); render(); }
+    if(e.key==='Escape' && !pendingEvent && !saveLocked && !document.querySelector('.intro-card')){ closeModal(); render(); }
     return;
   }
   const t = e.target;
@@ -649,22 +659,31 @@ function loop(ts){
 
 function init(){
   const saved = load();
-  if(saved){
+  if(saveLocked){
+    state = newState();
+    mountApp();render();openRescue();
+  } else if(saved){
     state = saved;
     postLetters();
     if(state.speed !== 2 && state.speed !== 4) state.speed = 1;
     mountApp();
     render();
     restoreDecision();
-    if(loadTrouble) toast(loadTrouble==='backup'?'上次存档损坏，已改用最近的自动备份。原文在存档柜里。':'上次存档损坏，已读取更早的版本。原文在存档柜里。','warn');
+    if(loadTrouble==='partial') toast('有些店这个版本认不出来。更新前的完整进度留在存档柜里。','warn');
+    else if(loadTrouble) toast(loadTrouble==='backup'?'上次存档损坏，已改用最近的自动备份。原文在存档柜里。':'上次存档损坏，已读取更早的版本。原文在存档柜里。','warn');
     else toast(state.paused?'已读取存档，当前暂停':'已读取上次存档，继续营业','ok');
   } else {
     state = newState();
     mountApp();
     render();
     openIntro();
-    if(loadTrouble) toast('上次存档读不出来，原文已收进存档柜。','warn');
   }
+  // 占住这份存档，先前开着的页面会让出来。只写标记，不碰存档本身。
+  try{ localStorage.setItem(shelfKey('tab'),Date.now()+'-'+Math.random()); }catch(e){ /* 无存储权限。 */ }
+  if(!saveLocked&&(!modalOpen||document.querySelector('.intro-card'))) openFound();
+  window.addEventListener('storage',e=>{ if([SAVE_KEY,shelfKey('tab')].includes(e.key)&&e.newValue) yieldSave(); });
+  // 请浏览器别在空间紧张时清掉存档。
+  document.addEventListener('click',()=>navigator.storage?.persist?.().catch(()=>{}),{once:true});
   window.addEventListener('resize',syncViewport);
   const fileInput = document.getElementById('importFile');
   if(fileInput){
