@@ -9,8 +9,8 @@ const SHOWS=[
 ];
 const SHARES=[['三成',20,-9],['四六',34,2],['对半',48,9]];
 const GUARDS=[['不请',0,1],['两位',.25,.5],['一队',.7,.2]];
-const CAST_MAX=4, CAST_BIG=6;
-function castMax(shop){ return shop.bizId==='nightclub'?CAST_BIG:CAST_MAX; }
+const CAST_MAX=4, CAST_BIG=6, CAST_TOP=8;
+function castMax(shop){ return {nightclub:CAST_BIG,revue:CAST_TOP}[shop.bizId]||CAST_MAX; }
 // 身价 = 对流水的加成。心愿成了，人就离开这一行，或换个身份留下。
 const TROUPE={
   hong:['阿红',29,'领舞',9,'从前是挡车工，鞋底永远擦得很干净。','想盘下一间裁缝铺','阿红的裁缝铺开在省城，第一件衣服是给你做的。'],
@@ -63,7 +63,7 @@ function readClub(raw){
   if(!raw||typeof raw!=='object') return null;
   return {show:bounded(raw.show,0,2),share:bounded(raw.share,0,2),guard:bounded(raw.guard,0,2),fame:bounded(raw.fame,0,100),
     mood:bounded(raw.mood,0,100),months:bounded(raw.months,0,999),
-    cast:[...new Set(Array.isArray(raw.cast)?raw.cast:[])].filter(k=>Object.hasOwn(TROUPE,k)).slice(0,CAST_BIG)};
+    cast:[...new Set(Array.isArray(raw.cast)?raw.cast:[])].filter(k=>Object.hasOwn(TROUPE,k)).slice(0,CAST_TOP)};
 }
 // 同一位演员只在一家登台；圆了心愿的不再出现。
 function cleanTroupe(s){
@@ -112,8 +112,8 @@ function dropCast(id,key){
 function clubMonth(shop,charge){
   const c=shop.club=clubOf(shop),cost=clubCost(shop);
   charge(shopStreet(shop),cost);c.months++;
-  c.mood=bounded(c.mood+SHARES[c.share][2]+[-4,1,3][c.guard]-(c.show===2?4:0)+(ownsAdult('bath')?3:0),0,100);
-  c.fame=bounded(c.fame+(c.mood>=60?6:c.mood>=30?2:-6)+c.cast.length+(ownsAdult('bar')?3:0),0,100);
+  c.mood=bounded(c.mood+SHARES[c.share][2]+[-4,1,3][c.guard]-(c.show===2?4:0)+(ownsAdult('bath')?3:0)+(ownsAdult('lingerie')?4:0),0,100);
+  c.fame=bounded(c.fame+(c.mood>=60?6:c.mood>=30?2:-6)+c.cast.length+(ownsAdult('bar')?3:0)+(ownsAdult('midnight')?5:0),0,100);
   if(c.mood<20 && c.cast.length){
     const gone=c.cast.pop();
     logEvent('世道',TROUPE[gone][0]+'没有打招呼，从'+shopLabel(shop)+'走了。');

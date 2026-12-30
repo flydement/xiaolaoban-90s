@@ -386,7 +386,7 @@ function dayQuote(shop,day=state.day,ctx=quoteContext(shop),advert=1){
   const link=linkRate(id,day);
   const era=eraRate(shop,day), season=seasonRate(shop,day), event=eventMult(shop,day);
   const fit=fitSales(shop,day,ctx,advert),facade=facadeRate(storeStyle(shop),day);
-  const back=sideRate(shop)+nightRate(shop),order=orderRate(id);
+  const back=sideRate(shop)+nightRate(shop)+adultPull(shop),order=orderRate(id);
   const market=1+(back+order+network.chain+network.referral+social+work+link+fit+facade+ctx.match+storySector(bizOf(shop).sector))/100;
   const daily=Math.round(base*env*(1+craft/100)*market*(1-network.competition/100)*event*advert*(1+(era+season)/100));
   return {daily:Math.max(0,daily),env,craft,work,link,era,season,event,fit,facade,back,order};

@@ -29,7 +29,33 @@ const ADULT_SHOPS=[
     desc:'旋转楼梯、升降舞台、二十四间包厢。能开午夜场，演员位比别家多两个。',perk:'午夜场可签 6 位演员',
     recipes:[['weekend','不夜大秀','霓虹字 升降台 乐队池 巨星海报 跨年大秀 不夜城之夜','bar'],['pair:service','贵宾通宵','代客泊车 香槟塔 包厢管家 贵宾金卡 直通酒店 环城夜宴','dajiudian']],
     fit:'散客舞池票 value 帝王包厢 premium 周末巨星台 rest 酒水集采仓 stock 楼面经理席 service 酒店直通车 pair',
-    side:['年份洋酒',22,'年份是昨天印的，价钱是照着年份定的。'],art:"不夜城"}
+    side:['年份洋酒',22,'年份是昨天印的，价钱是照着年份定的。'],art:"不夜城"},
+  // 10 级专属：本钱大、来钱快，风声也最重。
+  {id:'lingerie',name:'蕾丝内衣行',sector:'retail',tier:10,size:'small',build:320000,traffic:92,conv:.62,price:148,basePros:60,color:'#a03a5c',icon:'🎀',heat:4,
+    desc:'丝绒帘子后面是试衣间，香港来的蕾丝论件编号。只接待成年客人。',perk:'全城班底心气每月 +4',
+    recipes:[['regular','量身定制','软尺 丝绒帘 试衣镜 量身档案 夜场专供 一人一版','bar'],['chain','港版专柜','蕾丝样册 玻璃柜 进口编号 当季图录 联号调货 港城内衣总汇','adultshop']],
+    fit:'特价花车 value 真丝专柜 premium 周末夜场 rest 防潮抽屉柜 stock 量身师傅席 service 分号样品箱 chain',
+    side:['水货名牌',20,'商标是真的，只是缝上去的时间晚了一点。'],art:"蕾丝"},
+  {id:'midnight',name:'午夜影院',sector:'play',tier:10,size:'medium',build:880000,traffic:170,conv:.62,price:132,basePros:62,special:'放映员',color:'#7a2436',icon:'🎞️',heat:9,
+    desc:'零点开场，只放成人片。双人沙发座，验过身份证才撕票。',perk:'全城夜场名头每月 +5',
+    recipes:[['weekend','零点首映','暗场灯 双人座 午夜海报 整夜连映 会员影展 城南零点场','lingerie'],['tour','过夜票','寄存牌 毛毯柜 夜宵窗 候车连场 车票抵用 通宵专线','lovehotel']],
+    fit:'后排散座 value 双人包厢 premium 周末连映 rest 拷贝保管柜 stock 验票老师傅 service 酒店联票 pair',
+    side:['没过审的拷贝',26,'片盒上写着《农业科教片》，一共四盘。'],art:"零点"},
+  {id:'lovehotel',name:'鸳鸯主题酒店',sector:'service',tier:10,size:'medium',build:1050000,traffic:150,conv:.66,price:158,basePros:62,special:'店长',color:'#b0476f',icon:'💞',heat:8,
+    desc:'圆床、镜顶、粉红灯，二十间房二十个主题，按钟点也按夜。凭身份证入住。',perk:'本街其他成人场所流水 +10%',
+    recipes:[['winter','暖房过冬','暖风机 圆床 玫瑰浴缸 情人套餐 跨年包夜 二十景套房','bath'],['regular','老客专房','静音门 专属房号 免登大堂 生日布置 贵宾门卡 百年好合房','lingerie']],
+    fit:'钟点特价 value 镜顶套房 premium 周末情侣夜 rest 布草周转柜 stock 夜班管家 service 影院联票 pair',
+    side:['不登记的客房',26,'登记簿上，每晚都住着同一位“王先生”。'],art:"鸳鸯"},
+  {id:'revue',name:'金粉大剧院',sector:'play',tier:10,size:'large',build:4200000,traffic:330,conv:.66,price:198,basePros:66,special:'店长',color:'#b5862b',icon:'💃',heat:12,
+    desc:'三层看台，全城最大的脱衣舞台。能开午夜场，八位演员同台。',perk:'午夜场可签 8 位演员',
+    recipes:[['weekend','金粉夜','金色大幕 旋转台 羽毛行头 水晶灯阵 巡演巨星 金粉之夜','nightclub'],['pair:service','名流包厢','丝绒座 望远镜 香槟车 后台通道 包厢年票 名流之夜','mansion']],
+    fit:'站席夜票 value 金箔包厢 premium 周末双场 rest 行头总仓 stock 舞美总监席 service 公馆专车 pair',
+    side:['黄牛包厢票',26,'票面五十，到手五百，门口的人谁也不认识谁。'],art:"金粉"},
+  {id:'mansion',name:'一号公馆',sector:'play',tier:10,size:'large',build:5600000,traffic:210,conv:.7,price:365,basePros:68,special:'店长',color:'#5b2a86',icon:'🗝️',heat:14,
+    desc:'没有招牌，只有门牌。会员推荐才进得来，舞伴、酒窖、牌室和汤池都在一栋楼里。',perk:'全城临检概率降三成',
+    recipes:[['office','会员名册','铜门牌 引荐信 私人酒窖 单线专机 商会专场 一号金册','cardroom'],['tour','外宾之夜','接机车队 翻译台 雪茄房 海鲜夜宴 专列包厢 环球贵宾夜','revue']],
+    fit:'平日体验卡 value 一号套间 premium 周末假面舞会 rest 恒温酒库 stock 金牌管家 service 剧院专车 pair',
+    side:['第二本会员册',28,'这一本从不离开保险柜，连你也只翻过一次。'],art:"壹号"}
 ];
 for(const b of ADULT_SHOPS){
   const {recipes,fit,side,art,...rest}=b,terms=fit.split(' ');
@@ -41,7 +67,8 @@ for(const b of ADULT_SHOPS){
     series(7,i=>rect(4+i*6,1,2,1,'#ffe07a')+rect(4+i*6,17,2,1,'#ffe07a')));
   hide(SIDES,side);
 }
-SUBSTITUTE_GROUPS.push(['karaoke','nightclub','bar'],['tea','cardroom']);
+SUBSTITUTE_GROUPS.push(['karaoke','nightclub','bar'],['tea','cardroom'],['nightclub','revue'],['adultshop','lingerie']);
+const ADULT_TOP=ADULT_SHOPS.filter(b=>b.tier===GOALS.length-1);
 function adultLock(b){
   if(!b.adult) return '';
   return !shadyOn()?'未打开成人内容':!nightAllowed(activeStreet())?'只能开在站前街、建设路':'';
@@ -49,6 +76,12 @@ function adultLock(b){
 function businessPool(){ return shadyOn()&&nightAllowed(activeStreet())?[...tradePool(),...ADULT_SHOPS.map(b=>BIZ[b.id])]:tradePool(); }
 function adultShops(){ return state.shops.filter(s=>bizOf(s).adult); }
 function ownsAdult(id){ return shadyOn() && ownsBiz(id); }
+// 主题酒店给同街别的成人场所和午夜场带客。
+function adultPull(shop){
+  if(!shadyOn()||shop.bizId==='lovehotel'||!(bizOf(shop).adult||nightRate(shop))) return 0;
+  const id=shopStreet(shop);
+  return state.shops.some(s=>s.bizId==='lovehotel'&&shopStreet(s)===id)?10:0;
+}
 // 关掉成人内容时，这些店按原价盘出去。
 function closeAdultShops(){
   for(const s of adultShops()) state.cash+=bizOf(s).build;

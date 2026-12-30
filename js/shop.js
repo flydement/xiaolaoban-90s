@@ -33,7 +33,7 @@ function openBuildModalNow(doorId, sort, filter, focus){
     return `<div class="biz-option ${order(p)===2?'locked':''}">
       <span class="window-icon" style="--window-trim:${b.color}">${pixelSVG(45,19,DISPLAYS[b.id])}</span>
       <div class="biz-main">
-        <div class="biz-name"><b>${b.name}</b>${b.id===focus?'<small>名录选址</small>':''}<small>Lv.${b.tier}</small>${b.special?'<small>需'+b.special+'</small>':''}</div>
+        <div class="biz-name"><b>${b.name}</b>${b.id===focus?'<small>名录选址</small>':''}<small>${b.adult&&b.tier===10?'10 级专属':'Lv.'+b.tier}</small>${b.special?'<small>需'+b.special+'</small>':''}</div>
         <div class="biz-desc">${b.desc}${b.adult?`<br><b>${b.perk} · 每月风声 ${b.heat>0?'+':'−'}${Math.abs(b.heat)}，临检会来</b>`:''}</div>
         <div class="biz-stats">客源 · ${sources||'仅过路客'}　客单 ¥${b.price}　日流水 ${money(p.daily)}　月支出 ${money(p.cost)}</div>
         <strong class="estimate">月利 ${signed(p.profit)} · ${old?'比原店 '+signed(p.profit-baseline)+' · ':''}${Number.isFinite(payback(p))?payback(p)+' 天回本':'暂难回本'}</strong>

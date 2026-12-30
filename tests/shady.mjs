@@ -259,7 +259,7 @@ test(function adultVenues(){
       assert(30*b.build/of(BIZ[b.id])<400,b.name+' 回本太久');
     }
   }
-  const made=ADULT_SHOPS.map(b=>open('station',b.id));
+  const made=ADULT_SHOPS.filter(b=>b.tier<10).map(b=>open('station',b.id));
   assert(made.every(Boolean));
   assert.equal(dicePlays(),DICE_PLAYS+3);
   const club=made[4];assert(setNight(club.id,true));
@@ -278,6 +278,48 @@ test(function adultVenues(){
   // 关掉时按原价退还。
   const cash=state.cash;
   setShady(false);
-  assert.equal(state.cash,cash+ADULT_SHOPS.reduce((n,b)=>n+b.build,0));assert.equal(adultShops().length,0);
+  assert.equal(state.cash,cash+ADULT_SHOPS.filter(b=>b.tier<10).reduce((n,b)=>n+b.build,0));assert.equal(adultShops().length,0);
   console.log('PASS 五种成人场所的限制、收益、专线、加成与退出');
+});
+
+test(function topVenues(){
+  assert.equal(ADULT_TOP.length,5);
+  state=newState();state.level=9;state.day=900;state.cash=1e9;state.shady.on=true;
+  for(const id of STREET_IDS) state.streets[id]={...newStreet(),openedDay:800,expanded:true,belt:true,village:VILLAGES[id]?{stage:'done',plan:0,paid:0,day:850}:null};
+  const spot=(street,b)=>streetLayout(street).doors.find(d=>d.size===b.size&&!shopByDoor(d.id));
+  const open=(street,id)=>{ selectStreet(street);const d=spot(street,BIZ[id]);buildShop(d.id,id);closeModal();return shopByDoor(d.id); };
+  for(const b of ADULT_TOP) assert.equal(businessLock(BIZ[b.id]),'只能开在站前街、建设路');
+  // 两条夜场街上没有学生和带孩子的行人。
+  for(const id of NIGHT_STREETS){ selectStreet(id);assert(!/k-(pupil|student|family)/.test(walkersHTML()),id); }
+  selectStreet('station');assert(ADULT_TOP.every(b=>businessLock(BIZ[b.id])==='10 级解锁'&&!open('station',b.id)));
+  state.level=10;
+  for(const id of STREET_IDS.filter(id=>!NIGHT_STREETS.includes(id))) for(const b of ADULT_TOP) assert(!open(id,b.id),id+b.name);
+  // 这两条街的地标怎么改建，都不会引来学生和孩子。
+  for(const id of NIGHT_STREETS) for(const site of Object.values(SITES[id])) for(const p of site.plans) assert(!['pupil','student','family'].includes(crowdKind(p.to)),id+p.to);
+  // 利润至少是同规格普通生意里最好那家的两倍，四个月内回本。
+  for(const street of NIGHT_STREETS) for(const b of ADULT_TOP){
+    selectStreet(street);
+    const door=spot(street,b),of=x=>businessPlan(door,x).profit,rival=Math.max(...Object.values(BIZ).filter(x=>x.size===b.size).map(of));
+    assert(of(BIZ[b.id])>rival*2,b.name+street);assert(30*b.build/of(BIZ[b.id])<120,b.name+' 回本太久');
+  }
+  // 五项加成都算数。
+  const chance=raidChance(),bar=open('station','bar'),before=predictedDaily(bar);
+  const made=Object.fromEntries(ADULT_TOP.map(b=>[b.id,open(b.id==='mansion'?'mill':'station',b.id)]));
+  assert(Object.values(made).every(Boolean));
+  assert(Math.abs(raidChance()/chance-.7)<1e-9);
+  assert(adultPull(bar)===10&&adultPull(made.lovehotel)===0&&adultPull(made.mansion)===0&&before>0);
+  assert(setNight(made.revue.id,true));
+  for(const k of Object.keys(TROUPE)) assert(signCast(made.revue.id,k));
+  assert.equal(made.revue.club.cast.length,8);
+  const real=Math.random;Math.random=()=>.999;
+  const {mood,fame}=made.revue.club;clubMonth(made.revue,()=>{});const gain=[made.revue.club.mood-mood,made.revue.club.fame-fame];
+  Object.assign(made.revue.club,{mood,fame});state.shops=state.shops.filter(s=>!['lingerie','midnight'].includes(s.bizId));
+  clubMonth(made.revue,()=>{});assert(gain[0]>=made.revue.club.mood-mood&&gain[1]>=made.revue.club.fame-fame);
+  Math.random=real;
+  for(const s of [made.revue,made.mansion,made.lovehotel]){ s.hard=3;s.equip=3;while(!staffInfo(s).full||!staffInfo(s).specialOk){quickHire(s.id);closeModal();}for(const i of [0,1]) while(s.tracks[i]<6) assert(investRoute(s.id,i));storefront(s); }
+  save();state=load();assert.equal(findShop(made.revue.id).club.cast.length,8);
+  openShady&&openShady();closeModal();
+  const cash=state.cash,back=adultShops().reduce((n,s)=>n+bizOf(s).build,0);
+  setShady(false);assert.equal(state.cash,cash+back);assert.equal(adultShops().length,0);
+  console.log('PASS 五座 10 级专属成人场所的门槛、选址、收益、加成与存档');
 });

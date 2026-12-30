@@ -46,7 +46,7 @@ const SIDES={
 };
 
 // 夜场：歌舞厅和演艺中心后半夜的另一场。只有这两条街可能开，街上来了学生或带孩子的游人就得关。
-const NIGHT_BIZ=['karaoke','ktv','music','nightclub'], NIGHT_STREETS=['station','mill'];
+const NIGHT_BIZ=['karaoke','ktv','music','nightclub','revue'], NIGHT_STREETS=['station','mill'];
 const MINOR_CROWDS=['pupil','student','family'];
 function nightAllowed(id){
   return NIGHT_STREETS.includes(id) && !streetBuildings(id).some(k=>MINOR_CROWDS.includes(crowdKind(k)));
@@ -188,7 +188,7 @@ function dealNames(s){ return [sideRate(s)&&sideOf(s)[0],nightRate(s)&&'午夜�
 function shutDeals(s){ s.side=false;s.night=false; }
 function sweeping(day=state.day){ return getDate(day).month===SWEEP_MONTH || day>=NATIONAL_SWEEP[0]&&day<NATIONAL_SWEEP[1]; }
 function raidChance(day=state.day){
-  return Math.min(.75,(.04+state.shady.heat/160)*(sweeping(day)?2:1)*(state.npcs.police.favor>=50?.7:1));
+  return Math.min(.75,(.04+state.shady.heat/160)*(sweeping(day)?2:1)*(state.npcs.police.favor>=50?.7:1)*(ownsAdult('mansion')?.7:1));
 }
 function setNight(id,on){
   const s=findShop(id);
@@ -533,6 +533,7 @@ function openShady(){
     ${sides.map(s=>`<div class="shelf-row"><span><b>${shopLabel(s)}</b><small>${dealNames(s)} · 流水 +${sideRate(s)+nightRate(s)}%</small></span>${nightRate(s)?`<button class="btn tiny teal" data-action="club" data-shop="${s.id}">打理</button>`:''}<button class="btn tiny cream" data-action="deals-off" data-shop="${s.id}">关掉</button></div>`).join('')||'<p class="muted">有些店的「店面」页里能开后门。赚得快，也容易进去。</p>'}
     <div class="section-title">成人场所 · ${adultShops().length} 家</div>
     ${adultShops().map(s=>`<div class="shelf-row"><span><b>${shopLabel(s)}</b><small>${bizOf(s).perk} · 每月风声 ${bizOf(s).heat>0?'+':'−'}${Math.abs(bizOf(s).heat)}</small></span><button class="btn tiny cream" data-action="open-shop" data-id="${s.id}">进店</button></div>`).join('')||'<p class="muted">站前街和建设路的空铺里能开酒吧、洗浴城、棋牌会所、成人用品店和夜总会。开店列表里选「成人场所」。</p>'}
+    <p class="muted">10 级专属：${ADULT_TOP.map(b=>b.name).join('、')}。${state.level<GOALS.length-1?'现在 '+state.level+' 级。':'已经可以开，本钱大，来钱也最快。'}</p>
     <div class="section-title">茶楼二楼</div>
     <button class="story-visit" data-action="dice-open">${dieArt(5)}<b>押大小</b> 今天还能押 ${diceLeft()} 把 ›</button>
     <div class="shelf-row">${portrait('lender')}<span><b>${loan?'欠 '+money(loan.sum):'茶楼二楼，随时能借 '+money(loanLimit())}</b><small>${loan?'每月利息 '+money(loan.sum*LOAN_RATE)+'，本金一次还清':'月息 10%。月底账上见红，他的人会上门；连着三次，搬走设备抵债'}</small></span>
