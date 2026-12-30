@@ -122,16 +122,21 @@ function exportDone(t){
   logEvent('实业',FIRMS[id].name+'拿到'+SEAWAYS[t.dest].name+'的出口单，'+EXPORT_DAYS+' 天内分红 +'+exportRate()+'%'+(gear?'，回程捎来价值 '+money(gear)+' 的设备':'')+'。');
 }
 // 一键配船：空泊位挨个挑眼下每天赚得最多的航线，自家厂没有出口单的先排。一律投保。
-function fleetPlan(){
-  const used={},rows=[];let cash=state.cash;
+// 分散航线：先去眼下船最少的港口，同一港口里再挑最划算的货；快钱优先：只比每天赚多少，多半都跑港岛。
+const FLEET_MODES={spread:['分散航线','各港口轮着去，远洋近海都有'],fast:['快钱优先','只比每天赚多少，多半跑近的']};
+let fleetMode='spread';
+function fleetPlan(mode=fleetMode){
+  const used={},rows=[],busy={};let cash=state.cash;
+  for(const t of Object.values(state.port.trips)) busy[t.dest]=(busy[t.dest]||0)+1;
+  const crowd=r=>mode==='spread'?busy[r.plan.dest]||0:0;
   for(const b of BERTHS){
     if(!dockLv(b)||state.port.trips[b]) continue;
     const best=Object.keys(CARGO).flatMap(cargo=>Object.keys(SEAWAYS).map(dest=>{
       const plan={cargo,dest,ins:true},v=voyage(b,plan),own=v.own;
-      return {b,plan,v,score:v.profit/v.days*(own&&!used[own]&&(firmOf(own).exp||0)<state.day+v.days?1.6:1)*(used[cargo]?.8:1)};
-    })).filter(r=>!r.v.reason&&r.v.profit>0&&r.v.cost<=cash).sort((x,y)=>y.score-x.score)[0];
+      return {b,plan,v,score:v.profit/v.days*(own&&!used[own]&&(firmOf(own).exp||0)<state.day+v.days?1.6:1)*(used[cargo]?(mode==='spread'?.5:.8):1)};
+    })).filter(r=>!r.v.reason&&r.v.profit>0&&r.v.cost<=cash).sort((x,y)=>crowd(x)-crowd(y)||y.score-x.score)[0];
     if(!best) continue;
-    rows.push(best);cash-=best.v.cost;used[best.plan.cargo]=1;if(best.v.own) used[best.v.own]=1;
+    rows.push(best);busy[best.plan.dest]=(busy[best.plan.dest]||0)+1;cash-=best.v.cost;used[best.plan.cargo]=1;if(best.v.own) used[best.v.own]=1;
   }
   return {rows,cost:rows.reduce((n,r)=>n+r.v.cost,0),profit:rows.reduce((n,r)=>n+r.v.profit,0)};
 }
@@ -140,10 +145,11 @@ function sendFleet(cost){
   if(!p.rows.length||p.cost!==cost) return false;
   return p.rows.every(r=>setSail(r.b,r.plan));
 }
-function openFleet(){
-  const p=fleetPlan();
-  openModal(panelHead('一键配船','空泊位各挑一条最划算的航线 · 资金 '+money(state.cash))+(p.rows.map(r=>`<div class="shelf-row"><span><b>${DOCKS[r.b].name} · ${CARGO[r.plan.cargo][1]} ${CARGO[r.plan.cargo][0]} → ${SEAWAYS[r.plan.dest].name}</b><small>${r.v.own?FIRMS[r.v.own].name+'出货，进价 −'+Math.round(r.v.cut*100)+'% · ':''}${r.v.days} 天 · 本钱 ${money(r.v.cost)} · 按今天行情赚 ${money(r.v.profit)}</small></span></div>`).join('')||`<div class="info-banner">${BERTHS.some(b=>dockLv(b))?(BERTHS.some(b=>dockLv(b)&&!state.port.trips[b])?'眼下没有赚钱又付得起的航线，过几天再看。':'船都在海上，回港再安排。'):'先去新港修一个泊位。'}</div>`)+
-    `<p class="muted">都会投保。自家厂还没有出口单的优先装。卖价按到岸那天算，可能有出入。</p><div class="modal-actions">${p.rows.length?`<button class="btn green" data-action="fleet-go" data-cost="${p.cost}">全部发船 · ${money(p.cost)}</button>`:''}<button class="btn cream" data-action="port-book">航运账</button></div>`);
+function openFleet(mode=fleetMode){
+  fleetMode=mode;
+  const p=fleetPlan(),shut=Object.keys(SEAWAYS).filter(wayLock).map(k=>SEAWAYS[k].name+'（'+wayLock(k)+'）');
+  openModal(panelHead('一键配船','资金 '+money(state.cash))+`<div class="land-picks two">${Object.entries(FLEET_MODES).map(([k,x])=>`<button class="land-pick ${mode===k?'on':''}" aria-pressed="${mode===k}" data-action="fleet" data-key="${k}"><b>${x[0]}</b><small>${x[1]}</small></button>`).join('')}</div>`+(p.rows.map(r=>`<div class="shelf-row"><span><b>${DOCKS[r.b].name} · ${CARGO[r.plan.cargo][1]} ${CARGO[r.plan.cargo][0]} → ${SEAWAYS[r.plan.dest].name}</b><small>${r.v.own?FIRMS[r.v.own].name+'出货，进价 −'+Math.round(r.v.cut*100)+'% · ':''}${r.v.days} 天 · 本钱 ${money(r.v.cost)} · 按今天行情赚 ${money(r.v.profit)}</small></span></div>`).join('')||`<div class="info-banner">${BERTHS.some(b=>dockLv(b))?(BERTHS.some(b=>dockLv(b)&&!state.port.trips[b])?'眼下没有赚钱又付得起的航线，过几天再看。':'船都在海上，回港再安排。'):'先去新港修一个泊位。'}</div>`)+
+    `<p class="muted">都会投保。自家厂还没有出口单的优先装。卖价按到岸那天算，可能有出入。${shut.length?'还没开的航线：'+shut.join('、')+'。':''}</p><div class="modal-actions">${p.rows.length?`<button class="btn green" data-action="fleet-go" data-cost="${p.cost}">全部发船 · ${money(p.cost)}</button>`:''}<button class="btn cream" data-action="port-book">航运账</button></div>`);
 }
 // 工厂面板里的出口一栏。
 function exportHTML(id){

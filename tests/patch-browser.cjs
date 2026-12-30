@@ -30,6 +30,23 @@ const path=require('node:path');
     return document.activeElement===button && button.isConnected && body.scrollTop===top;
   });
   assert(kept,'焦点或滚动丢失');
+  // 日子走着时只画看得见的：看得见的格子跟当天一致，滚过去的也会补上；屏幕外的行人收起来。
+  await page.evaluate(()=>{ window.kept=state;startTour();selectStreet('wutong');state.nextRandomDay=1e9;render(); });
+  const lagging=()=>page.evaluate(async()=>{
+    const wait=()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+    const pane=document.querySelector('.map-scroll'),out=[];
+    for(const [x,y] of [[0,0],[9999,9999],[0,9999]]){
+      for(let i=0;i<2;i++){ advanceDay();if(modalOpen)closeModal();pendingEvent=null;renderDay(); }
+      pane.scrollTo(x,y);for(let i=0;i<14;i++) await wait();
+      const frame=pane.getBoundingClientRect(),grid=document.getElementById('mapGrid'),view=[...mapView()];
+      mapTiles().forEach((t,i)=>{ if(!inView([view[0]+2,view[1]+2,view[2]-2,view[3]-2],t.at)) return;const box=document.createElement('template');box.innerHTML=frozen(t.html);if(!grid.children[i].isEqualNode(box.content.firstElementChild)) out.push(i); });
+      for(const w of document.querySelectorAll('#peopleLayer .off')) if(getComputedStyle(w).display!=='none') out.push('off');
+    }
+    return out;
+  });
+  assert.deepEqual(await lagging(),[]);
+  assert(await page.evaluate(()=>document.querySelectorAll('#peopleLayer>:not(.off)').length>0&&document.querySelectorAll('#peopleLayer>.off').length>0));
+  await page.evaluate(()=>{ endTour();if(modalOpen)closeModal();render(); });
   // 任意状态下，局部更新的结果和整块重画一致。
   const odd=await page.evaluate(()=>{
     const bad=[];

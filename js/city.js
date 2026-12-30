@@ -348,7 +348,7 @@ function competitionPosition(s){
 }
 // 全城门店按街、按业态归档。只为当前真实名单建档，假设名单仍逐店核对。
 function shopIndex(){
-  return memo('index',()=>{
+  return shopMemo('index',()=>{
     const local={},biz={},pifabu=[];
     for(const s of state.shops){
       const id=shopStreet(s);
@@ -362,7 +362,7 @@ function shopIndex(){
 function streetNetwork(shop,shops){
   const id=shopStreet(shop);
   // 改设备、招人不影响同行关系：同一门脸、同一打法只算一次。
-  if(frozenCache && shops===state.shops) return memo('net:'+shop.doorId+':'+shop.bizId+competitionPosition(shop),()=>{
+  if(frozenCache && shops===state.shops) return shopMemo('net:'+shop.doorId+':'+shop.bizId+competitionPosition(shop),()=>{
     // 外街只有批发部和同业门店影响结果，直接查档，不再逐店扫描全城。
     const index=shopIndex(),outside=index.pifabu.filter(s=>shopStreet(s)!==id);
     const away=[...(index.biz[shop.bizId]||[])].filter(k=>k!==id);

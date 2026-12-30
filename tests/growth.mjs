@@ -118,6 +118,25 @@ test(function areasAndPort(){
     assert(presentArea(area+':'+key));const c=pendingEvent.choices.find(c=>!c.disabled).choice;resolveEvent(c);closeModal();assert(!pendingEvent);
   }
   assert(razePlot(id)&&!plotOf(id));
+  // 建筑推荐：不超预算、不推荐锁着的和等级不够的，照单全盖与单子一致；赚得最多的那套不比随手盖差
+  const kept=JSON.stringify(state);
+  for(const area of AREA_IDS){
+    for(const cash of [3e5,3e6,1e9]) for(const mode of Object.keys(ADVICE)){
+      state=normalizeState(JSON.parse(kept));state.level=10;state.cash=cash;
+      const snap=JSON.stringify(state),a=areaAdvice(area,mode);assert.equal(JSON.stringify(state),snap);
+      assert(a.cost<=cash/2&&a.rows.every(r=>!buildPlan(r.id,r.w.id).reason&&r.w.level<=state.level));
+      openAdvice(area,mode);closeModal();
+      if(!a.rows.length) continue;
+      assert(!buildAdvice(area,mode,a.cost+1)&&buildAdvice(area,mode,a.cost)&&state.cash===cash-a.cost);
+      const before=state.areas.plots;state.day+=400;assert(a.rows.every(r=>plotOpen(before[r.id])&&before[r.id].type===r.w.id));
+    }
+    state=normalizeState(JSON.parse(kept));state.level=10;state.cash=1e9;state.areas.plots={};
+    const t=performance.now(),full=areaAdvice(area,'rich'),ms=performance.now()-t;assert(Math.abs(full.rows.reduce((n,r)=>n+r.gain,0)-full.gain)<40);assert(full.left===0&&full.rows.length===plotsOf(area).length&&ms<3000,'推荐耗时 '+ms);
+    const solo=plotsOf(area).reduce((plots,p)=>{ state.areas.plots=plots;const w=Object.values(VENUES).filter(w=>w.area===area).sort((x,y)=>buildPlan(p.id,y.id).gain-buildPlan(p.id,x.id).gain)[0];return {...plots,[p.id]:{type:w.id,lv:1,until:0,paid:0,earned:0}}; },{});
+    assert(full.gain>=areaIncome(area,solo,state.day,1)*.99,area+' '+full.gain+' < '+areaIncome(area,solo,state.day,1));
+    console.log('  '+REGIONS[area].name+'推荐 '+full.rows.length+' 处，'+full.sets.length+' 套搭配，'+Math.round(ms)+' 毫秒');
+  }
+  state=normalizeState(JSON.parse(kept));
   // 港口
   assert(buildDock('b1'));openDock('b1');closeModal();
   const draft=Object.keys(CARGO).flatMap(cargo=>Object.keys(SEAWAYS).map(dest=>({cargo,dest,ins:true}))).find(d=>!voyage('b1',d).reason);
@@ -141,6 +160,18 @@ test(function areasAndPort(){
   assert(upgradeFirm('chips','tech')&&!(firmOf('chips').gear>50));
   assert.deepEqual(normalizeState(JSON.parse(JSON.stringify(state))).firms.lots.chips,JSON.parse(JSON.stringify(state)).firms.lots.chips);
   openFirm('chips');openFleet();closeModal();
+  // 分散航线：六个泊位、五条航线全开时，每条赚钱的线都有船，不会全挤港岛；已经在海上的也算
+  {
+    const kept=JSON.stringify(state);
+    state.cash=1e9;state.port.trips={};for(const id of Object.keys(DOCKS)) state.port.docks[id]=3;
+    const paying=Object.keys(SEAWAYS).filter(dest=>!wayLock(dest)&&Object.keys(CARGO).some(cargo=>{ const v=voyage('b1',{cargo,dest,ins:true});return !v.reason&&v.profit>0; }));
+    const count=p=>p.rows.reduce((n,r)=>(n[r.plan.dest]=(n[r.plan.dest]||0)+1,n),{}),n=count(fleetPlan('spread'));
+    assert(paying.length>=4&&paying.every(d=>n[d]>=1)&&Math.max(...Object.values(n))<=Math.ceil(6/paying.length),JSON.stringify(n));
+    assert(new Set(fleetPlan('spread').rows.map(r=>r.plan.cargo)).size>=3);
+    const first=fleetPlan('spread').rows[0];setSail('b1',first.plan);assert(!paying.slice(1).length||fleetPlan('spread').rows[0].plan.dest!==first.plan.dest);
+    openFleet('fast');openFleet('spread');closeModal();
+    state=normalizeState(JSON.parse(kept));
+  }
   const plan=fleetPlan(),had=state.cash;assert(plan.rows.length===2&&plan.rows.some(r=>r.v.own)&&!sendFleet(plan.cost+1)&&sendFleet(plan.cost));
   assert(state.cash===had-plan.cost&&!fleetPlan().rows.length);
   delete keep.firms.lots.chips.exp;state=normalizeState(keep);assert(state.port.trips.b1.cargo==='chip');

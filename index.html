@@ -1343,6 +1343,13 @@ html,body{overscroll-behavior-x:none}
 .walker svg,.street-vehicle svg{display:block;position:absolute;left:0;bottom:0}
 .walker.north svg,.street-vehicle.north svg{bottom:auto;top:0;translate:-50% 0}
 .walker svg{animation:stepBob .44s steps(2) infinite}
+.walker.off,.street-vehicle.off{display:none}
+/* 街区图里人只有几个像素高，步子看不出来；开着窗口时街上先停一停。 */
+.map-stage.far .walker svg,.map-stage.mid .walker svg{animation:none}
+.modal-on .walker,.modal-on .walker svg,.modal-on .street-vehicle{animation-play-state:paused}
+/* 屏幕外的铺面和建筑不排版、不绘制。 */
+.lot,.district{content-visibility:auto;contain:strict}
+.walker,.street-vehicle{contain:layout style}
 .street-vehicle svg{filter:drop-shadow(0 1px #0d1d2080)}
 .street-vehicle.rev svg{transform:scaleX(-1)}
 .street-vehicle.north svg{transform:scaleY(-1)}
@@ -1466,6 +1473,7 @@ html,body{overscroll-behavior-x:none}
 
 /* 城郊房产 */
 .land-lot.ready{border-color:#ffe08a}
+.pick-tag{display:inline-block;margin-left:4px;padding:0 5px;background:#b7301b;color:#fff3d1;font-style:normal;font-size:11px;font-weight:900;white-space:nowrap}
 .land-lot.locked{filter:saturate(.55)}
 .land-lot.open span{background:#f4c95d}
 .land-lot.build span{background:#f0b48a}
@@ -1766,7 +1774,7 @@ function blockBounds(plan,slot){
    ============================================================ */
 const DAY_MS = 1250;
 // 每次发布加一。存档里记着它：旧页面不会去碰新版本写的存档。
-const BUILD = 171, VERSION = '0.17.1';
+const BUILD = 172, VERSION = '0.18.0';
 const SAVE_KEY = 'xiaolaoban_90s_city_v3';
 const PREVIOUS_SAVE_KEY = 'xiaolaoban_90s_street_v2';
 const LEGACY_SAVE_KEY = 'xiaolaoban_90s_street_proto_v1';
@@ -2514,7 +2522,7 @@ function competitionPosition(s){
 }
 // 全城门店按街、按业态归档。只为当前真实名单建档，假设名单仍逐店核对。
 function shopIndex(){
-  return memo('index',()=>{
+  return shopMemo('index',()=>{
     const local={},biz={},pifabu=[];
     for(const s of state.shops){
       const id=shopStreet(s);
@@ -2528,7 +2536,7 @@ function shopIndex(){
 function streetNetwork(shop,shops){
   const id=shopStreet(shop);
   // 改设备、招人不影响同行关系：同一门脸、同一打法只算一次。
-  if(frozenCache && shops===state.shops) return memo('net:'+shop.doorId+':'+shop.bizId+competitionPosition(shop),()=>{
+  if(frozenCache && shops===state.shops) return shopMemo('net:'+shop.doorId+':'+shop.bizId+competitionPosition(shop),()=>{
     // 外街只有批发部和同业门店影响结果，直接查档，不再逐店扫描全城。
     const index=shopIndex(),outside=index.pifabu.filter(s=>shopStreet(s)!==id);
     const away=[...(index.biz[shop.bizId]||[])].filter(k=>k!==id);
@@ -3287,7 +3295,7 @@ function routeInfo(shop,index,buildings=shopBuildings(shop),shops=state.shops,da
     }
     case 'supply': {
       const tally=()=>shops.filter(s=>shopStreet(s)!==street && ['retail','eat'].includes(bizOf(s).sector)).length;
-      const count=shops===state.shops?memo('clients:'+street,tally):tally();
+      const count=shops===state.shops?shopMemo('clients:'+street,tally):tally();
       strength=Math.min(1,count/8);
       status='外街供货 '+count+' 家';
       break;
@@ -3297,7 +3305,7 @@ function routeInfo(shop,index,buildings=shopBuildings(shop),shops=state.shops,da
     case 'pair':
       detail='同街有'+SECTORS[partner].name+'店即可联营';
       { const seek=()=>shops.some(s=>s.doorId!==shop.doorId && shopStreet(s)===street && bizOf(s).sector===partner);
-        strength=Number(shops===state.shops?memo('pair:'+shop.doorId+partner,seek):seek()); }
+        strength=Number(shops===state.shops?shopMemo('pair:'+shop.doorId+partner,seek):seek()); }
       break;
   }
   const points = RANK_POWER[rank];
@@ -5555,7 +5563,23 @@ function frozen(fn){
 }
 // 试算途中只动了建筑：店铺之间的关系留着，其余重算。
 function forgetBuildings(){
-  for(const key of frozenCache?.keys()||[]) if(!/^(index$|doors$|far:|net:|pair:|clients:|lovers:)/.test(key)) frozenCache.delete(key);
+  for(const key of frozenCache?.keys()||[]) if(key!=='book') frozenCache.delete(key);
+}
+/* 店铺之间的关系（同行、供货、联营）只跟开了哪些店、走哪条专线、街区几期有关，跟哪一天无关。
+   这些没变就一直留用，满城几百家店也不必天天重算；开店、关店、改行、升专线、扩建后自动换新的一册。 */
+let shopBook=null;
+function shopMemo(key,fn){
+  if(!frozenCache) return fn();
+  const book=memo('book',()=>{
+    const {shops,streets}=state;
+    let sig='';
+    for(const s of shops) sig+=s.doorId+s.bizId+s.size+(s.tracks||'')+';';
+    for(const id of Object.keys(streets)) sig+=id+streetLayout(id).phase+',';
+    if(shopBook?.shops!==shops||shopBook.sig!==sig||shops.some((s,i)=>shopBook.list[i]!==s)) shopBook={shops,sig,list:[...shops],map:new Map()};
+    return shopBook.map;
+  });
+  if(!book.has(key)) book.set(key,fn());
+  return book.get(key);
 }
 function memo(key,fn){
   if(!frozenCache) return fn();
@@ -5806,7 +5830,7 @@ function load(){
    ============================================================ */
 function bizOf(shop){ return BIZ[shop.bizId]; }
 function doorById(id){ return DOOR_INDEX[id]; }
-function shopByDoor(id){ return frozenCache?memo('doors',()=>new Map([...state.shops].reverse().map(s=>[s.doorId,s]))).get(id):state.shops.find(s=>s.doorId===id); }
+function shopByDoor(id){ return frozenCache?shopMemo('doors',()=>new Map([...state.shops].reverse().map(s=>[s.doorId,s]))).get(id):state.shops.find(s=>s.doorId===id); }
 function findShop(id){ return state.shops.find(s=>s.id===id); }
 
 function fameTierFor(pts){
@@ -5993,7 +6017,7 @@ function forecast(shop,looks){ return frozen(()=>forecastOf(shop,looks)); }
 // 试算某家店改装后的样子：把它换进原来的位置。批量试算时只带上会影响它的外街店，批发部和同业，免得家家扫一遍全城。
 function swapIn(shop){
   if(!frozenCache||RECIPES[shop.bizId].some(r=>r.mode==='supply')) return state.shops.filter(s=>s.doorId!==shop.doorId).concat(shop);
-  const id=shopStreet(shop),far=memo('far:'+id+':'+shop.bizId,()=>state.shops.filter(s=>shopStreet(s)!==id&&(s.bizId==='pifabu'||s.bizId===shop.bizId)));
+  const id=shopStreet(shop),far=shopMemo('far:'+id+':'+shop.bizId,()=>state.shops.filter(s=>shopStreet(s)!==id&&(s.bizId==='pifabu'||s.bizId===shop.bizId)));
   return [...far,...(shopIndex().local[id]||[]).filter(s=>s.doorId!==shop.doorId),shop];
 }
 function forecastOf(shop,looks){
@@ -6740,7 +6764,7 @@ function openModal(html,view=''){
   const previous=root.firstElementChild?.firstElementChild;
   const scroll=view && previous?.dataset.view===view ? previous.scrollTop : 0;
   if(!modalOpen) modalOpener=document.activeElement;
-  modalOpen=true;
+  modalOpen=true;document.body?.classList.add('modal-on');
   document.getElementById('app').inert=true;
   root.innerHTML='<div class="modal-backdrop"><div class="modal-card" role="dialog" aria-modal="true" tabindex="-1">'+html+'</div></div>';
   const card=root.firstElementChild?.firstElementChild;
@@ -6757,7 +6781,7 @@ function openModal(html,view=''){
 }
 function closeModal(){
   stopProgram();
-  modalOpen=false;
+  modalOpen=false;document.body?.classList.remove('modal-on');
   document.getElementById('app').inert=false;
   pendingEvent=null;
   document.getElementById('modal-root').innerHTML='';
@@ -7043,6 +7067,7 @@ function tabHelpHTML(){
       <li>交通跟着年代走：大巴一开始就能跑，地铁 1997 年起批，高铁 2003 年起批。沿线店铺、新区和楼盘一起涨，每月还有票款。在「经营」或全城图打开「交通规划」。地铁通车会抢走大巴的客人，把大巴改成接驳车就好。</li>
       <li>临江新港（7 级）先修泊位，再选货物和航线发船。进价今天就知道，卖价要到岸才知道。买了保险不怕风浪，跑顺的线可以设成定期航线。自家工厂的货走自家船更便宜，到岸后厂里分红和份额都涨，远洋线还捎回设备。「一键配船」会替空泊位挑航线。</li>
       <li>六片新区都能往南扩建两期，点地图顶上的「扩建二期」。北郊、江东各多六个村子，开发区多六家企业，新港多三个泊位、保税仓、疏港铁路和北美线，南湖和新城多八块空地。</li>
+      <li>南湖和东站新城不知道盖什么，点「建筑推荐」：按赚得最多或回本最快排好，可以照单全盖。</li>
       <li>车站、医院、酒店、夜市、汽车城等固定建筑可以参股，产权归市里，最多持股 49%，按客流月月分红。点固定建筑，或在「投资总览」里一键参股。</li>
       <li>「投资总览」里有六片新区的账和十四面锦旗。</li>
       <li>城市地图里还有北郊乡和江东滩。那里的村子可以投资拆迁：选盖住宅、商业街还是工业园，再选怎么补偿村民，建成后按月卖房回款，或者留着收租。房价 1993 年冲高、1996 年见底、1998 年以后一路上涨，低点拿地、高点卖房最划算。</li>
@@ -7941,7 +7966,7 @@ function ownsAdult(id){ return shadyOn() && ownsBiz(id); }
 function adultPull(shop){
   if(!shadyOn()||shop.bizId==='lovehotel'||!(bizOf(shop).adult||nightRate(shop))) return 0;
   const id=shopStreet(shop);
-  return memo('lovers:'+id,()=>state.shops.some(s=>s.bizId==='lovehotel'&&shopStreet(s)===id))?10:0;
+  return shopMemo('lovers:'+id,()=>state.shops.some(s=>s.bizId==='lovehotel'&&shopStreet(s)===id))?10:0;
 }
 // 关掉成人内容时，这些店按原价盘出去。
 function closeAdultShops(){
@@ -8798,10 +8823,14 @@ function exitHTML([to,x,y,arrow]){
   const st=STREETS[to];
   return `<button class="road-exit" style="${blockPosition([x,y,2,1])}" data-action="exit" data-street="${to}" aria-label="去${st.name}">${arrow==='→'?'':arrow+' '}${st.name}${arrow==='→'?' →':''}</button>`;
 }
-function mapGridHTML(){
+// 地图上每栋建筑、每间铺面各是一格，可以单独重画；其余的地块、路牌、站牌合在一起。
+function mapTiles(st=streetLayout()){
+  return [...Object.keys(st.slots).map(slot=>({at:st.blocks[slot],html:()=>mapBuildingHTML(slot)})),...st.doors.map(d=>({at:st.blocks[d.id],html:()=>doorHTML(d)}))];
+}
+function mapGridHTML(){ return mapTiles().map(t=>t.html()).join('')+mapRestHTML(); }
+function mapRestHTML(){
   const st=streetLayout();
-  return Object.keys(st.slots).map(mapBuildingHTML).join('')+st.doors.map(doorHTML).join('')+
-    st.waiting.map(waitingHTML).join('')+villageHTML(st.id)+STREET_PLANS[st.id].exits.map(exitHTML).join('')+transitStopsHTML(st.id,st.plan);
+  return st.waiting.map(waitingHTML).join('')+villageHTML(st.id)+STREET_PLANS[st.id].exits.map(exitHTML).join('')+transitStopsHTML(st.id,st.plan);
 }
 function openBuildingInfo(key,slot){
   const id=activeStreet(),st=streetLayout(id);
@@ -10090,7 +10119,7 @@ for(const area of AREA_IDS) REGIONS[area].kit={
   tile:p=>{ const o=plotOf(p.id);return {cls:o?(plotOpen(o)?'open':'build'):state.level<p.level?'locked':'ready',name:o?VENUES[o.type].name:p.name,status:plotStatus(p),action:'plot',key:'plot'}; },
   head:g=>{
     const u=state.areas.ui[area],fest=u.fest?.until>state.day&&FESTS[area].find(f=>f[0]===u.fest.key);
-    return kitHead(g,`<button class="btn tiny green" data-action="area-book" data-area="${area}">经营 ›</button>`,
+    return kitHead(g,`<button class="btn tiny green" data-action="area-book" data-area="${area}">经营 ›</button><button class="btn tiny teal" data-action="area-advice" data-area="${area}">建筑推荐</button>`,
       `<b>人气 ${Math.round(u.heat)}</b><em>本月约 ${shortMoney(areaIncome(area))}</em><span>${fest?fest[1]+'还有 '+(u.fest.until-state.day)+' 天。':areaBuilt(area).length?areaSets(area).map(s=>'「'+s[0]+'」+'+s[2]+'%').join('　')||'凑齐一套搭配，全区都加收入。点「经营」看清单。':g.intro}</span>`);
   }
 };
@@ -10102,6 +10131,67 @@ function kitHead(g,buttons,strip){
 const partText=parts=>parts.map(([n,v])=>n+' '+(v>0?'+':'−')+Math.abs(v)+'%').join(' · ');
 const names=list=>list.map(t=>VENUES[t].name).join('、');
 const seasonText=w=>{ const top=Math.max(...w.season),low=Math.min(...w.season),at=n=>'春夏秋冬'[w.season.indexOf(n)];return top-low<.25?'四季平稳':at(top)+'天最旺，'+at(low)+'天最淡'; };
+/* 建筑推荐：把全区空地一起考虑，挑先盖哪块、盖什么。算法是一处一处往上加，每次挑全区多赚最多（或回本最快）的那处，
+   盖满后再逐处换换看，有更好的就换。邻居、抢客、整套搭配都按盖好以后的样子算。最多动用一半资金。 */
+const ADVICE={rich:['赚得最多','先盖月收入高的'],fast:['回本最快','先盖投入小、见效快的']};
+let adviceMode='rich';
+function areaAdvice(area,mode=adviceMode){
+  const ready=Object.fromEntries(Object.entries(state.areas.plots).filter(([k])=>PLOTS[k].region===area).map(([k,o])=>[k,{...o,until:0}]));
+  const income=plots=>areaIncome(area,plots,state.day,1),lot=type=>({type,lv:1,until:0,paid:0,earned:0});
+  const types=Object.values(VENUES).filter(w=>w.area===area&&w.level<=state.level),empty=new Set(plotsOf(area).filter(p=>!lotLocked(p)&&!plotOf(p.id)).map(p=>p.id));
+  const base=income(ready),picked={},score=(gain,cost)=>mode==='fast'?gain/cost:gain;
+  let plots={...ready},now=base,room=Math.floor(state.cash/2);
+  while(empty.size){
+    let best=null;
+    for(const id of empty) for(const w of types){
+      if(w.cost>room) continue;
+      const gain=income({...plots,[id]:lot(w.id)})-now;
+      // 三年回不了本的不推荐。
+      if(gain*36<w.cost) continue;
+      if(!best||score(gain,w.cost)>score(best.gain,best.w.cost)) best={id,w,gain};
+    }
+    if(!best) break;
+    empty.delete(best.id);picked[best.id]=best.w;room-=best.w.cost;now+=best.gain;plots={...plots,[best.id]:lot(best.w.id)};
+  }
+  if(mode==='rich') for(const id of Object.keys(picked)) for(const w of types){
+    if(w===picked[id]||w.cost>room+picked[id].cost) continue;
+    const next={...plots,[id]:lot(w.id)},sum=income(next);
+    if(sum>now){ room+=picked[id].cost-w.cost;picked[id]=w;plots=next;now=sum; }
+  }
+  const had=new Set(areaSets(area,ready).map(s=>s[0]));
+  const rows=Object.entries(picked).map(([id,w])=>({id,w,cost:w.cost,gain:plotIncome(id,plots,state.day,1),parts:plotParts(id,plots),days:buildPlan(id,w.id).days})).sort((a,b)=>b.gain-a.gain);
+  return {rows,cost:rows.reduce((n,r)=>n+r.cost,0),gain:now-base,left:empty.size,sets:areaSets(area,plots).filter(s=>!had.has(s[0]))};
+}
+function buildAdvice(area,mode,cost){
+  const p=areaAdvice(area,mode);
+  if(!p.rows.length||p.cost!==cost||p.cost>state.cash) return false;
+  for(const r of p.rows) buildPlot(r.id,r.w.id);
+  return true;
+}
+function openAdvice(area,mode=adviceMode){
+  adviceMode=mode;
+  const g=REGIONS[area],p=areaAdvice(area,mode);
+  openModal(panelHead(g.name+' · 建筑推荐','资金 '+money(state.cash)+' · 最多动用一半')+
+    `<div class="land-picks two">${Object.entries(ADVICE).map(([k,x])=>`<button class="land-pick ${mode===k?'on':''}" aria-pressed="${mode===k}" data-action="area-advice" data-area="${area}" data-key="${k}"><b>${x[0]}</b><small>${x[1]}</small></button>`).join('')}</div>
+    <div class="info-banner">${p.rows.length?`推荐盖 ${p.rows.length} 处，全部开张后每月约多 <b>${money(p.gain)}</b>，约 ${Math.max(1,Math.ceil(p.cost/p.gain))} 个月回本。${p.sets.length?'凑成'+p.sets.map(s=>'「'+s[0]+'」全区 +'+s[2]+'%').join('、')+'。':''}${p.left?'还有 '+p.left+' 块空地，等资金或等级够了再看。':''}`:
+      plotsOf(area).some(x=>!lotLocked(x)&&!plotOf(x.id))?'现在的资金和等级，没有三年内能回本的。攒一攒再来。':'空地都盖满了。可以扩建已有的，或者开发下一期。'}</div>
+    ${p.rows.length?`<button class="btn green wide" data-action="advice-build" data-area="${area}" data-key="${mode}" data-cost="${p.cost}">照推荐全盖 · ${money(p.cost)}</button>`:''}
+    ${p.rows.map(r=>`<div class="shelf-row work-row"><span><b>${PLOTS[r.id].name} → ${r.w.icon} ${r.w.name}</b><small>${[SPOTS[PLOTS[r.id].spot]+' · 每月约 +'+money(r.gain)+' · '+r.days+' 天建成',partText(r.parts)].filter(Boolean).join('<br>')}</small></span>
+      <button class="btn tiny green" data-action="plot-build" data-plot="${r.id}" data-type="${r.w.id}" data-back="advice">${money(r.cost)}</button></div>`).join('')}
+    <p class="muted">每处的月收入按全部盖好以后算，已算上邻居、同类抢客、全区搭配。单盖一处后，推荐会按新的样子重算。</p>
+    <div class="modal-actions"><button class="btn cream" data-action="area-book" data-area="${area}">经营账</button><button class="btn cream" data-action="region" data-region="${area}">看地图</button></div>`);
+}
+// 单块空地的推荐标签：回本最快、赚得最多、能凑成搭配。
+function plotTags(id,plans){
+  const fit=plans.filter(([,b])=>!b.reason&&b.gain>0);
+  if(!fit.length) return {};
+  const tags={},tag=(w,t)=>{ (tags[w.id]||=[]).push(t); };
+  tag(fit.reduce((a,x)=>x[1].gain/x[1].cost>a[1].gain/a[1].cost?x:a)[0],'回本最快');
+  tag(fit.reduce((a,x)=>x[1].gain>a[1].gain?x:a)[0],'赚得最多');
+  const area=PLOTS[id].region,plots=Object.fromEntries(Object.entries(state.areas.plots).map(([k,o])=>[k,{...o,until:0}])),had=areaSets(area,plots).map(s=>s[0]);
+  for(const [w] of fit) for(const s of areaSets(area,{...plots,[id]:{type:w.id,lv:1,until:0}})) if(!had.includes(s[0])) tag(w,'凑成「'+s[0]+'」');
+  return tags;
+}
 function openParcel(id,razing=false){
   const p=PLOTS[id],o=plotOf(id);
   if(!p) return;
@@ -10109,8 +10199,11 @@ function openParcel(id,razing=false){
   const near=p.near.filter(n=>!lotLocked(PLOTS[n])).map(n=>PLOTS[n].name+(plotOf(n)?'（'+VENUES[plotOf(n).type].name+'）':'')).join('、');
   if(!o){
     const plans=Object.values(VENUES).filter(w=>w.area===p.region).map(w=>[w,buildPlan(id,w.id)]).sort((a,b)=>(a[0].level>state.level)-(b[0].level>state.level)||b[1].gain/b[1].cost-a[1].gain/a[1].cost);
+    const tags=plotTags(id,plans);
+    plans.sort((a,b)=>(tags[b[0].id]?1:0)-(tags[a[0].id]?1:0));
     return openModal(panelHead(p.name+' · 盖什么',sub)+`<div class="info-banner">邻居：${near}。喜欢挨着的加收入，冤家减收入；同一种盖多了会互相抢客。</div>
-      ${plans.map(([w,b])=>`<div class="shelf-row work-row"><span><b>${w.icon} ${w.name} · 每月约 ${b.gain<0?'−':'+'}${money(Math.abs(b.gain))}</b><small>${[partText(b.parts),'喜欢'+names(w.likes)+(w.hates.length?'，怕'+names(w.hates):''),seasonText(w)+'，'+SPOTS[w.spot]+'最好',b.days+' 天建成'].filter(Boolean).join('<br>')}</small></span>
+      <button class="btn teal wide" data-action="area-advice" data-area="${p.region}">看全区建筑推荐 ›</button>
+      ${plans.map(([w,b])=>`<div class="shelf-row work-row"><span><b>${w.icon} ${w.name}${(tags[w.id]||[]).map(t=>`<i class="pick-tag">${t}</i>`).join('')} · 每月约 ${b.gain<0?'−':'+'}${money(Math.abs(b.gain))}</b><small>${[partText(b.parts),'喜欢'+names(w.likes)+(w.hates.length?'，怕'+names(w.hates):''),seasonText(w)+'，'+SPOTS[w.spot]+'最好',b.days+' 天建成'].filter(Boolean).join('<br>')}</small></span>
         <button class="btn tiny green" data-action="plot-build" data-plot="${id}" data-type="${w.id}" ${b.reason?'disabled':''}>${b.reason&&b.reason!=='资金不足'?b.reason:money(b.cost)}</button></div>`).join('')}
       <p class="muted">月收入按全年平均算，已计入对邻居和全区搭配的影响。</p>`);
   }
@@ -10130,6 +10223,7 @@ function openArea(area){
     `<div class="sum-grid"><div class="sum-cell"><span>本月底预计进账</span><b>${money(areaIncome(area))}</b></div><div class="sum-cell"><span>人气正往</span><b>${Math.round(target)} ${target>u.heat+1?'▲':target<u.heat-1?'▼':'■'}</b></div>
       <div class="sum-cell"><span>累计投入</span><b>${money(u.spent)}</b></div><div class="sum-cell"><span>累计进账</span><b>${money(u.earned)}</b></div></div>
     <button class="btn green wide" data-action="area-boost" data-area="${area}" data-cost="${b.cost}" ${b.n?'':'disabled'}>${b.n?'一键扩建 '+b.n+' 次 · '+money(b.cost)+' · 每月约 +'+money(b.gain):areaBuilt(area).length?'没有办得起的扩建（最多动用一半资金）':'先盖一处'}</button>
+    <button class="btn teal wide" data-action="area-advice" data-area="${area}">建筑推荐 · 空地盖什么 ›</button>
     <div class="section-title">定价</div><div class="land-picks">${Object.entries(AREA_PRICES).map(([k,x])=>`<button class="land-pick ${u.price===k?'on':''}" aria-pressed="${u.price===k}" data-action="area-price" data-area="${area}" data-key="${k}"><b>${x[0]}</b><small>${x[3]}</small></button>`).join('')}</div>
     <div class="section-title">办活动 · ${FEST_DAYS} 天，相关建筑收入 +${FEST_BOOST}%</div><div class="land-picks two">${FESTS[area].map(f=>`<button class="land-pick" data-action="area-fest" data-area="${area}" data-key="${f[0]}" ${fest.reason?'disabled':''}><b>${f[1]}</b><small>${names(f[2])}<br>${fest.reason||money(fest.cost)}</small></button>`).join('')}</div>
     <div class="section-title">搭配 · 凑齐全区加收入</div>${AREA_SETS[area].map(s=>`<div class="shelf-row"><span><b>${s[1].every(t=>have.has(t))?'✓ ':''}${s[0]} · +${s[2]}%</b><small>${s[1].map(t=>(have.has(t)?'✓':'○')+VENUES[t].name).join('　')}</small></span></div>`).join('')}
@@ -10263,16 +10357,21 @@ function exportDone(t){
   logEvent('实业',FIRMS[id].name+'拿到'+SEAWAYS[t.dest].name+'的出口单，'+EXPORT_DAYS+' 天内分红 +'+exportRate()+'%'+(gear?'，回程捎来价值 '+money(gear)+' 的设备':'')+'。');
 }
 // 一键配船：空泊位挨个挑眼下每天赚得最多的航线，自家厂没有出口单的先排。一律投保。
-function fleetPlan(){
-  const used={},rows=[];let cash=state.cash;
+// 分散航线：先去眼下船最少的港口，同一港口里再挑最划算的货；快钱优先：只比每天赚多少，多半都跑港岛。
+const FLEET_MODES={spread:['分散航线','各港口轮着去，远洋近海都有'],fast:['快钱优先','只比每天赚多少，多半跑近的']};
+let fleetMode='spread';
+function fleetPlan(mode=fleetMode){
+  const used={},rows=[],busy={};let cash=state.cash;
+  for(const t of Object.values(state.port.trips)) busy[t.dest]=(busy[t.dest]||0)+1;
+  const crowd=r=>mode==='spread'?busy[r.plan.dest]||0:0;
   for(const b of BERTHS){
     if(!dockLv(b)||state.port.trips[b]) continue;
     const best=Object.keys(CARGO).flatMap(cargo=>Object.keys(SEAWAYS).map(dest=>{
       const plan={cargo,dest,ins:true},v=voyage(b,plan),own=v.own;
-      return {b,plan,v,score:v.profit/v.days*(own&&!used[own]&&(firmOf(own).exp||0)<state.day+v.days?1.6:1)*(used[cargo]?.8:1)};
-    })).filter(r=>!r.v.reason&&r.v.profit>0&&r.v.cost<=cash).sort((x,y)=>y.score-x.score)[0];
+      return {b,plan,v,score:v.profit/v.days*(own&&!used[own]&&(firmOf(own).exp||0)<state.day+v.days?1.6:1)*(used[cargo]?(mode==='spread'?.5:.8):1)};
+    })).filter(r=>!r.v.reason&&r.v.profit>0&&r.v.cost<=cash).sort((x,y)=>crowd(x)-crowd(y)||y.score-x.score)[0];
     if(!best) continue;
-    rows.push(best);cash-=best.v.cost;used[best.plan.cargo]=1;if(best.v.own) used[best.v.own]=1;
+    rows.push(best);busy[best.plan.dest]=(busy[best.plan.dest]||0)+1;cash-=best.v.cost;used[best.plan.cargo]=1;if(best.v.own) used[best.v.own]=1;
   }
   return {rows,cost:rows.reduce((n,r)=>n+r.v.cost,0),profit:rows.reduce((n,r)=>n+r.v.profit,0)};
 }
@@ -10281,10 +10380,11 @@ function sendFleet(cost){
   if(!p.rows.length||p.cost!==cost) return false;
   return p.rows.every(r=>setSail(r.b,r.plan));
 }
-function openFleet(){
-  const p=fleetPlan();
-  openModal(panelHead('一键配船','空泊位各挑一条最划算的航线 · 资金 '+money(state.cash))+(p.rows.map(r=>`<div class="shelf-row"><span><b>${DOCKS[r.b].name} · ${CARGO[r.plan.cargo][1]} ${CARGO[r.plan.cargo][0]} → ${SEAWAYS[r.plan.dest].name}</b><small>${r.v.own?FIRMS[r.v.own].name+'出货，进价 −'+Math.round(r.v.cut*100)+'% · ':''}${r.v.days} 天 · 本钱 ${money(r.v.cost)} · 按今天行情赚 ${money(r.v.profit)}</small></span></div>`).join('')||`<div class="info-banner">${BERTHS.some(b=>dockLv(b))?(BERTHS.some(b=>dockLv(b)&&!state.port.trips[b])?'眼下没有赚钱又付得起的航线，过几天再看。':'船都在海上，回港再安排。'):'先去新港修一个泊位。'}</div>`)+
-    `<p class="muted">都会投保。自家厂还没有出口单的优先装。卖价按到岸那天算，可能有出入。</p><div class="modal-actions">${p.rows.length?`<button class="btn green" data-action="fleet-go" data-cost="${p.cost}">全部发船 · ${money(p.cost)}</button>`:''}<button class="btn cream" data-action="port-book">航运账</button></div>`);
+function openFleet(mode=fleetMode){
+  fleetMode=mode;
+  const p=fleetPlan(),shut=Object.keys(SEAWAYS).filter(wayLock).map(k=>SEAWAYS[k].name+'（'+wayLock(k)+'）');
+  openModal(panelHead('一键配船','资金 '+money(state.cash))+`<div class="land-picks two">${Object.entries(FLEET_MODES).map(([k,x])=>`<button class="land-pick ${mode===k?'on':''}" aria-pressed="${mode===k}" data-action="fleet" data-key="${k}"><b>${x[0]}</b><small>${x[1]}</small></button>`).join('')}</div>`+(p.rows.map(r=>`<div class="shelf-row"><span><b>${DOCKS[r.b].name} · ${CARGO[r.plan.cargo][1]} ${CARGO[r.plan.cargo][0]} → ${SEAWAYS[r.plan.dest].name}</b><small>${r.v.own?FIRMS[r.v.own].name+'出货，进价 −'+Math.round(r.v.cut*100)+'% · ':''}${r.v.days} 天 · 本钱 ${money(r.v.cost)} · 按今天行情赚 ${money(r.v.profit)}</small></span></div>`).join('')||`<div class="info-banner">${BERTHS.some(b=>dockLv(b))?(BERTHS.some(b=>dockLv(b)&&!state.port.trips[b])?'眼下没有赚钱又付得起的航线，过几天再看。':'船都在海上，回港再安排。'):'先去新港修一个泊位。'}</div>`)+
+    `<p class="muted">都会投保。自家厂还没有出口单的优先装。卖价按到岸那天算，可能有出入。${shut.length?'还没开的航线：'+shut.join('、')+'。':''}</p><div class="modal-actions">${p.rows.length?`<button class="btn green" data-action="fleet-go" data-cost="${p.cost}">全部发船 · ${money(p.cost)}</button>`:''}<button class="btn cream" data-action="port-book">航运账</button></div>`);
 }
 // 工厂面板里的出口一栏。
 function exportHTML(id){
@@ -12609,6 +12709,15 @@ function patchChildren(old,next){
     patchChildren(mine,node);
   }
 }
+// 只换一格：身份没变就改原节点，变了才换新的。
+function patchTile(mine,html){
+  const box=document.createElement('template');
+  box.innerHTML=html;
+  const node=box.content.firstElementChild;
+  if(nodeKey(mine)!==nodeKey(node)){ mine.replaceWith(node);return; }
+  patchAttributes(mine,node);
+  patchChildren(mine,node);
+}
 function patchHTML(el,html){
   const box=document.createElement('template');
   box.innerHTML=html;
@@ -12662,8 +12771,76 @@ function setRegionHTML(id, html, key){
   return true;
 }
 
-function render(){ frozen(renderNow); }
-function renderNow(){
+// 每过一天的重画只管看得见的格子；玩家动手之后的重画照旧全部更新。
+const TILE_BATCH=12, WALKER_GAP=6000;
+function render(){ frozen(()=>renderNow(false)); }
+function renderDay(){ frozen(()=>renderNow(true)); }
+function paintGrid(light,view){
+  const st=streetLayout(),grid=document.getElementById('mapGrid'),list=mapTiles(st),rest=mapRestHTML();
+  const key=st.id+'|'+st.phase+'|'+list.length;
+  let t=renderCache.tiles;
+  if(!t||t.key!==key||t.rest!==rest||grid.children.length<list.length){
+    const html=list.map(x=>x.html());
+    patchHTML(grid,html.join('')+rest);
+    renderCache.tiles={key,rest,list,html,dirty:new Set()};
+    return;
+  }
+  t.list=list;
+  for(let i=0;i<list.length;i++) t.dirty.add(i);
+  if(light) paintTiles(TILE_BATCH,view); else paintTiles(Infinity);
+}
+// 不给视野就是全部重画。
+function paintTiles(most,view){
+  const t=renderCache?.tiles;
+  if(!t?.dirty.size) return;
+  const grid=document.getElementById('mapGrid');
+  // Set 按放进去的先后排；轮不到的留在前面，下一轮先画。
+  const due=[...t.dirty].filter(i=>!view||inView(view,t.list[i].at)).slice(0,most);
+  const fresh=due.map(i=>[i,t.list[i].html()]);
+  for(const [i,html] of fresh){
+    t.dirty.delete(i);
+    if(html!==t.html[i]){ patchTile(grid.children[i],html);t.html[i]=html; }
+  }
+  if(view&&due.length===most) queueTiles();
+}
+let tilesQueued=false;
+function queueTiles(){
+  if(tilesQueued) return;
+  tilesQueued=true;
+  requestAnimationFrame(()=>{ tilesQueued=false;if(state&&renderCache&&!activeRegion()) frozen(()=>paintTiles(TILE_BATCH,mapView())); });
+}
+// 地图框里看得见的范围，单位是格，四周多留两格。
+function mapView(){
+  const pane=document.querySelector('.map-scroll'),stage=pane.firstElementChild,u=stage.offsetWidth/Number(stage.style.getPropertyValue('--cols'))||41;
+  return [pane.scrollLeft/u-2,pane.scrollTop/u-2,(pane.scrollLeft+pane.clientWidth)/u+2,(pane.scrollTop+pane.clientHeight)/u+2];
+}
+// 街区图的格子从 1 数起。
+const inView=([a,b,c,d],[x,y,w,h])=>x-1<c&&x-1+w>a&&y-1<d&&y-1+h>b;
+/* 屏幕外的行人车辆收起来，不占动画。回到视野里时按钟点接上，不会回到起点。 */
+function layWalkers(html,view){
+  const now=performance.now(),box=document.createElement('template');
+  box.innerHTML=html;
+  renderCache.walkers=[...box.content.children].map(el=>{
+    const v=k=>Number(el.style.getPropertyValue(k)),north=el.classList.contains('north'),lane=v('--lane'),from=Math.min(v('--from'),v('--to')),to=Math.max(v('--from'),v('--to'));
+    return {el,now,delay:parseFloat(el.style.animationDelay)||0,at:north?[lane,from+1,2,to-from+3]:[from+1,lane-1,to-from+3,3],off:false};
+  });
+  // 先分好屏幕内外再放上去，屏幕外的一开始就不动。
+  cullWalkers(view);
+  document.getElementById('peopleLayer').replaceChildren(box.content);
+}
+function cullWalkers(view=mapView()){
+  const list=renderCache?.walkers;
+  if(!list?.length) return;
+  for(const w of list){
+    const off=!inView(view,w.at);
+    if(off===w.off) continue;
+    w.off=off;
+    if(!off) w.el.style.animationDelay=(w.delay-(performance.now()-w.now)/1000).toFixed(2)+'s';
+    w.el.classList.toggle('off',off);
+  }
+}
+function mapMoved(){ cullWalkers();queueTiles(); }
+function renderNow(light){
   if(!renderCache || !document.getElementById('hud') || !document.getElementById('mapGrid')){
     mountApp();
   }
@@ -12673,6 +12850,7 @@ function renderNow(){
   stage.style.setProperty('--rows',st.rows);
   stage.dataset.street=st.id;
   fitMap(st);
+  const view=mapView();
   stage.classList.toggle('flow-on',!!state.ui.flow&&!region);
   const ground=region?regionSignature():groundSignature();
   if(renderCache.groundSig!==ground){
@@ -12682,18 +12860,20 @@ function renderNow(){
   const deskChanged=setRegionHTML('desk', deskHTML(), 'desk');
   setRegionHTML('hud', headerHTML(), 'hud');
   setRegionHTML('mapHead', region?regionHeadHTML():mapHeadHTML(), 'mapHead');
-  setRegionHTML('mapGrid', region?regionGridHTML():mapGridHTML(), 'mapGrid');
+  if(region){ renderCache.tiles=null;setRegionHTML('mapGrid',regionGridHTML(),'mapGrid'); }
+  else{ renderCache.mapGrid=null;paintGrid(light,view); }
   setRegionHTML('flowLayer', region?'':flowMapHTML(), 'flow');
-  const wSig = region||walkersSignature();
-  if(renderCache.walkersSig !== wSig){
-    const layer = document.getElementById('peopleLayer');
-    if(layer) layer.innerHTML = region?regionTraffic():walkersHTML();
-    renderCache.walkersSig = wSig;
+  // 客流天天有起伏，日子走着的时候隔几秒才换一批行人，免得整层天天重摆。
+  const wSig = region||walkersSignature(), scene=st.id+'|'+st.phase, clock=performance.now();
+  if(renderCache.walkersSig !== wSig && !(light && renderCache.walkersScene===scene && clock-renderCache.walkersAt<WALKER_GAP)){
+    layWalkers(region?regionTraffic():walkersHTML(),view);
+    Object.assign(renderCache,{walkersSig:wSig,walkersScene:scene,walkersAt:clock});
   }
   setRegionHTML('sideTabs', sideTabsHTML(), 'tabs');
   setRegionHTML('tabBody', tabBodyHTML(), 'tabBody');
   if(renderCache.street!==st.id){ renderCache.street=st.id;if(region) centerLand((landsOf(region).find(l=>regionTile(l).cls==='ready')||landsOf(region)[0]).id);else homeView(); }
   if(deskChanged) syncViewport();
+  if(!light) cullWalkers();
 }
 
 /* ============================================================
@@ -12808,7 +12988,7 @@ function homeView(){
 // 鼠标按住空白或门面都能拖图；拖动结束后的那一下不算点击。
 function bindMapPane(pane){
   let drag=null,moved=false;
-  pane.addEventListener('scroll',syncViewport,{passive:true});
+  pane.addEventListener('scroll',()=>{ syncViewport();mapMoved(); },{passive:true});
   pane.addEventListener('pointerdown',e=>{
     moved=false;
     if(e.pointerType==='mouse' && e.button===0) drag={x:e.clientX,y:e.clientY,left:pane.scrollLeft,top:pane.scrollTop};
@@ -13000,16 +13180,18 @@ function handleCityAction(action,d){
     case 'firm-book': openFirmBook(); break;
     case 'plot': openParcel(d.plot); break;
     case 'plot-ask': openParcel(d.plot,true); break;
-    case 'plot-build': afterAction(()=>buildPlot(d.plot,d.type),()=>{closeModal();toast(VENUES[d.type].name+'动工','ok');}); break;
+    case 'plot-build': afterAction(()=>buildPlot(d.plot,d.type),()=>{if(d.back) openAdvice(PLOTS[d.plot].region);else closeModal();toast(VENUES[d.type].name+'动工','ok');}); break;
     case 'plot-up': afterAction(()=>upgradePlot(d.plot),()=>openParcel(d.plot)); break;
     case 'plot-raze': afterAction(()=>razePlot(d.plot),()=>openParcel(d.plot)); break;
     case 'area-book': openArea(d.area); break;
+    case 'area-advice': openAdvice(d.area,Object.hasOwn(ADVICE,d.key||'')?d.key:undefined); break;
+    case 'advice-build': afterAction(()=>buildAdvice(d.area,d.key,Number(d.cost)),()=>{closeModal();toast('推荐的几处都动工了','ok');}); break;
     case 'area-price': afterAction(()=>setPrice(d.area,d.key),()=>openArea(d.area)); break;
     case 'area-fest': afterAction(()=>holdFest(d.area,d.key),()=>openArea(d.area)); break;
     case 'area-boost': afterAction(()=>boostPlan(d.area).cost===Number(d.cost)&&boostArea(d.area),()=>openArea(d.area)); break;
     case 'dock': openDock(d.dock); break;
     case 'export': openDock(d.dock,{cargo:d.cargo}); break;
-    case 'fleet': openFleet(); break;
+    case 'fleet': openFleet(Object.hasOwn(FLEET_MODES,d.key||'')?d.key:undefined); break;
     case 'region-grow': openRegionGrow(d.region); break;
     case 'do-region-grow': {
       const p=regionGrowPlan(d.region);
@@ -13292,12 +13474,11 @@ function loop(ts){
   if(dt > 1000) dt = 1000;
   if(!state || state.paused || modalOpen) return;
   acc += dt * state.speed;
-  let steps = 0;
-  while(acc >= DAY_MS && steps < 4 && !state.paused && !modalOpen){
-    acc -= DAY_MS; steps++;
-    advanceDay();
-  }
-  if(steps > 0) render();
+  if(acc < DAY_MS) return;
+  // 一帧最多过一天。机器跟不上时日子走慢一点，不攒着一口气补，免得画面顿住。
+  acc = Math.min(acc-DAY_MS,DAY_MS);
+  advanceDay();
+  if(state.paused||modalOpen) render(); else renderDay();
 }
 
 function init(){

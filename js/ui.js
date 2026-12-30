@@ -10,7 +10,7 @@ function openModal(html,view=''){
   const previous=root.firstElementChild?.firstElementChild;
   const scroll=view && previous?.dataset.view===view ? previous.scrollTop : 0;
   if(!modalOpen) modalOpener=document.activeElement;
-  modalOpen=true;
+  modalOpen=true;document.body?.classList.add('modal-on');
   document.getElementById('app').inert=true;
   root.innerHTML='<div class="modal-backdrop"><div class="modal-card" role="dialog" aria-modal="true" tabindex="-1">'+html+'</div></div>';
   const card=root.firstElementChild?.firstElementChild;
@@ -27,7 +27,7 @@ function openModal(html,view=''){
 }
 function closeModal(){
   stopProgram();
-  modalOpen=false;
+  modalOpen=false;document.body?.classList.remove('modal-on');
   document.getElementById('app').inert=false;
   pendingEvent=null;
   document.getElementById('modal-root').innerHTML='';
@@ -313,6 +313,7 @@ function tabHelpHTML(){
       <li>交通跟着年代走：大巴一开始就能跑，地铁 1997 年起批，高铁 2003 年起批。沿线店铺、新区和楼盘一起涨，每月还有票款。在「经营」或全城图打开「交通规划」。地铁通车会抢走大巴的客人，把大巴改成接驳车就好。</li>
       <li>临江新港（7 级）先修泊位，再选货物和航线发船。进价今天就知道，卖价要到岸才知道。买了保险不怕风浪，跑顺的线可以设成定期航线。自家工厂的货走自家船更便宜，到岸后厂里分红和份额都涨，远洋线还捎回设备。「一键配船」会替空泊位挑航线。</li>
       <li>六片新区都能往南扩建两期，点地图顶上的「扩建二期」。北郊、江东各多六个村子，开发区多六家企业，新港多三个泊位、保税仓、疏港铁路和北美线，南湖和新城多八块空地。</li>
+      <li>南湖和东站新城不知道盖什么，点「建筑推荐」：按赚得最多或回本最快排好，可以照单全盖。</li>
       <li>车站、医院、酒店、夜市、汽车城等固定建筑可以参股，产权归市里，最多持股 49%，按客流月月分红。点固定建筑，或在「投资总览」里一键参股。</li>
       <li>「投资总览」里有六片新区的账和十四面锦旗。</li>
       <li>城市地图里还有北郊乡和江东滩。那里的村子可以投资拆迁：选盖住宅、商业街还是工业园，再选怎么补偿村民，建成后按月卖房回款，或者留着收租。房价 1993 年冲高、1996 年见底、1998 年以后一路上涨，低点拿地、高点卖房最划算。</li>

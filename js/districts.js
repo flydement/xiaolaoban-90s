@@ -328,7 +328,7 @@ for(const area of AREA_IDS) REGIONS[area].kit={
   tile:p=>{ const o=plotOf(p.id);return {cls:o?(plotOpen(o)?'open':'build'):state.level<p.level?'locked':'ready',name:o?VENUES[o.type].name:p.name,status:plotStatus(p),action:'plot',key:'plot'}; },
   head:g=>{
     const u=state.areas.ui[area],fest=u.fest?.until>state.day&&FESTS[area].find(f=>f[0]===u.fest.key);
-    return kitHead(g,`<button class="btn tiny green" data-action="area-book" data-area="${area}">经营 ›</button>`,
+    return kitHead(g,`<button class="btn tiny green" data-action="area-book" data-area="${area}">经营 ›</button><button class="btn tiny teal" data-action="area-advice" data-area="${area}">建筑推荐</button>`,
       `<b>人气 ${Math.round(u.heat)}</b><em>本月约 ${shortMoney(areaIncome(area))}</em><span>${fest?fest[1]+'还有 '+(u.fest.until-state.day)+' 天。':areaBuilt(area).length?areaSets(area).map(s=>'「'+s[0]+'」+'+s[2]+'%').join('　')||'凑齐一套搭配，全区都加收入。点「经营」看清单。':g.intro}</span>`);
   }
 };
@@ -340,6 +340,67 @@ function kitHead(g,buttons,strip){
 const partText=parts=>parts.map(([n,v])=>n+' '+(v>0?'+':'−')+Math.abs(v)+'%').join(' · ');
 const names=list=>list.map(t=>VENUES[t].name).join('、');
 const seasonText=w=>{ const top=Math.max(...w.season),low=Math.min(...w.season),at=n=>'春夏秋冬'[w.season.indexOf(n)];return top-low<.25?'四季平稳':at(top)+'天最旺，'+at(low)+'天最淡'; };
+/* 建筑推荐：把全区空地一起考虑，挑先盖哪块、盖什么。算法是一处一处往上加，每次挑全区多赚最多（或回本最快）的那处，
+   盖满后再逐处换换看，有更好的就换。邻居、抢客、整套搭配都按盖好以后的样子算。最多动用一半资金。 */
+const ADVICE={rich:['赚得最多','先盖月收入高的'],fast:['回本最快','先盖投入小、见效快的']};
+let adviceMode='rich';
+function areaAdvice(area,mode=adviceMode){
+  const ready=Object.fromEntries(Object.entries(state.areas.plots).filter(([k])=>PLOTS[k].region===area).map(([k,o])=>[k,{...o,until:0}]));
+  const income=plots=>areaIncome(area,plots,state.day,1),lot=type=>({type,lv:1,until:0,paid:0,earned:0});
+  const types=Object.values(VENUES).filter(w=>w.area===area&&w.level<=state.level),empty=new Set(plotsOf(area).filter(p=>!lotLocked(p)&&!plotOf(p.id)).map(p=>p.id));
+  const base=income(ready),picked={},score=(gain,cost)=>mode==='fast'?gain/cost:gain;
+  let plots={...ready},now=base,room=Math.floor(state.cash/2);
+  while(empty.size){
+    let best=null;
+    for(const id of empty) for(const w of types){
+      if(w.cost>room) continue;
+      const gain=income({...plots,[id]:lot(w.id)})-now;
+      // 三年回不了本的不推荐。
+      if(gain*36<w.cost) continue;
+      if(!best||score(gain,w.cost)>score(best.gain,best.w.cost)) best={id,w,gain};
+    }
+    if(!best) break;
+    empty.delete(best.id);picked[best.id]=best.w;room-=best.w.cost;now+=best.gain;plots={...plots,[best.id]:lot(best.w.id)};
+  }
+  if(mode==='rich') for(const id of Object.keys(picked)) for(const w of types){
+    if(w===picked[id]||w.cost>room+picked[id].cost) continue;
+    const next={...plots,[id]:lot(w.id)},sum=income(next);
+    if(sum>now){ room+=picked[id].cost-w.cost;picked[id]=w;plots=next;now=sum; }
+  }
+  const had=new Set(areaSets(area,ready).map(s=>s[0]));
+  const rows=Object.entries(picked).map(([id,w])=>({id,w,cost:w.cost,gain:plotIncome(id,plots,state.day,1),parts:plotParts(id,plots),days:buildPlan(id,w.id).days})).sort((a,b)=>b.gain-a.gain);
+  return {rows,cost:rows.reduce((n,r)=>n+r.cost,0),gain:now-base,left:empty.size,sets:areaSets(area,plots).filter(s=>!had.has(s[0]))};
+}
+function buildAdvice(area,mode,cost){
+  const p=areaAdvice(area,mode);
+  if(!p.rows.length||p.cost!==cost||p.cost>state.cash) return false;
+  for(const r of p.rows) buildPlot(r.id,r.w.id);
+  return true;
+}
+function openAdvice(area,mode=adviceMode){
+  adviceMode=mode;
+  const g=REGIONS[area],p=areaAdvice(area,mode);
+  openModal(panelHead(g.name+' · 建筑推荐','资金 '+money(state.cash)+' · 最多动用一半')+
+    `<div class="land-picks two">${Object.entries(ADVICE).map(([k,x])=>`<button class="land-pick ${mode===k?'on':''}" aria-pressed="${mode===k}" data-action="area-advice" data-area="${area}" data-key="${k}"><b>${x[0]}</b><small>${x[1]}</small></button>`).join('')}</div>
+    <div class="info-banner">${p.rows.length?`推荐盖 ${p.rows.length} 处，全部开张后每月约多 <b>${money(p.gain)}</b>，约 ${Math.max(1,Math.ceil(p.cost/p.gain))} 个月回本。${p.sets.length?'凑成'+p.sets.map(s=>'「'+s[0]+'」全区 +'+s[2]+'%').join('、')+'。':''}${p.left?'还有 '+p.left+' 块空地，等资金或等级够了再看。':''}`:
+      plotsOf(area).some(x=>!lotLocked(x)&&!plotOf(x.id))?'现在的资金和等级，没有三年内能回本的。攒一攒再来。':'空地都盖满了。可以扩建已有的，或者开发下一期。'}</div>
+    ${p.rows.length?`<button class="btn green wide" data-action="advice-build" data-area="${area}" data-key="${mode}" data-cost="${p.cost}">照推荐全盖 · ${money(p.cost)}</button>`:''}
+    ${p.rows.map(r=>`<div class="shelf-row work-row"><span><b>${PLOTS[r.id].name} → ${r.w.icon} ${r.w.name}</b><small>${[SPOTS[PLOTS[r.id].spot]+' · 每月约 +'+money(r.gain)+' · '+r.days+' 天建成',partText(r.parts)].filter(Boolean).join('<br>')}</small></span>
+      <button class="btn tiny green" data-action="plot-build" data-plot="${r.id}" data-type="${r.w.id}" data-back="advice">${money(r.cost)}</button></div>`).join('')}
+    <p class="muted">每处的月收入按全部盖好以后算，已算上邻居、同类抢客、全区搭配。单盖一处后，推荐会按新的样子重算。</p>
+    <div class="modal-actions"><button class="btn cream" data-action="area-book" data-area="${area}">经营账</button><button class="btn cream" data-action="region" data-region="${area}">看地图</button></div>`);
+}
+// 单块空地的推荐标签：回本最快、赚得最多、能凑成搭配。
+function plotTags(id,plans){
+  const fit=plans.filter(([,b])=>!b.reason&&b.gain>0);
+  if(!fit.length) return {};
+  const tags={},tag=(w,t)=>{ (tags[w.id]||=[]).push(t); };
+  tag(fit.reduce((a,x)=>x[1].gain/x[1].cost>a[1].gain/a[1].cost?x:a)[0],'回本最快');
+  tag(fit.reduce((a,x)=>x[1].gain>a[1].gain?x:a)[0],'赚得最多');
+  const area=PLOTS[id].region,plots=Object.fromEntries(Object.entries(state.areas.plots).map(([k,o])=>[k,{...o,until:0}])),had=areaSets(area,plots).map(s=>s[0]);
+  for(const [w] of fit) for(const s of areaSets(area,{...plots,[id]:{type:w.id,lv:1,until:0}})) if(!had.includes(s[0])) tag(w,'凑成「'+s[0]+'」');
+  return tags;
+}
 function openParcel(id,razing=false){
   const p=PLOTS[id],o=plotOf(id);
   if(!p) return;
@@ -347,8 +408,11 @@ function openParcel(id,razing=false){
   const near=p.near.filter(n=>!lotLocked(PLOTS[n])).map(n=>PLOTS[n].name+(plotOf(n)?'（'+VENUES[plotOf(n).type].name+'）':'')).join('、');
   if(!o){
     const plans=Object.values(VENUES).filter(w=>w.area===p.region).map(w=>[w,buildPlan(id,w.id)]).sort((a,b)=>(a[0].level>state.level)-(b[0].level>state.level)||b[1].gain/b[1].cost-a[1].gain/a[1].cost);
+    const tags=plotTags(id,plans);
+    plans.sort((a,b)=>(tags[b[0].id]?1:0)-(tags[a[0].id]?1:0));
     return openModal(panelHead(p.name+' · 盖什么',sub)+`<div class="info-banner">邻居：${near}。喜欢挨着的加收入，冤家减收入；同一种盖多了会互相抢客。</div>
-      ${plans.map(([w,b])=>`<div class="shelf-row work-row"><span><b>${w.icon} ${w.name} · 每月约 ${b.gain<0?'−':'+'}${money(Math.abs(b.gain))}</b><small>${[partText(b.parts),'喜欢'+names(w.likes)+(w.hates.length?'，怕'+names(w.hates):''),seasonText(w)+'，'+SPOTS[w.spot]+'最好',b.days+' 天建成'].filter(Boolean).join('<br>')}</small></span>
+      <button class="btn teal wide" data-action="area-advice" data-area="${p.region}">看全区建筑推荐 ›</button>
+      ${plans.map(([w,b])=>`<div class="shelf-row work-row"><span><b>${w.icon} ${w.name}${(tags[w.id]||[]).map(t=>`<i class="pick-tag">${t}</i>`).join('')} · 每月约 ${b.gain<0?'−':'+'}${money(Math.abs(b.gain))}</b><small>${[partText(b.parts),'喜欢'+names(w.likes)+(w.hates.length?'，怕'+names(w.hates):''),seasonText(w)+'，'+SPOTS[w.spot]+'最好',b.days+' 天建成'].filter(Boolean).join('<br>')}</small></span>
         <button class="btn tiny green" data-action="plot-build" data-plot="${id}" data-type="${w.id}" ${b.reason?'disabled':''}>${b.reason&&b.reason!=='资金不足'?b.reason:money(b.cost)}</button></div>`).join('')}
       <p class="muted">月收入按全年平均算，已计入对邻居和全区搭配的影响。</p>`);
   }
@@ -368,6 +432,7 @@ function openArea(area){
     `<div class="sum-grid"><div class="sum-cell"><span>本月底预计进账</span><b>${money(areaIncome(area))}</b></div><div class="sum-cell"><span>人气正往</span><b>${Math.round(target)} ${target>u.heat+1?'▲':target<u.heat-1?'▼':'■'}</b></div>
       <div class="sum-cell"><span>累计投入</span><b>${money(u.spent)}</b></div><div class="sum-cell"><span>累计进账</span><b>${money(u.earned)}</b></div></div>
     <button class="btn green wide" data-action="area-boost" data-area="${area}" data-cost="${b.cost}" ${b.n?'':'disabled'}>${b.n?'一键扩建 '+b.n+' 次 · '+money(b.cost)+' · 每月约 +'+money(b.gain):areaBuilt(area).length?'没有办得起的扩建（最多动用一半资金）':'先盖一处'}</button>
+    <button class="btn teal wide" data-action="area-advice" data-area="${area}">建筑推荐 · 空地盖什么 ›</button>
     <div class="section-title">定价</div><div class="land-picks">${Object.entries(AREA_PRICES).map(([k,x])=>`<button class="land-pick ${u.price===k?'on':''}" aria-pressed="${u.price===k}" data-action="area-price" data-area="${area}" data-key="${k}"><b>${x[0]}</b><small>${x[3]}</small></button>`).join('')}</div>
     <div class="section-title">办活动 · ${FEST_DAYS} 天，相关建筑收入 +${FEST_BOOST}%</div><div class="land-picks two">${FESTS[area].map(f=>`<button class="land-pick" data-action="area-fest" data-area="${area}" data-key="${f[0]}" ${fest.reason?'disabled':''}><b>${f[1]}</b><small>${names(f[2])}<br>${fest.reason||money(fest.cost)}</small></button>`).join('')}</div>
     <div class="section-title">搭配 · 凑齐全区加收入</div>${AREA_SETS[area].map(s=>`<div class="shelf-row"><span><b>${s[1].every(t=>have.has(t))?'✓ ':''}${s[0]} · +${s[2]}%</b><small>${s[1].map(t=>(have.has(t)?'✓':'○')+VENUES[t].name).join('　')}</small></span></div>`).join('')}

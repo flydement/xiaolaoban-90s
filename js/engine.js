@@ -39,7 +39,23 @@ function frozen(fn){
 }
 // 试算途中只动了建筑：店铺之间的关系留着，其余重算。
 function forgetBuildings(){
-  for(const key of frozenCache?.keys()||[]) if(!/^(index$|doors$|far:|net:|pair:|clients:|lovers:)/.test(key)) frozenCache.delete(key);
+  for(const key of frozenCache?.keys()||[]) if(key!=='book') frozenCache.delete(key);
+}
+/* 店铺之间的关系（同行、供货、联营）只跟开了哪些店、走哪条专线、街区几期有关，跟哪一天无关。
+   这些没变就一直留用，满城几百家店也不必天天重算；开店、关店、改行、升专线、扩建后自动换新的一册。 */
+let shopBook=null;
+function shopMemo(key,fn){
+  if(!frozenCache) return fn();
+  const book=memo('book',()=>{
+    const {shops,streets}=state;
+    let sig='';
+    for(const s of shops) sig+=s.doorId+s.bizId+s.size+(s.tracks||'')+';';
+    for(const id of Object.keys(streets)) sig+=id+streetLayout(id).phase+',';
+    if(shopBook?.shops!==shops||shopBook.sig!==sig||shops.some((s,i)=>shopBook.list[i]!==s)) shopBook={shops,sig,list:[...shops],map:new Map()};
+    return shopBook.map;
+  });
+  if(!book.has(key)) book.set(key,fn());
+  return book.get(key);
 }
 function memo(key,fn){
   if(!frozenCache) return fn();
@@ -290,7 +306,7 @@ function load(){
    ============================================================ */
 function bizOf(shop){ return BIZ[shop.bizId]; }
 function doorById(id){ return DOOR_INDEX[id]; }
-function shopByDoor(id){ return frozenCache?memo('doors',()=>new Map([...state.shops].reverse().map(s=>[s.doorId,s]))).get(id):state.shops.find(s=>s.doorId===id); }
+function shopByDoor(id){ return frozenCache?shopMemo('doors',()=>new Map([...state.shops].reverse().map(s=>[s.doorId,s]))).get(id):state.shops.find(s=>s.doorId===id); }
 function findShop(id){ return state.shops.find(s=>s.id===id); }
 
 function fameTierFor(pts){
@@ -477,7 +493,7 @@ function forecast(shop,looks){ return frozen(()=>forecastOf(shop,looks)); }
 // 试算某家店改装后的样子：把它换进原来的位置。批量试算时只带上会影响它的外街店，批发部和同业，免得家家扫一遍全城。
 function swapIn(shop){
   if(!frozenCache||RECIPES[shop.bizId].some(r=>r.mode==='supply')) return state.shops.filter(s=>s.doorId!==shop.doorId).concat(shop);
-  const id=shopStreet(shop),far=memo('far:'+id+':'+shop.bizId,()=>state.shops.filter(s=>shopStreet(s)!==id&&(s.bizId==='pifabu'||s.bizId===shop.bizId)));
+  const id=shopStreet(shop),far=shopMemo('far:'+id+':'+shop.bizId,()=>state.shops.filter(s=>shopStreet(s)!==id&&(s.bizId==='pifabu'||s.bizId===shop.bizId)));
   return [...far,...(shopIndex().local[id]||[]).filter(s=>s.doorId!==shop.doorId),shop];
 }
 function forecastOf(shop,looks){

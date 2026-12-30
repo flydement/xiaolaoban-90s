@@ -94,10 +94,14 @@ function exitHTML([to,x,y,arrow]){
   const st=STREETS[to];
   return `<button class="road-exit" style="${blockPosition([x,y,2,1])}" data-action="exit" data-street="${to}" aria-label="去${st.name}">${arrow==='→'?'':arrow+' '}${st.name}${arrow==='→'?' →':''}</button>`;
 }
-function mapGridHTML(){
+// 地图上每栋建筑、每间铺面各是一格，可以单独重画；其余的地块、路牌、站牌合在一起。
+function mapTiles(st=streetLayout()){
+  return [...Object.keys(st.slots).map(slot=>({at:st.blocks[slot],html:()=>mapBuildingHTML(slot)})),...st.doors.map(d=>({at:st.blocks[d.id],html:()=>doorHTML(d)}))];
+}
+function mapGridHTML(){ return mapTiles().map(t=>t.html()).join('')+mapRestHTML(); }
+function mapRestHTML(){
   const st=streetLayout();
-  return Object.keys(st.slots).map(mapBuildingHTML).join('')+st.doors.map(doorHTML).join('')+
-    st.waiting.map(waitingHTML).join('')+villageHTML(st.id)+STREET_PLANS[st.id].exits.map(exitHTML).join('')+transitStopsHTML(st.id,st.plan);
+  return st.waiting.map(waitingHTML).join('')+villageHTML(st.id)+STREET_PLANS[st.id].exits.map(exitHTML).join('')+transitStopsHTML(st.id,st.plan);
 }
 function openBuildingInfo(key,slot){
   const id=activeStreet(),st=streetLayout(id);

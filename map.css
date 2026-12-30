@@ -81,6 +81,13 @@ html,body{overscroll-behavior-x:none}
 .walker svg,.street-vehicle svg{display:block;position:absolute;left:0;bottom:0}
 .walker.north svg,.street-vehicle.north svg{bottom:auto;top:0;translate:-50% 0}
 .walker svg{animation:stepBob .44s steps(2) infinite}
+.walker.off,.street-vehicle.off{display:none}
+/* 街区图里人只有几个像素高，步子看不出来；开着窗口时街上先停一停。 */
+.map-stage.far .walker svg,.map-stage.mid .walker svg{animation:none}
+.modal-on .walker,.modal-on .walker svg,.modal-on .street-vehicle{animation-play-state:paused}
+/* 屏幕外的铺面和建筑不排版、不绘制。 */
+.lot,.district{content-visibility:auto;contain:strict}
+.walker,.street-vehicle{contain:layout style}
 .street-vehicle svg{filter:drop-shadow(0 1px #0d1d2080)}
 .street-vehicle.rev svg{transform:scaleX(-1)}
 .street-vehicle.north svg{transform:scaleY(-1)}
@@ -204,6 +211,7 @@ html,body{overscroll-behavior-x:none}
 
 /* 城郊房产 */
 .land-lot.ready{border-color:#ffe08a}
+.pick-tag{display:inline-block;margin-left:4px;padding:0 5px;background:#b7301b;color:#fff3d1;font-style:normal;font-size:11px;font-weight:900;white-space:nowrap}
 .land-lot.locked{filter:saturate(.55)}
 .land-lot.open span{background:#f4c95d}
 .land-lot.build span{background:#f0b48a}

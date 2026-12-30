@@ -31,6 +31,15 @@ function patchChildren(old,next){
     patchChildren(mine,node);
   }
 }
+// 只换一格：身份没变就改原节点，变了才换新的。
+function patchTile(mine,html){
+  const box=document.createElement('template');
+  box.innerHTML=html;
+  const node=box.content.firstElementChild;
+  if(nodeKey(mine)!==nodeKey(node)){ mine.replaceWith(node);return; }
+  patchAttributes(mine,node);
+  patchChildren(mine,node);
+}
 function patchHTML(el,html){
   const box=document.createElement('template');
   box.innerHTML=html;

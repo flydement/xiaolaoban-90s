@@ -43,8 +43,76 @@ function setRegionHTML(id, html, key){
   return true;
 }
 
-function render(){ frozen(renderNow); }
-function renderNow(){
+// 每过一天的重画只管看得见的格子；玩家动手之后的重画照旧全部更新。
+const TILE_BATCH=12, WALKER_GAP=6000;
+function render(){ frozen(()=>renderNow(false)); }
+function renderDay(){ frozen(()=>renderNow(true)); }
+function paintGrid(light,view){
+  const st=streetLayout(),grid=document.getElementById('mapGrid'),list=mapTiles(st),rest=mapRestHTML();
+  const key=st.id+'|'+st.phase+'|'+list.length;
+  let t=renderCache.tiles;
+  if(!t||t.key!==key||t.rest!==rest||grid.children.length<list.length){
+    const html=list.map(x=>x.html());
+    patchHTML(grid,html.join('')+rest);
+    renderCache.tiles={key,rest,list,html,dirty:new Set()};
+    return;
+  }
+  t.list=list;
+  for(let i=0;i<list.length;i++) t.dirty.add(i);
+  if(light) paintTiles(TILE_BATCH,view); else paintTiles(Infinity);
+}
+// 不给视野就是全部重画。
+function paintTiles(most,view){
+  const t=renderCache?.tiles;
+  if(!t?.dirty.size) return;
+  const grid=document.getElementById('mapGrid');
+  // Set 按放进去的先后排；轮不到的留在前面，下一轮先画。
+  const due=[...t.dirty].filter(i=>!view||inView(view,t.list[i].at)).slice(0,most);
+  const fresh=due.map(i=>[i,t.list[i].html()]);
+  for(const [i,html] of fresh){
+    t.dirty.delete(i);
+    if(html!==t.html[i]){ patchTile(grid.children[i],html);t.html[i]=html; }
+  }
+  if(view&&due.length===most) queueTiles();
+}
+let tilesQueued=false;
+function queueTiles(){
+  if(tilesQueued) return;
+  tilesQueued=true;
+  requestAnimationFrame(()=>{ tilesQueued=false;if(state&&renderCache&&!activeRegion()) frozen(()=>paintTiles(TILE_BATCH,mapView())); });
+}
+// 地图框里看得见的范围，单位是格，四周多留两格。
+function mapView(){
+  const pane=document.querySelector('.map-scroll'),stage=pane.firstElementChild,u=stage.offsetWidth/Number(stage.style.getPropertyValue('--cols'))||41;
+  return [pane.scrollLeft/u-2,pane.scrollTop/u-2,(pane.scrollLeft+pane.clientWidth)/u+2,(pane.scrollTop+pane.clientHeight)/u+2];
+}
+// 街区图的格子从 1 数起。
+const inView=([a,b,c,d],[x,y,w,h])=>x-1<c&&x-1+w>a&&y-1<d&&y-1+h>b;
+/* 屏幕外的行人车辆收起来，不占动画。回到视野里时按钟点接上，不会回到起点。 */
+function layWalkers(html,view){
+  const now=performance.now(),box=document.createElement('template');
+  box.innerHTML=html;
+  renderCache.walkers=[...box.content.children].map(el=>{
+    const v=k=>Number(el.style.getPropertyValue(k)),north=el.classList.contains('north'),lane=v('--lane'),from=Math.min(v('--from'),v('--to')),to=Math.max(v('--from'),v('--to'));
+    return {el,now,delay:parseFloat(el.style.animationDelay)||0,at:north?[lane,from+1,2,to-from+3]:[from+1,lane-1,to-from+3,3],off:false};
+  });
+  // 先分好屏幕内外再放上去，屏幕外的一开始就不动。
+  cullWalkers(view);
+  document.getElementById('peopleLayer').replaceChildren(box.content);
+}
+function cullWalkers(view=mapView()){
+  const list=renderCache?.walkers;
+  if(!list?.length) return;
+  for(const w of list){
+    const off=!inView(view,w.at);
+    if(off===w.off) continue;
+    w.off=off;
+    if(!off) w.el.style.animationDelay=(w.delay-(performance.now()-w.now)/1000).toFixed(2)+'s';
+    w.el.classList.toggle('off',off);
+  }
+}
+function mapMoved(){ cullWalkers();queueTiles(); }
+function renderNow(light){
   if(!renderCache || !document.getElementById('hud') || !document.getElementById('mapGrid')){
     mountApp();
   }
@@ -54,6 +122,7 @@ function renderNow(){
   stage.style.setProperty('--rows',st.rows);
   stage.dataset.street=st.id;
   fitMap(st);
+  const view=mapView();
   stage.classList.toggle('flow-on',!!state.ui.flow&&!region);
   const ground=region?regionSignature():groundSignature();
   if(renderCache.groundSig!==ground){
@@ -63,18 +132,20 @@ function renderNow(){
   const deskChanged=setRegionHTML('desk', deskHTML(), 'desk');
   setRegionHTML('hud', headerHTML(), 'hud');
   setRegionHTML('mapHead', region?regionHeadHTML():mapHeadHTML(), 'mapHead');
-  setRegionHTML('mapGrid', region?regionGridHTML():mapGridHTML(), 'mapGrid');
+  if(region){ renderCache.tiles=null;setRegionHTML('mapGrid',regionGridHTML(),'mapGrid'); }
+  else{ renderCache.mapGrid=null;paintGrid(light,view); }
   setRegionHTML('flowLayer', region?'':flowMapHTML(), 'flow');
-  const wSig = region||walkersSignature();
-  if(renderCache.walkersSig !== wSig){
-    const layer = document.getElementById('peopleLayer');
-    if(layer) layer.innerHTML = region?regionTraffic():walkersHTML();
-    renderCache.walkersSig = wSig;
+  // 客流天天有起伏，日子走着的时候隔几秒才换一批行人，免得整层天天重摆。
+  const wSig = region||walkersSignature(), scene=st.id+'|'+st.phase, clock=performance.now();
+  if(renderCache.walkersSig !== wSig && !(light && renderCache.walkersScene===scene && clock-renderCache.walkersAt<WALKER_GAP)){
+    layWalkers(region?regionTraffic():walkersHTML(),view);
+    Object.assign(renderCache,{walkersSig:wSig,walkersScene:scene,walkersAt:clock});
   }
   setRegionHTML('sideTabs', sideTabsHTML(), 'tabs');
   setRegionHTML('tabBody', tabBodyHTML(), 'tabBody');
   if(renderCache.street!==st.id){ renderCache.street=st.id;if(region) centerLand((landsOf(region).find(l=>regionTile(l).cls==='ready')||landsOf(region)[0]).id);else homeView(); }
   if(deskChanged) syncViewport();
+  if(!light) cullWalkers();
 }
 
 /* ============================================================
@@ -189,7 +260,7 @@ function homeView(){
 // 鼠标按住空白或门面都能拖图；拖动结束后的那一下不算点击。
 function bindMapPane(pane){
   let drag=null,moved=false;
-  pane.addEventListener('scroll',syncViewport,{passive:true});
+  pane.addEventListener('scroll',()=>{ syncViewport();mapMoved(); },{passive:true});
   pane.addEventListener('pointerdown',e=>{
     moved=false;
     if(e.pointerType==='mouse' && e.button===0) drag={x:e.clientX,y:e.clientY,left:pane.scrollLeft,top:pane.scrollTop};
@@ -381,16 +452,18 @@ function handleCityAction(action,d){
     case 'firm-book': openFirmBook(); break;
     case 'plot': openParcel(d.plot); break;
     case 'plot-ask': openParcel(d.plot,true); break;
-    case 'plot-build': afterAction(()=>buildPlot(d.plot,d.type),()=>{closeModal();toast(VENUES[d.type].name+'动工','ok');}); break;
+    case 'plot-build': afterAction(()=>buildPlot(d.plot,d.type),()=>{if(d.back) openAdvice(PLOTS[d.plot].region);else closeModal();toast(VENUES[d.type].name+'动工','ok');}); break;
     case 'plot-up': afterAction(()=>upgradePlot(d.plot),()=>openParcel(d.plot)); break;
     case 'plot-raze': afterAction(()=>razePlot(d.plot),()=>openParcel(d.plot)); break;
     case 'area-book': openArea(d.area); break;
+    case 'area-advice': openAdvice(d.area,Object.hasOwn(ADVICE,d.key||'')?d.key:undefined); break;
+    case 'advice-build': afterAction(()=>buildAdvice(d.area,d.key,Number(d.cost)),()=>{closeModal();toast('推荐的几处都动工了','ok');}); break;
     case 'area-price': afterAction(()=>setPrice(d.area,d.key),()=>openArea(d.area)); break;
     case 'area-fest': afterAction(()=>holdFest(d.area,d.key),()=>openArea(d.area)); break;
     case 'area-boost': afterAction(()=>boostPlan(d.area).cost===Number(d.cost)&&boostArea(d.area),()=>openArea(d.area)); break;
     case 'dock': openDock(d.dock); break;
     case 'export': openDock(d.dock,{cargo:d.cargo}); break;
-    case 'fleet': openFleet(); break;
+    case 'fleet': openFleet(Object.hasOwn(FLEET_MODES,d.key||'')?d.key:undefined); break;
     case 'region-grow': openRegionGrow(d.region); break;
     case 'do-region-grow': {
       const p=regionGrowPlan(d.region);
@@ -673,12 +746,11 @@ function loop(ts){
   if(dt > 1000) dt = 1000;
   if(!state || state.paused || modalOpen) return;
   acc += dt * state.speed;
-  let steps = 0;
-  while(acc >= DAY_MS && steps < 4 && !state.paused && !modalOpen){
-    acc -= DAY_MS; steps++;
-    advanceDay();
-  }
-  if(steps > 0) render();
+  if(acc < DAY_MS) return;
+  // 一帧最多过一天。机器跟不上时日子走慢一点，不攒着一口气补，免得画面顿住。
+  acc = Math.min(acc-DAY_MS,DAY_MS);
+  advanceDay();
+  if(state.paused||modalOpen) render(); else renderDay();
 }
 
 function init(){
