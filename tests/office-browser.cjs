@@ -19,7 +19,7 @@ const path=require('node:path');
   await page.click('[data-action="office"][data-share="0.25"]');
   await page.click('[data-action="office"][data-kind="door"]');
   assert.equal(await page.getAttribute('[data-action="office"][data-kind="door"]','aria-pressed'),'false');
-  for(const view of ['grow','dress','open']){
+  for(const view of ['grow','dress','open','mix']){
     await page.click(`[data-action="office"][data-view="${view}"]`);
     const cash=await page.evaluate(()=>state.cash),price=Number(await page.getAttribute('[data-action="do-office"]','data-price'));
     assert(price>0,view);
@@ -93,7 +93,7 @@ const path=require('node:path');
       assert.equal(await phone.locator('.modal-card').count(),1,'边缘轻点有效');
     }
     await phone.evaluate(()=>{ if(modalOpen) closeModal();openOffice(); });
-    for(const view of ['grow','dress','open']) assert(await phone.evaluate(v=>{ setOffice({view:v});openOffice();return true; },view)&&await phone.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1&&document.querySelector('.modal-card').scrollWidth<=document.querySelector('.modal-card').clientWidth+1));
+    for(const view of ['grow','dress','open','mix']) assert(await phone.evaluate(v=>{ setOffice({view:v});openOffice();return true; },view)&&await phone.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1&&document.querySelector('.modal-card').scrollWidth<=document.querySelector('.modal-card').clientWidth+1));
     await phone.close();
   }
   assert.deepEqual(errors,[]);

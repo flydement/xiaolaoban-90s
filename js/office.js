@@ -6,7 +6,7 @@
 const OFFICE_PAYBACK=240;
 // 一张单子最多办这么多家（处），其余留到下一批：满城几百家店时，手机上也不用久等。
 const OFFICE_BATCH=100;
-const OFFICE_VIEWS={grow:'升级置业',public:'固定建筑',dress:'换装',open:'开新店',renew:'老店转型'};
+const OFFICE_VIEWS={grow:'升级置业',public:'固定建筑',dress:'换装',open:'开新店',renew:'老店转型',mix:'调整扎堆'};
 const OFFICE_SHARES=[[.25,'稳着来'],[.5,'拿一半'],[.85,'放手干']];
 const OFFICE_KINDS={base:'硬装设备',route:'专线',fit:'改装件',staff:'招人培训',door:'买下铺面'};
 const PUBLIC_KINDS={facility:'设施升级',work:'街坊共建'};
@@ -186,6 +186,46 @@ function openPlan(o){
   }finally{ state.shops=real; }
   return {...officeTotals(budget,rows,rows.length),total:doors.length,left:doors.length-seen};
 }
+/* 调整扎堆：一条街上同一行当开得太多时，留下最赚钱的几家，其余改做合隔壁客人的行当。
+   铺子、硬装、设备、员工、外观都留下，专线最多留 4 级，花新行当造价的 45%。 */
+const mixCap=(street,b)=>Math.min(tradeCap(b),Math.max(2,Math.ceil(streetLayout(street).doors.length*.08)));
+const switchCost=b=>round50(b.build*.45);
+function crowdedShops(id){
+  const by={};
+  for(const s of streetShops(id)) if(!bizOf(s).adult&&!s.club?.cast.length&&!closedFor(s)) (by[s.bizId]||=[]).push(s);
+  return Object.values(by).flatMap(list=>{ const cap=mixCap(id,bizOf(list[0]));
+    return list.length<=cap?[]:list.map(shop=>({shop,profit:quickProfit(shop)})).sort((a,b)=>b.profit-a.profit).slice(cap); });
+}
+function mixPlan(o){
+  const budget=officeBudget(o.share),real=state.shops,rows=[],spots=o.scope==='city'?streetKeys():[activeStreet()];
+  let room=budget,total=0,gain=0,stuck=0;
+  try{
+    for(const id of spots){
+      const list=frozen(()=>crowdedShops(id)).reverse(),tally={},own={};
+      total+=list.length;
+      if(!list.length||rows.length>=OFFICE_BATCH) continue;
+      const was=frozen(()=>streetShops(id).reduce((n,s)=>n+(own[s.id]=settledProfit(s)),0)),from=rows.length;
+      for(const s of streetShops(id)) tally[s.bizId]=(tally[s.bizId]||0)+1;
+      for(const {shop} of list){
+        if(rows.length>=OFFICE_BATCH) break;
+        const door=doorById(shop.doorId);
+        const best=frozen(()=>tradePool().filter(b=>b.id!==shop.bizId&&!b.adult&&!aging(b.id)&&b.size===shop.size&&!businessLock(b)&&switchCost(b)<=room&&(tally[b.id]||0)<mixCap(id,b))
+          .map(b=>{ const after=switched(shop,b.id);after.club=null;return {b,after,profit:quickProfit(after)}; }).filter(x=>x.profit>0)
+          .reduce((a,x)=>{ x.score=openScore(door,x.b,x.profit,tally[x.b.id]||0);return !a||x.score>a.score?x:a; },null));
+        if(!best){ stuck++;continue; }
+        room-=switchCost(best.b);tally[shop.bizId]--;tally[best.b.id]=(tally[best.b.id]||0)+1;
+        state.shops=state.shops.map(s=>s===shop?best.after:s);
+        rows.push({shop,after:best.after,cost:switchCost(best.b),name:shopLabel(shop),
+          detail:'改成'+best.b.name+(best.b.adapt[adjacentBuildingId(door.id)]>=1?' · 合'+BUILDINGS[adjacentBuildingId(door.id)].name+'的客人':'')});
+      }
+      frozen(()=>{
+        gain+=streetShops(id).reduce((n,s)=>n+settledProfit(s),0)-was;
+        for(const r of rows.slice(from)) r.gain=settledProfit(r.after)-own[r.shop.id];
+      });
+    }
+  }finally{ state.shops=real; }
+  return {...officeTotals(budget,rows,rows.length),gain,total,stuck,left:rows.length>=OFFICE_BATCH?total-rows.length-stuck:0};
+}
 /* 老店转型：走下坡的行当提前改成接班的新行当，多赚的先改。 */
 function renewPlan(o){ return frozen(()=>{
   const budget=officeBudget(o.share),all=agingShops(o.scope==='city'?state.shops:streetShops());
@@ -266,7 +306,7 @@ function publicPlanNow(o){
   }finally{ state.streets=real;state.cash=cash;forgetBuildings(); }
   return {...officeTotals(budget,rows,rows.reduce((n,r)=>n+r.steps.length,0)),left,moving:ids.reduce((n,id)=>n+Object.keys(streetLayout(id).slots).filter(s=>siteMoving(id,s)).length,0)};
 }
-function officePlan(o=office){ return o.view==='public'?publicPlan(o):o.view==='renew'?renewPlan(o):o.view==='dress'?dressPlan(o):o.view==='open'?openPlan(o):growPlan(o); }
+function officePlan(o=office){ return o.view==='public'?publicPlan(o):o.view==='renew'?renewPlan(o):o.view==='mix'?mixPlan(o):o.view==='dress'?dressPlan(o):o.view==='open'?openPlan(o):growPlan(o); }
 
 // 确认时重新核算，账目和看到的那张单子对不上就不付钱。
 function approveOffice(cost,steps,o=office){
@@ -277,6 +317,9 @@ function approveOffice(cost,steps,o=office){
   const where=o.scope==='city'?'全城':STREETS[activeStreet()].name;
   if(o.view==='renew'){
     for(const r of p.rows) modernize(r.shop.id);
+  }else if(o.view==='mix'){
+    state.cash-=p.cost;
+    for(const {shop,after} of p.rows){ const from=bizOf(shop).name;Object.assign(shop,after);logEvent('转型',shopLabel(shop).replace(bizOf(shop).name,from)+'改成'+bizOf(shop).name+'。'); }
   }else if(o.view==='open'){
     for(const r of p.rows) placeShop(r.door,r.b);
   }else{
@@ -289,7 +332,7 @@ function approveOffice(cost,steps,o=office){
       registerMaster(shop);
     }
   }
-  const what=o.view==='public'?'固定建筑办了 '+p.steps+' 项升级':o.view==='dress'?p.steps+' 处换上「'+FACADES[p.style].name+'」':o.view==='open'?'新开 '+p.steps+' 家店':o.view==='renew'?p.steps+' 家老店转型':p.rows.length+' 家店办了 '+p.steps+' 项升级置业';
+  const what=o.view==='public'?'固定建筑办了 '+p.steps+' 项升级':o.view==='dress'?p.steps+' 处换上「'+FACADES[p.style].name+'」':o.view==='open'?'新开 '+p.steps+' 家店':o.view==='renew'?p.steps+' 家老店转型':o.view==='mix'?p.steps+' 家扎堆的店改了行':p.rows.length+' 家店办了 '+p.steps+' 项升级置业';
   logEvent('账房',where+what+'，花费 '+money(p.cost)+'。');
   toast('办妥 · '+what,'ok');
   playCue('coin');
@@ -309,7 +352,7 @@ function setOffice(d){
 function openOffice(){
   if(!state.shops.length) office.view='open';
   const o=office,p=officePlan(o),{view}=o;
-  const tabs=list=>`<div class="tabs shop-tabs">${list.map(([on,attr,label])=>`<button class="tab ${on?'active':''}" aria-pressed="${on}" data-action="office" ${attr}>${label}</button>`).join('')}</div>`;
+  const tabs=list=>`<div class="tabs shop-tabs office-tabs">${list.map(([on,attr,label])=>`<button class="tab ${on?'active':''}" aria-pressed="${on}" data-action="office" ${attr}>${label}</button>`).join('')}</div>`;
   const chips=list=>`<div class="office-chips">${list.map(([on,attr,label])=>`<button class="${on?'on':''}" aria-pressed="${on}" data-action="office" ${attr}>${label}</button>`).join('')}</div>`;
   const back=(cost,gain)=>!cost?'不用本钱':gain>0?Math.max(1,Math.ceil(cost*30/gain))+' 天回本':'不回本';
   const kinds=view==='public'?PUBLIC_KINDS:OFFICE_KINDS;
@@ -318,12 +361,13 @@ function openOffice(){
     view==='dress'?chips(facadeKeys.filter(k=>k!=='original'&&facadeAvailable(k)).map(k=>[k===p.style,`data-style="${k}"`,
       FACADES[k].name+(k===bestFacade()?' · 近月最旺':'')]))+chips(Object.entries(RENEW_GROUPS).map(([k,label])=>[k===o.group,`data-group="${k}"`,label])):
     view==='open'?chips(Object.entries(OPEN_PICKS).map(([k,[label]])=>[(k==='rich')===o.rich,`data-pick="${k}"`,label])):'';
-  const unit={grow:'家',public:'处',dress:'处',open:'间',renew:'家'}[view];
-  const verb={grow:'一键办理',public:'一键升级',dress:'一键换装',open:'一键开店',renew:'一键转型'}[view];
+  const unit={grow:'家',public:'处',dress:'处',open:'间',renew:'家',mix:'家'}[view];
+  const verb={grow:'一键办理',public:'一键升级',dress:'一键换装',open:'一键开店',renew:'一键转型',mix:'一键改行'}[view];
   const lead=!p.budget?'留出月底要付的钱，手头没有闲钱了。先营业几天再来。':
     view==='public'?p.steps?`${p.rows.length} 条街的固定建筑，共 ${p.steps} 项。`:Object.keys(PUBLIC_KINDS).every(k=>o.skip.includes(k))?'上面至少选一类。':'这笔预算里没有合适的升级。可以加预算，或者选「能升的全升满」。':
     view==='grow'?p.steps?`${p.rows.length} 家店，共 ${p.steps} 项。`:o.skip.length===Object.keys(OFFICE_KINDS).length?'上面至少选一类。':'这笔预算里没有合适的升级。换个预算，或者去开新店。':
     view==='dress'?p.steps?`${p.steps} 处换上「${FACADES[p.style].name}」（${FACADES[p.style].brief}流水 +${FACADES[p.style].rate}%）。${p.steps<Math.min(p.total,OFFICE_BATCH)?'预算只够换这些，还差 '+(p.total-p.steps)+' 处。':''}`:p.total?'预算不够换一处。':'都已经是这一款了。':
+    view==='mix'?p.steps?`${p.total} 家店扎堆，这次改 ${p.steps} 家。留下的同行少了对手，也会多赚一些，已算在总数里。${p.stuck?'另有 '+p.stuck+' 家钱不够或没有合适的行当。':''}`:p.total?'有 '+p.total+' 家扎堆，但预算不够，或没有合适的行当可改。':'没有扎堆的店，各行各业都有。':
     view==='renew'?p.steps?`${p.steps} 家老店改做新行当，硬装、设备、员工和 4 级以内的专线都留下。${p.steps<Math.min(p.total,OFFICE_BATCH)?'预算只够改这些，还差 '+(p.total-p.steps)+' 家。':''}`:p.total?'预算不够改一家。':'眼下没有走下坡的行当。新行当从 1998 年起陆续上市。':
     p.steps?`${p.total} 间空铺，挑出 ${p.steps} 间开店。每家先配一名店员，开完可以回「升级置业」补齐。`:p.total&&!p.budget?'':p.total?'剩下的空铺没有 '+OFFICE_PAYBACK+' 天内能回本的生意。':'没有能开的空铺。去扩建街坊或入驻新街。';
   openModal(panelHead('总账房','资金 '+money(state.cash)+' · 本月待付 '+money(pendingBills())+'，已先留出')+
@@ -339,6 +383,7 @@ function openOffice(){
       grow:'月利按繁荣养到目标后估算，价格和门槛与店里相同。满员但缺专业岗位的店，会换掉服务最低的一位。定价和后门生意还得你自己拿主意。',
       dress:'新外观会替换原来的款式。店铺和紧邻建筑同款，流水再加 4%。月利按未来 30 天试算。',
       open:(o.rich?'只按月利挑，同一种店会比较多。':'按隔壁建筑的客人挑行当，同街同行越多越往后排，月利会比「利润优先」少一些。')+'已算上同街同业分流；整栋行当每条街最多两家，世纪大厦每条街最多一座。成人场所不在代办之列，也不开快收场的老行当。',
+      mix:'同一行当在一条街上超过'+(o.scope==='city'?'铺面数的 8%':mixCap(activeStreet(),BIZ.xiaomaibu)+' 家')+'算扎堆（整栋最多两家，世纪大厦一座），留下最赚钱的，其余改行。硬装、设备、员工、外观都留下，专线最多留 4 级，改装件要重装。成人场所、签了演员的夜场和停业中的店不动。费用是新店造价的 45%。',
       renew:'老行当到年份会从街上消失。提前转型，花新店造价的 45%；拖到收场那天，也可以不花钱只换招牌，但设备和专线要从头来。'}[view]}</p>`,'office');
 }
 function officeLink(){

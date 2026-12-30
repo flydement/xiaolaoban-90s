@@ -103,6 +103,18 @@ test(function officeTest(){
     const fits=state.shops.filter(s=>bizOf(s).adapt[adjacentBuildingId(s.doorId)]>=1).length;
     state.shops=[];state.cash=1e10;const q=officePlan({...o,rich:true}),biz=new Set(q.rows.map(r=>r.b.id));
     assert(biz.size<Object.keys(n).length&&q.gain>p.gain&&q.rows.filter(r=>r.b.adapt[adjacentBuildingId(r.door.id)]>=1).length<fits);
+    // 调整扎堆：先按利润优先开满，再改到每行都不超上限；试算不动存档，留下的东西都在
+    assert(approve(q,{...o,rich:true}));
+    const m={...newOffice(),view:'mix',scope:'street',share:.85};
+    for(const s of state.shops) Object.assign(s,{hard:2,rented:false,tracks:[6,1]});
+    const snap=JSON.stringify(state),mp=officePlan(m),doorsWere=state.shops.map(s=>s.id+s.doorId).join(),cash=state.cash;
+    assert.equal(JSON.stringify(state),snap);assert(mp.steps>0&&mp.total>=mp.steps&&!approveOffice(mp.cost+1,mp.steps,m));
+    assert(approve(mp,m)&&state.cash===cash-mp.cost&&!plan(m).steps);
+    const after={};for(const s of state.shops) after[s.bizId]=(after[s.bizId]||0)+1;
+    assert(Object.entries(after).every(([k,v])=>v<=mixCap('wutong',BIZ[k])),JSON.stringify(after));
+    assert(Object.keys(after).length>biz.size&&state.shops.map(s=>s.id+s.doorId).join()===doorsWere);
+    const moved=new Set(mp.rows.map(r=>r.shop));assert(state.shops.every(s=>s.hard===2&&!s.rented&&s.tracks.join()===(moved.has(s)?'4,1':'6,1')));
+    assert.deepEqual(normalizeState(JSON.parse(JSON.stringify(state))).shops.map(s=>s.bizId),state.shops.map(s=>s.bizId));
     setOffice({pick:'rich'});assert(office.rich);setOffice({pick:'match'});assert(!office.rich);state.shops=approvedShops;
     assert(n.tower===1&&state.shops.length>=empty*.9,'开出 '+state.shops.length+' / '+empty);
     tourReturn=null;state=normalizeState(JSON.parse(keep));

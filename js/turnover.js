@@ -91,8 +91,9 @@ function masterable(id){ return !!state.masters[id]||!retired(id); }
 function heirCost(shop){ return round50(BIZ[heirOf(shop.bizId).id].build*.45); }
 /* 转型：铺子、硬装、外观、员工和定价都留下。付费转型保留设备和专线（最高 4 级），
    不花钱的只换招牌，设备和专线从头来。 */
-function modernized(shop,full=true){
-  const next=BIZ[heirOf(shop.bizId).id],old=bizOf(shop);
+function modernized(shop,full=true){ return switched(shop,heirOf(shop.bizId).id,full); }
+function switched(shop,id,full=true){
+  const next=BIZ[id],old=bizOf(shop);
   const s={...shop,bizId:next.id,equip:full?shop.equip:0,tracks:full?shop.tracks.map(r=>Math.min(4,r)):[0,0],
     prosperity:Math.max(next.basePros,Math.round(shop.prosperity*(full?.85:.6))),side:false,night:full&&shop.night,club:shop.club,
     staff:shop.staff.map(p=>old.special&&old.special!==next.special&&p.role===old.special?{...p,role:next.special||'店员'}:p)};

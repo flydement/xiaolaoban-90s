@@ -503,3 +503,5 @@ button.warn-item{display:block;width:100%;color:var(--ink);text-align:left;curso
 .story-visit .die{width:30px;height:30px}
 .story-visit:has(.die){display:flex;gap:9px;align-items:center;padding:5px 10px}
 .bet-row{display:flex;gap:6px;margin-left:auto}
+
+@media(max-width:480px){.office-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}}
