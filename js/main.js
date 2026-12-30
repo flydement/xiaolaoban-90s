@@ -49,31 +49,31 @@ function renderNow(){
     mountApp();
   }
   const stage=document.querySelector('.map-stage');
-  const st=streetLayout();
+  const region=activeRegion(),st=region?{...REGIONS[region],id:region}:streetLayout();
   stage.style.setProperty('--cols',st.cols);
   stage.style.setProperty('--rows',st.rows);
   stage.dataset.street=st.id;
-  stage.classList.toggle('zoom',!!state.ui.zoom);
-  stage.classList.toggle('flow-on',!!state.ui.flow);
-  const ground=groundSignature();
+  fitMap(st);
+  stage.classList.toggle('flow-on',!!state.ui.flow&&!region);
+  const ground=region?regionSignature():groundSignature();
   if(renderCache.groundSig!==ground){
-    document.getElementById('mapGround').innerHTML=groundHTML();
+    document.getElementById('mapGround').innerHTML=region?regionPicture(region):groundHTML();
     renderCache.groundSig=ground;
   }
   const deskChanged=setRegionHTML('desk', deskHTML(), 'desk');
   setRegionHTML('hud', headerHTML(), 'hud');
-  setRegionHTML('mapHead', mapHeadHTML(), 'mapHead');
-  setRegionHTML('mapGrid', mapGridHTML(), 'mapGrid');
-  setRegionHTML('flowLayer', flowMapHTML(), 'flow');
-  const wSig = walkersSignature();
+  setRegionHTML('mapHead', region?regionHeadHTML():mapHeadHTML(), 'mapHead');
+  setRegionHTML('mapGrid', region?regionGridHTML():mapGridHTML(), 'mapGrid');
+  setRegionHTML('flowLayer', region?'':flowMapHTML(), 'flow');
+  const wSig = region||walkersSignature();
   if(renderCache.walkersSig !== wSig){
     const layer = document.getElementById('peopleLayer');
-    if(layer) layer.innerHTML = walkersHTML();
+    if(layer) layer.innerHTML = region?regionTraffic():walkersHTML();
     renderCache.walkersSig = wSig;
   }
   setRegionHTML('sideTabs', sideTabsHTML(), 'tabs');
   setRegionHTML('tabBody', tabBodyHTML(), 'tabBody');
-  if(renderCache.street!==st.id){ renderCache.street=st.id;homeView(); }
+  if(renderCache.street!==st.id){ renderCache.street=st.id;if(region) centerLand(landsOf(region).find(l=>!lotOf(l.id)&&!firmOf(l.id)&&state.level>=l.level)?.id||landsOf(region)[0].id);else homeView(); }
   if(deskChanged) syncViewport();
 }
 
@@ -140,12 +140,23 @@ function showTab(tab){
 }
 function moveToStreet(id){
   if(!selectStreet(id)) return;
-  state.ui.zoom=false;
+  state.ui.zoom=Math.min(0,state.ui.zoom||0);
   if(modalOpen) closeModal();
   save();render();
   const pane=document.querySelector('.map-scroll');
   if(state.ui.tab!=='report' && pane.getBoundingClientRect().top<0)
     document.getElementById('mainCol').scrollIntoView({block:'start'});
+}
+function moveToRegion(r){
+  if(!Object.hasOwn(REGIONS,r)) return;
+  state.ui.region=r;state.ui.zoom=Math.min(0,state.ui.zoom||0);
+  if(modalOpen) closeModal();
+  save();render();
+  if(document.querySelector('.map-scroll').getBoundingClientRect().top<0) document.getElementById('mainCol').scrollIntoView({block:'start'});
+}
+function centerLand(id){
+  const l=LANDS[id]||FIRMS[id],g=REGIONS[l?.region];
+  if(g) centerMap((l.rect[0]-1+l.rect[2]/2)/g.cols,(l.rect[1]-1+l.rect[3]/2)/g.rows);
 }
 function syncViewport(){
   const frame=document.getElementById('view-window');
@@ -231,10 +242,19 @@ function bindEdgeSwipe(pane){
   pane.addEventListener('touchcancel',()=>{ last=null; });
 }
 // 缩放前后保持视野中心不动。
-function toggleZoom(){
+// 四档：-2 全图、-1 远看、0 标准、1 放大。全图的格子边长按窗口算，保证一眼看完。
+const ZOOMS={'-2':'far','-1':'mid','0':'','1':'zoom'};
+function fitMap(st){
+  const stage=document.querySelector('.map-stage'),pane=stage.parentElement;
+  stage.style.setProperty('--fit',Math.max(6,Math.min(pane.clientWidth/st.cols,pane.clientHeight/st.rows)).toFixed(2)+'px');
+  for(const [k,c] of Object.entries(ZOOMS)) if(c) stage.classList.toggle(c,Number(k)===Number(state.ui.zoom||0));
+}
+// 缩到看全整条街以后再缩，就退到全城图。
+function setZoom(z){
+  if(z<-2) return openCity();
   const pane=document.querySelector('.map-scroll');
   const x=(pane.scrollLeft+pane.clientWidth/2)/pane.scrollWidth,y=(pane.scrollTop+pane.clientHeight/2)/pane.scrollHeight;
-  state.ui.zoom=!state.ui.zoom;
+  state.ui.zoom=Math.max(-2,Math.min(1,z));
   render();
   centerMap(x,y);
 }
@@ -324,6 +344,31 @@ function handleCityAction(action,d){
     case 'calendar': openCalendar(d.day==null?state.day:Number(d.day));break;
     case 'until-date': closeModal();fastForward(false,Number(d.day));break;
     case 'city': openCity(d.street); break;
+    case 'region': moveToRegion(d.region); break;
+    case 'land': openLand(d.land); break;
+    case 'land-draft': openLand(d.land,d.product||landDraft.product,d.deal==null?landDraft.deal:Number(d.deal)); break;
+    case 'land-invest':
+      afterAction(()=>landPlan(d.land,landDraft.product,landDraft.deal)?.cost===Number(d.cost)&&investLand(d.land,landDraft.product,landDraft.deal),()=>{closeModal();toast(LANDS[d.land].name+'开始拆迁','ok');});
+      break;
+    case 'land-sale': afterAction(()=>setSale(d.land,d.mode),()=>openLand(d.land)); break;
+    case 'land-dump': afterAction(()=>dumpLot(d.land),()=>{openLand(d.land);toast(LANDS[d.land].estate+'整盘转手','ok');}); break;
+    case 'land-book': openLandBook(); break;
+    case 'land-works': openWorks(d.region); break;
+    case 'land-build-works': afterAction(()=>buildWorks(d.region),()=>openWorks(d.region)); break;
+    case 'firm': openFirm(d.firm); break;
+    case 'bid-draft': openFirm(d.firm,{[d.key]:Number(d.value)}); break;
+    case 'bid':{
+      if(bidDraft.id!==d.firm||bidCost(d.firm,bidDraft.stake,bidDraft.bid)!==Number(d.cost)) break;
+      let result=null;
+      afterAction(()=>result=placeBid(d.firm,bidDraft.stake,bidDraft.bid,!!bidDraft.kept),()=>showBid(d.firm,result));
+      break;
+    }
+    case 'buyout': afterAction(()=>buyout(d.firm),()=>openFirm(d.firm)); break;
+    case 'firm-up': afterAction(()=>upgradeFirm(d.firm,d.key),()=>openFirm(d.firm)); break;
+    case 'firm-stance': afterAction(()=>setStance(d.firm,d.key),()=>openFirm(d.firm)); break;
+    case 'firm-sell': afterAction(()=>sellFirm(d.firm),()=>openFirm(d.firm)); break;
+    case 'firm-book': openFirmBook(); break;
+    case 'pan-land': centerLand(d.land); break;
     case 'go-street': moveToStreet(d.street); break;
     case 'street-expansion': openExpansion(d.street||activeStreet());break;
     case 'focus-expansion': focusExpansion(d.street);break;
@@ -373,7 +418,7 @@ function handleCityAction(action,d){
     case 'pan-slot': centerSlot(d.slot);break;
     case 'exit': if(state.streets[d.street]) moveToStreet(d.street);else openCity(d.street);break;
     case 'focus-property': focusProperty(d.target);break;
-    case 'zoom': toggleZoom(); break;
+    case 'zoom-by': setZoom(Number(state.ui.zoom||0)+Number(d.step)); break;
     case 'story': openStory(d.chapter?Number(d.chapter):undefined); break;
     case 'story-talk': openStoryTalk(d.npc); break;
     case 'story-talked': afterAction(()=>finishTalk(d.npc),()=>openStory()); break;
@@ -545,6 +590,8 @@ document.addEventListener('keydown', function(e){
   else if(e.key.toLowerCase()==='r') openRenewals();
   else if(e.key.toLowerCase()==='g') openMasters();
   else if(e.key.toLowerCase()==='b') openOffice();
+  else if(e.key==='-') setZoom(Number(state.ui.zoom||0)-1);
+  else if(e.key==='='||e.key==='+') setZoom(Number(state.ui.zoom||0)+1);
   else if(e.code === 'Space'){
     e.preventDefault();
     if(state.paused) setSpeed(state.speed || 1); else setSpeed(0);
@@ -620,3 +667,5 @@ window.__xlb = {
   getCache: function(){ return renderCache ? Object.assign({}, renderCache) : null; },
   setPaused: function(p){ state.paused = !!p; render(); }
 };
+
+window.addEventListener('resize',()=>{ if(state&&document.querySelector('.map-stage')){ const r=activeRegion();fitMap(r?REGIONS[r]:streetLayout());syncViewport(); } });

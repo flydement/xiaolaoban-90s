@@ -319,18 +319,22 @@ function streetPanorama(){
 }
 // 城市总图：干道照各街的出口牌连线，江在南，铁路从东北穿城。
 function cityPlan(){
-  const at=id=>[Math.round(CITY_PINS[id][0]*3.6),Math.round(CITY_PINS[id][1]*2.24)+6];
-  const links=STREET_IDS.flatMap(id=>STREET_PLANS[id].exits.filter(([to])=>STREET_IDS.indexOf(to)>STREET_IDS.indexOf(id)).map(([to])=>{
-    const [x,y]=at(id),[u,v]=at(to);
-    return `M${x} ${y}H${Math.round((x+u)/2)}V${v}H${u}`;
-  })).join('');
-  const map=rect(0,0,360,224,'#cfcb8b')+
-    series(8,y=>series(13,x=>rect(x*29+2,y*28+1,25,24,(x+3*y)%4?'#ded7a3':'#b3bf7e')))+
-    '<path d="M-4 216Q90 198 170 214T370 206" stroke="#5f9ea6" stroke-width="30" fill="none"/>'+
-    '<path d="M-4 214Q90 196 170 212T370 204" stroke="#bee2cb" stroke-width="2" stroke-dasharray="14 8" fill="none"/>'+
-    '<path d="M150 -4Q250 30 370 18" stroke="#544439" stroke-width="6" fill="none"/><path d="M150 -4Q250 30 370 18" stroke="#e1ce9e" stroke-width="3" stroke-dasharray="3 2" fill="none"/>'+
+  const W=480,H=340,at=([x,y])=>[Math.round(x*W/100),Math.round(y*H/100)+4];
+  const bend=(p,q)=>{ const [x,y]=at(p),[u,v]=at(q);return `M${x} ${y}H${Math.round((x+u)/2)}V${v}H${u}`; };
+  const links=STREET_IDS.flatMap(id=>STREET_PLANS[id].exits.filter(([to])=>STREET_IDS.indexOf(to)>STREET_IDS.indexOf(id)).map(([to])=>bend(CITY_PINS[id],CITY_PINS[to]))).join('');
+  const lanes=bend(REGION_PINS.north,CITY_PINS.mill)+bend(CITY_PINS.wharf,REGION_PINS.east)+bend(CITY_PINS.station,REGION_PINS.zone);
+  const patch=(x,y,w,h,c,d)=>rect(x,y,w,h,c)+series(Math.floor(w/8),i=>rect(x+2+i*8,y+2,3,h-4,d));
+  const map=rect(0,0,W,H,'#cfcb8b')+
+    series(8,y=>series(12,x=>rect(8+x*29,62+y*25,25,21,(x+3*y)%4?'#ded7a3':'#b3bf7e')))+
+    patch(8,6,70,22,'#8fa552','#6f8c43')+patch(124,8,78,20,'#b4a950','#cdbb5f')+patch(10,32,52,18,'#a08250','#8a6c40')+patch(130,32,64,16,'#7f9c4c','#648840')+
+    series(9,i=>rect(366+i%3*38,96+Math.floor(i/3)*54,32,44,'#c9bd97')+rect(371+i%3*38,112+Math.floor(i/3)*54,22,13,['#c98a6a','#dccfae','#cfd8d8'][i%3])+rect(371+i%3*38,109+Math.floor(i/3)*54,22,3,['#a83a2e','#b5762b','#2f5f8f'][i%3])+rect(395+i%3*38,102+Math.floor(i/3)*54,3,23,'#a0573d'))+
+    '<path d="M-4 278Q120 258 230 276T484 264" stroke="#5f9ea6" stroke-width="30" fill="none"/>'+
+    '<path d="M-4 276Q120 256 230 274T484 262" stroke="#bee2cb" stroke-width="2" stroke-dasharray="14 8" fill="none"/>'+
+    patch(8,302,90,28,'#7f9c4c','#648840')+patch(110,300,60,30,'#94975f','#7f8f4f')+patch(268,304,86,26,'#b4a950','#cdbb5f')+patch(366,302,100,28,'#94975f','#7f8f4f')+
+    '<path d="M210 -4Q300 62 484 62" stroke="#544439" stroke-width="6" fill="none"/><path d="M210 -4Q300 62 484 62" stroke="#e1ce9e" stroke-width="3" stroke-dasharray="3 2" fill="none"/>'+
+    '<path d="'+lanes+'" stroke="#a78f60" stroke-width="7" fill="none" stroke-linejoin="round"/><path d="'+lanes+'" stroke="#ead9ad" stroke-width="4" fill="none" stroke-linejoin="round"/>'+
     '<path d="'+links+'" stroke="#b79f6d" stroke-width="10" fill="none" stroke-linejoin="round"/>'+
     '<path d="'+links+'" stroke="#fff0cc" stroke-width="7" fill="none" stroke-linejoin="round"/>'+
-    [[24,24],[106,36],[128,148],[236,40],[338,96],[222,150],[118,196],[330,150],[30,128],[250,86]].map(p=>tree(...p)).join('');
-  return pixelSVG(360,224,map,'town-plan');
+    [[112,24],[222,40],[28,150],[118,132],[246,140],[340,176],[118,210],[238,224],[346,92],[352,320],[180,322],[250,28]].map(p=>tree(...p)).join('');
+  return pixelSVG(W,H,map,'town-plan');
 }

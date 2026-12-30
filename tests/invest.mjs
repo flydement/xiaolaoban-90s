@@ -1,0 +1,109 @@
+import {test} from './harness.mjs';
+
+test(function maps(){
+  for(const r of REGION_IDS){
+    const g=REGIONS[r],isRoad=crossTiles(g.roads),used=new Set();
+    for(const l of landsOf(r)){
+      const [x,y,w,h]=l.rect;
+      assert(x>=1&&y>=1&&x+w-1<=g.cols&&y+h-1<=g.rows,l.name+' 出界');
+      for(let i=x;i<x+w;i++) for(let j=y;j<y+h;j++){ assert(!isRoad(i,j)&&!used.has(i+','+j),l.name+' 压路或重叠');used.add(i+','+j); }
+      assert(l.level>=g.level&&l.level<=10);
+    }
+    state=newState();state.ui.region=r;state.level=10;
+    assert(!/NaN|undefined/.test(regionPicture(r)+regionGridHTML()+regionHeadHTML()+regionNav(r)+regionTraffic()),r);
+  }
+  assert.equal(Object.keys(BIZ).length,50);
+});
+
+test(function property(){
+  state=newState();closeModal();state.cash=1e7;state.nextRandomDay=1e9;
+  const exp=state.cumProfit;
+  assert.equal(landPlan('shuiku','home',0).reason,'3 级开放');
+  assert(!investLand('shuiku','home',0));
+  state.level=6;
+  const p=landPlan('laoji','shops',0),cash=state.cash;
+  assert(investLand('laoji','shops',0)&&!investLand('laoji','shops',0));
+  assert.equal(state.cash,cash-p.cost);
+  // 钉子户：弹窗能随存档恢复，三种选择各有代价。
+  state.day+=20;tickLand();assert.equal(pendingEvent.id,'holdout');
+  state=normalizeState(JSON.parse(JSON.stringify(state)));closeModal();pendingEvent=null;restoreDecision();
+  assert.equal(pendingEvent.id,'holdout');
+  resolveEvent('around');assert(lotOf('laoji').cut&&lotOf('laoji').ask==null);closeModal();
+  state.day=lotOf('laoji').until;tickLand();assert.equal(pendingEvent.id,'opening');
+  resolveEvent('cheap');closeModal();
+  const lot=lotOf('laoji');assert(lot.mode==='cheap'&&lot.left===landUnits(LANDS.laoji,lot));
+  const rent=monthlySales('laoji',lot,'rent');assert(rent.sold===0&&rent.income>0);
+  assert(monthlySales('laoji',lot,'dear').sold<monthlySales('laoji',lot,'sell').sold);
+  assert(monthlySales('laoji',lot,'sell').sold<monthlySales('laoji',lot,'cheap').sold);
+  const same=normalizeState(JSON.parse(JSON.stringify(state)));assert.deepEqual(same.land,state.land);
+  const before=lotValue('laoji');assert(buildWorks('north'));assert(lotValue('laoji')>before);
+  let n=0;while(lot.stage==='open'&&n++<40){ const c=state.cash,was=lot.earned;landMonth();assert.equal(state.cash-c,lot.earned-was); }
+  assert(lot.stage==='sold'&&lot.left===0&&lot.earned>lot.paid,'顺势开发应有赚');
+  assert.equal(state.cumProfit,exp);
+  assert(houseIndex(480)>houseIndex(1500)&&houseIndex(2800)>houseIndex(1500));
+  // 选错产品、高点拿地、低谷甩卖：会亏。
+  state.day=480;state.level=10;assert(investLand('caiba','park',2));
+  const bad=lotOf('caiba');openLot('caiba',bad);state.day=1500;assert(dumpLot('caiba')&&bad.earned<bad.paid);
+  // 坏档
+  const raw=JSON.parse(JSON.stringify(state));raw.land={lots:{caiba:{stage:'open',product:'zzz'},nope:{},shuiku:{stage:'open',product:'home',deal:1,left:9999,mode:'x'}},works:{north:99}};
+  const fixed=normalizeState(raw).land;assert(!fixed.lots.caiba&&fixed.lots.shuiku.left<200&&fixed.lots.shuiku.mode==='sell'&&fixed.works.north===3);
+  delete raw.land;delete raw.firms;const old=normalizeState(raw);assert.equal(normalizeState({...raw,ui:{}}).ui.zoom,0,'旧存档按标准大小打开');assert.deepEqual([old.land,old.firms],[newLand(),newFirms()]);
+});
+
+test(function streetDeveloper(){
+  state=newState();closeModal();state.level=10;state.cash=1e7;state.nextRandomDay=1e9;state.nextSiteDay=1e9;
+  Object.assign(state.streets.wutong,{expanded:true,belt:true});
+  openVillage('wutong');const c=state.cash;
+  assert(pendingEvent.choices.some(x=>x.choice==='v2'));
+  resolveEvent('v2');closeModal();assert(state.cash<c&&state.streets.wutong.village.plan===2);
+  state=normalizeState(JSON.parse(JSON.stringify(state)));assert.equal(state.streets.wutong.village.plan,2);
+  state.day+=VILLAGE_DAYS[2];tickVillages();
+  assert.equal(lotOf('s-wutong').stage,'open');
+  state=normalizeState(JSON.parse(JSON.stringify(state)));closeModal();
+  assert(lotOf('s-wutong')&&monthlySales('s-wutong').income>0);
+  openLandBook();openLand('s-wutong');closeModal();
+});
+
+test(function firms(){
+  state=newState();closeModal();state.cash=1e8;state.day=600;
+  assert.equal(placeBid('canfactory',1,3),null);
+  state.level=10;
+  for(const id of Object.keys(FIRMS)) for(const r of Object.keys(RIVALS)) for(const day of [0,200,900,2500]){
+    const b=rivalBid(id,r,day);state.day=day;const [lo,hi]=rivalRange(id,r);assert(b>=lo&&b<=hi);assert.equal(b,rivalBid(id,r,day));
+  }
+  // 标价越高越容易中；没有哪一档在任何时候都稳赢或必输。
+  const wins=BIDS.map((_,i)=>{ let n=0;for(let q=0;q<40;q++) for(const id of Object.keys(FIRMS)) n+=bidScore(id,i,true)>=Math.max(...Object.keys(RIVALS).map(r=>rivalBid(id,r,q*90)));return n/360; });
+  assert(wins.every((w,i)=>!i||w>wins[i-1])&&wins[0]<.3&&wins[3]>.9&&wins[2]<1,wins.join());
+  state.day=600;
+  let cash=state.cash;const lose=placeBid('chips',1,0);
+  assert(!lose.win&&cash-state.cash<lose.cost*.01&&firmOf('chips').owner!=='me');
+  assert(!buyout('chips'));state.day+=180;assert(buyout('chips')&&firmOf('chips').stake===51);
+  const win=placeBid('textilemill',2,3,true);assert(win.win&&firmOf('textilemill').stake===100);
+  assert.equal(placeBid('soda',2,3),null,'外企不能全资');
+  // 买进当天转手一定亏。
+  for(const id of Object.keys(FIRMS)) for(const day of [100,1500,2900]){ state.day=day;
+    const f={owner:'me',stake:51,share:41,tech:FIRMS[id].kind==='foreign'?2:0,cap:0,stance:'steady'};
+    assert(firmValue(id,f)<bidCost(id,1,0),id+day); }
+  state.day=780;
+  const f=firmOf('textilemill'),was=firmProfit('textilemill').mine;
+  assert(upgradeFirm('textilemill','cap')&&firmProfit('textilemill').mine>was);
+  assert(setStance('textilemill','price')&&firmProfit('textilemill').mine<firmProfit('textilemill',{...f,stance:'steady'}).mine);
+  assert(shareDrift('textilemill')>shareDrift('textilemill',{...f,stance:'profit'}));
+  const sum=state.cumProfit;cash=state.cash;firmMonth();assert(state.cash>cash&&state.cash-cash===state.firms.last&&state.cumProfit===sum);
+  assert.deepEqual(normalizeState(JSON.parse(JSON.stringify(state))).firms,state.firms);
+  // 每件事每个选项都能结算、能读档恢复。
+  for(const key of Object.keys(FIRM_SCENES)) for(let i=0;i<3;i++){
+    assert(presentFirmScene('textilemill:'+key));
+    state=normalizeState(JSON.parse(JSON.stringify(state)));closeModal();pendingEvent=null;restoreDecision();assert.equal(pendingEvent.id,'firm');
+    resolveEvent('f'+i);closeModal();assert(controls(firmOf('textilemill'))&&!pendingEvent);
+  }
+  // 小股东不能拍板。
+  placeBid('cementplant',0,3,true);assert(!upgradeFirm('cementplant','cap')&&!setStance('cementplant','price'));
+  assert(sellFirm('cementplant')&&firmOf('cementplant').owner!=='me');
+  // 对手提前 30 天放话，最多拿四家。
+  state.firms=newFirms();closeModal();let warned=0;
+  for(let i=0;i<2000;i++){ state.day++;const w=state.firms.warn;tickFirms();if(!w&&state.firms.warn){ warned++;assert.equal(state.firms.warn.until-state.day,RIVAL_WARN); } }
+  assert(warned===RIVAL_HOLD&&Object.keys(state.firms.lots).length===RIVAL_HOLD);
+  for(const id of Object.keys(FIRMS)) openFirm(id);openFirmBook();closeModal();
+  console.log('PASS 三片新区、房产涨跌、竞标与企业经营');
+});

@@ -66,13 +66,17 @@ function doorHTML(door){
     <small class="${signal?'attention':''}">${signal||'来客 '+customers}<span>${rank?' · '+rank+'点':''}</span></small>
   </button>`;
 }
+function zoomHTML(){
+  const z=Number(state.ui.zoom||0);
+  return `<span class="map-zoom"><button class="btn tiny cream" data-action="zoom-by" data-step="-1" aria-label="${z<=-2?'打开全城图':'缩小地图'}">−</button><button class="btn tiny cream" data-action="zoom-by" data-step="1" aria-label="放大地图" ${z>=1?'disabled':''}>＋</button></span>`;
+}
 function mapHeadHTML(){
   const id=activeStreet(),st=streetLayout(id);
   const f=fameTierFor(streetFame());
   return `<div class="map-title-wrap"><h2>${st.name}<span class="count-pill">${streetShops().length}/${st.doors.length} 在营</span>${orderPillHTML(id)}</h2>
     <span class="map-sub">${st.area} · ${Object.keys(st.slots).length} 处地标 · ${f.name}</span></div>
     <div class="map-legend"><div class="today-box"><span>本街上日</span><b>${shortMoney(state.streets[id].todayRevenue)}</b></div>
-    <button class="btn tiny cream" data-action="zoom" aria-label="切换地图大小">${state.ui.zoom?'缩小':'放大'}</button>
+    ${zoomHTML()}
     <button class="btn tiny green office-open" data-action="office">总账房</button>
     <button class="btn tiny teal" data-action="renewals">翻新</button>
     <button class="btn tiny cream" data-action="next-vacancy">找空铺</button>
@@ -139,7 +143,9 @@ function workConfirm(slot,index){
     <div class="confirm-actions"><button class="btn green" data-action="do-work" data-slot="${slot}" data-index="${index}">确认共建</button>
     <button class="btn cream" data-action="open-building" data-building="${p.building}" data-slot="${slot}">返回</button></div>`);
 }
-const CITY_PINS={wutong:[18,76,'school'],station:[81,24,'rail'],mill:[18,24,'factory'],wharf:[75,79,'ferry'],plaza:[48,48,'office'],academy:[49,15,'college'],west:[48,81,'bank']};
+// 位置是占全城图的百分比；城区在中间偏左，外围是三片新区。
+const CITY_PINS={wutong:[16,67,'school'],station:[63,34,'rail'],mill:[16,34,'factory'],wharf:[59,68,'ferry'],plaza:[39,49,'office'],academy:[39,27,'college'],west:[39,70,'bank']};
+const REGION_PINS={north:[20,10],east:[45,92],zone:[87,52]};
 function openCity(id=activeStreet()){
   if(!Object.hasOwn(STREETS,id)) return;
   const street=streetLayout(id);
@@ -163,8 +169,8 @@ function openCity(id=activeStreet()){
     }).join('');
   }
   const projects=state.level>=9?'<button class="btn tiny" data-action="monument">世纪工程 ›</button>':'';
-  openModal(panelHead('城南交通图','共 '+STREET_IDS.length+' 街 · '+CITY_DOOR_COUNT+' 个门面 · 资金 '+money(state.cash))+
-    `<div class="city-sheet"><div class="city-map">${cityPlan()}${pins}</div>
+  openModal(panelHead('全城图','共 '+STREET_IDS.length+' 街 · 3 片新区 · '+CITY_DOOR_COUNT+' 个门面 · 资金 '+money(state.cash))+
+    `<div class="city-sheet"><div class="city-map">${cityPlan()}${pins}${REGION_IDS.map(r=>`<button data-action="region" data-region="${r}" class="city-pin region-pin" style="left:${REGION_PINS[r][0]}%;top:${REGION_PINS[r][1]}%;--tone:${REGIONS[r].color}"><b>${REGIONS[r].name}</b><small>${state.level<REGIONS[r].level?REGIONS[r].level+' 级':REGIONS[r].firm?'实业投资':'拆迁开发'}</small></button>`).join('')}</div>
     <div class="city-detail" style="--accent:${street.color}">
       <div class="edition">${street.area}　${Object.keys(street.slots).length} 处地标　${street.doors.length} 铺</div>
       <h3>${street.name}</h3><p>${street.intro}</p>
@@ -176,6 +182,8 @@ function openCity(id=activeStreet()){
     <div class="section-title">联营巴士 ${projects}</div>
     <div class="muted">两条营业街互送客流 60 天。双方流水各加 6%，对街每有一个行业再加 2%。同时只能开一条线。</div>
     <div class="modal-actions">${routes||'选择一条营业街，并在另一条街也开店，就能发车。'}</div>
+    <div class="section-title">城郊 · 拆迁开发与实业投资</div>
+    <div class="land-picks">${REGION_IDS.map(r=>`<button class="land-pick" data-action="region" data-region="${r}"><b>${REGIONS[r].name}</b><small>${REGIONS[r].intro}</small></button>`).join('')}</div>
     <button class="btn cream wide" data-action="changes">街区变迁录 · 七街 14 处地标 ›</button>
     <div class="section-title">街道账本</div>
     ${streetKeys().map(k=>`<button class="store-line" data-action="go-street" data-street="${k}"><b>${STREETS[k].name} ›</b><span>上日 ${shortMoney(state.streets[k].todayRevenue)}</span><span>上月利润 ${state.streets[k].lastProfit==null?'—':shortMoney(state.streets[k].lastProfit)}</span></button>`).join('')}`);

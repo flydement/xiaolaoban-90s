@@ -201,3 +201,41 @@ html,body{overscroll-behavior-x:none}
 .village-land{justify-content:flex-end;padding-bottom:6px;border-color:#f1dfae99;background:transparent}
 .village-land:hover{background:#ffe9a63d}
 .village-land span{border-bottom:1.5px solid var(--line)}
+
+/* 城郊房产 */
+.land-lot.ready{border-color:#ffe08a}
+.land-lot.locked{filter:saturate(.55)}
+.land-lot.open span{background:#f4c95d}
+.land-lot.build span{background:#f0b48a}
+.land-strip{flex:1 0 100%;display:flex;align-items:center;gap:4px 10px;flex-wrap:wrap;padding:7px 10px;border:2px solid var(--line);background:#fff4d2;font-size:13px}
+.land-strip b{font-size:16px}.land-strip em{font-style:normal;font-weight:800;color:#5a4a35}
+.land-strip em.up{color:#a32a17}.land-strip em.down{color:#285a77}
+.land-picks{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin-bottom:9px}
+.land-picks.two{grid-template-columns:repeat(2,minmax(0,1fr))}
+.land-pick{display:flex;flex-direction:column;gap:3px;text-align:left;padding:8px;border:2px solid #a98a5e;background:#fff8e6;color:var(--ink);cursor:pointer}
+.land-pick b{font-size:14px}.land-pick small{font-size:12px;line-height:1.45;color:#5a4a35}
+.land-pick.on{border-color:#1f5b4f;background:#dcebd2;box-shadow:inset 0 0 0 1px #1f5b4f}
+.index-chart{display:block;width:100%;height:92px;border:1.5px solid var(--line);background:#fffaf0}
+.index-ends{display:flex;justify-content:space-between;gap:8px;font-size:12px;color:#5a4a35;margin:4px 0 8px}
+@media(max-width:480px){.land-picks{grid-template-columns:1fr}.land-picks.two{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+.land-lot.rival span{background:#d9d2c4}
+/* 缩放：全图只留门面和地标名，远看留店名。 */
+.map-zoom{display:inline-flex;gap:3px}
+.map-zoom .btn{min-width:32px;font-size:16px;line-height:1;font-weight:900}
+.map-stage.far{--u:var(--fit);margin:auto}
+.map-stage.mid{--u:calc((var(--fit) + max(41px,calc(100cqw / var(--cols)))) / 2);margin:auto}
+.far .lot>small,.far .lot>b,.far .lot .lot-id,.far .district>span,.far .district small,.far .flow-gauge,.far .raw-land span,.far .raw-land small,.far .village-land span,.far .road-exit,
+.mid .lot>small,.mid .lot>b,.mid .flow-gauge,.mid .raw-land small,.mid .district small{display:none}
+.far .lot,.mid .lot{box-shadow:none}
+.far .lot{grid-template:minmax(0,1fr)/100%;border-width:1px}
+.mid .lot{grid-template:auto minmax(0,1fr)/100%}
+.mid .lot-id{font-size:9px;line-height:1.1}
+.far .district b,.far .raw-land b,.far .village-land b{font-size:9px;line-height:1.15;padding:0 2px;border-width:1px;letter-spacing:0}
+.far .raw-land,.far .village-land{margin:1px;border-width:1px;padding:0}
+
+.city-map .city-pin{width:18%}
+.city-map .region-pin{width:max-content}
+.city-map .region-pin b{background:var(--tone);color:#fff9df}
+.city-map .region-pin:hover b{background:var(--teal-dark)}
+@media(max-width:480px){.city-map .city-pin b{padding:1px 2px}.city-map .city-pin small{font-size:9px}}

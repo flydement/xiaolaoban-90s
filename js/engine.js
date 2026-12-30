@@ -71,7 +71,7 @@ function newState(){
     order:null,lastOrder:null,ordersDone:0,streetProjects:{},projectResults:{},
     candidates:makeCandidates(4),
     effects:[],flags:{},eventLog:[],monthly:[],
-    nextRandomDay:45,fameBuff:0,shady:newShady(),selectedShopId:null,
+    nextRandomDay:45,fameBuff:0,shady:newShady(),land:newLand(),firms:newFirms(),selectedShopId:null,
     closedCosts:0,ledgerVersion:1,ui:{tab:'home',street:FIRST_STREET,sound:false}
   };
 }
@@ -137,6 +137,8 @@ function normalizeState(s){
   s.streets=streets;
   s.awards=readAwards(s);
   s.story=readStory(s);
+  s.land=readLand(s.land,s);
+  s.firms=readFirms(s.firms,s);
   s.shady=readShady(s.shady,s);
   const l=s.link;
   s.link=l && STREET_IDS.includes(l.a) && STREET_IDS.includes(l.b) && streets[l.a] && streets[l.b] &&
@@ -152,7 +154,7 @@ function normalizeState(s){
   s.lastOrder=streets[s.lastOrder?.street]?readOrder(s.lastOrder,s.day,true):null;
   s.ordersDone=bounded(s.ordersDone,0,10000000);
   s.ui={tab:['home','npcs','talent','events','report','help'].includes(s.ui?.tab)?s.ui.tab:'home',
-    street:Object.hasOwn(streets,s.ui?.street)?s.ui.street:FIRST_STREET,sound:!!s.ui?.sound};
+    street:Object.hasOwn(streets,s.ui?.street)?s.ui.street:FIRST_STREET,region:Object.hasOwn(REGIONS,s.ui?.region||'')?s.ui.region:null,zoom:bounded(numberOr(s.ui?.zoom),-2,0),sound:!!s.ui?.sound};
   const contacts=newContacts();
   for(const id of Object.keys(contacts)){
     const npc=s.npcs?.[id];
@@ -562,7 +564,7 @@ function advanceDay(){
   if(!state.dayBooked) processDay();
   state.dayBooked = false;
   state.day++;
-  if(state.day % 30 === 0) settleMonth();
+  if(state.day % 30 === 0){ settleMonth();landMonth();firmMonth(); }
   state.effects=activeEffects();
   if(state.link?.until<=state.day){
     logEvent('联动','联营巴士本期结束，可重新选择两街。');
@@ -580,6 +582,8 @@ function advanceDay(){
   postLetters();
   tickStory();
   tickShady();
+  tickLand();
+  tickFirms();
   if(!modalOpen) maybeRandomEvent();
   checkLevel();
   save();
@@ -826,6 +830,12 @@ function resolveEvent(choice){
     settleStory(evt.scene,choice);
   } else if(evt.id==='site'){
     settleSite(evt.scene,choice);
+  } else if(evt.id==='holdout'){
+    settleHoldout(evt.scene,choice);
+  } else if(evt.id==='firm'){
+    settleFirmScene(evt.scene,choice);
+  } else if(evt.id==='opening'){
+    setSale(evt.scene,choice);
   } else if(evt.id==='village'){
     settleVillage(evt.scene,choice);
   }
@@ -847,6 +857,9 @@ function restoreDecision(){
     case 'fad': return presentFad(RANDOM_FADS[d.fad]);
     case 'site': if(presentSite(...String(d.scene).split(':'))) return;break;
     case 'site-done': if(presentSiteDone(...String(d.scene).split(':'))) return;break;
+    case 'holdout': if(presentHoldout(d.scene)) return;break;
+    case 'firm': if(presentFirmScene(d.scene)) return;break;
+    case 'opening': if(presentOpening(d.scene)) return;break;
     case 'village': if(presentVillage(d.scene)) return;break;
     case 'village-done': if(presentVillageDone(d.scene)) return;break;
     case 'story': if(presentStoryEnd(Number(d.scene))) return;break;

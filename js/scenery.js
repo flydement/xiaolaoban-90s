@@ -150,28 +150,10 @@ function crossTiles(roads){
   for(const [x,y,w,h] of roads) for(let j=y;j<y+h;j++) for(let i=x;i<x+w;i++) at.add(i+','+j);
   return (x,y)=>at.has(x+','+y);
 }
-function groundArt(id,phase,month,buildingAt,look=phase===3?2:0,year=1992){
-  const plan=STREET_PLANS[id],leaf=LEAF[seasonOf(month)],u=n=>(n-1)*CELL;
-  const layout=STREET_LAYOUTS[id][phase],open=new Set(Object.keys(layout.slots));
-  const box=(r,pad=0)=>[u(r[0])-pad,u(r[1])-pad,r[2]*CELL+2*pad,r[3]*CELL+2*pad];
-  let art=rect(0,0,plan.cols*CELL,plan.rows*CELL,'#b7a878');
-  plan.scenery.forEach(([kind,...r],i)=>{ art+=SCENERY[sceneKind(plan,kind,i,look)](...box(r),leaf,year); });
-  for(const slot of [...Object.keys(plan.blocks),...(open.has('W')?['W']:[])]){
-    const r=blockBounds(plan,slot);
-    if(!open.has(slot)){ art+=rawLand(...box(r),leaf);continue; }
-    art+=rect(...box(r),'#d8c79c')+series(r[3],j=>rect(u(r[0]),u(r[1]+j),r[2]*CELL,1,'#c7b487'));
-    const [x,y,...rows]=blockRows(plan,slot);
-    rows.forEach((row,j)=>row.split(' ').forEach((t,i)=>{
-      if(t==='.') art+=yardArt(u(x+i*2),u(y+j*2),buildingAt(slot),leaf,i+j);
-    }));
-  }
-  // 路面：先铺人行道，再铺路，最后画线。待建街坊旁的支路还是土路。
-  const isRoad=crossTiles(plan.roads);
-  const touches=(r,slot)=>{
-    const [x,y,w,h]=blockBounds(plan,slot);
-    return r[0]<=x+w && r[0]+r[2]>=x && r[1]<=y+h && r[1]+r[3]>=y;
-  };
-  const paved=r=>Math.min(r[2],r[3])>1 || [...open].some(slot=>touches(r,slot));
+// 路面、标线和行道树，街道图和城郊图共用。
+function roadArt(plan,paved,leaf,shade){
+  const u=n=>(n-1)*CELL,box=(r,pad=0)=>[u(r[0])-pad,u(r[1])-pad,r[2]*CELL+2*pad,r[3]*CELL+2*pad],isRoad=crossTiles(plan.roads);
+  let art='';
   for(const r of plan.roads) if(paved(r)) art+=rect(...box(r,1.5),'#efe1bd');
   for(const r of plan.roads) art+=rect(...box(r),paved(r)?'#666157':'#a78b5e');
   for(const r of plan.roads){
@@ -190,10 +172,34 @@ function groundArt(id,phase,month,buildingAt,look=phase===3?2:0,year=1992){
         art+=series(wide*4-1,k=>flat?rect(u(cx)+side,u(y)+3+k*4,6,2,'#f5ead0'):rect(u(x)+3+k*4,u(cy)+side,2,6,'#f5ead0'));
       }else if(wide>1 && i%4===1){
         const a=flat?[u(cx)+8,u(y)+13]:[u(x)+6,u(cy)+12],b=flat?[u(cx)+8,u(y+h)-1]:[u(x+w)-6,u(cy)+12];
-        art+=plainTree(...a,leaf,id===FIRST_STREET?.72:.55)+plainTree(...b,leaf,id===FIRST_STREET?.72:.55);
+        art+=plainTree(...a,leaf,shade)+plainTree(...b,leaf,shade);
       }
     }
   }
+  return art;
+}
+function groundArt(id,phase,month,buildingAt,look=phase===3?2:0,year=1992){
+  const plan=STREET_PLANS[id],leaf=LEAF[seasonOf(month)],u=n=>(n-1)*CELL;
+  const layout=STREET_LAYOUTS[id][phase],open=new Set(Object.keys(layout.slots));
+  const box=(r,pad=0)=>[u(r[0])-pad,u(r[1])-pad,r[2]*CELL+2*pad,r[3]*CELL+2*pad];
+  let art=rect(0,0,plan.cols*CELL,plan.rows*CELL,'#b7a878');
+  plan.scenery.forEach(([kind,...r],i)=>{ art+=SCENERY[sceneKind(plan,kind,i,look)](...box(r),leaf,year); });
+  for(const slot of [...Object.keys(plan.blocks),...(open.has('W')?['W']:[])]){
+    const r=blockBounds(plan,slot);
+    if(!open.has(slot)){ art+=rawLand(...box(r),leaf);continue; }
+    art+=rect(...box(r),'#d8c79c')+series(r[3],j=>rect(u(r[0]),u(r[1]+j),r[2]*CELL,1,'#c7b487'));
+    const [x,y,...rows]=blockRows(plan,slot);
+    rows.forEach((row,j)=>row.split(' ').forEach((t,i)=>{
+      if(t==='.') art+=yardArt(u(x+i*2),u(y+j*2),buildingAt(slot),leaf,i+j);
+    }));
+  }
+  // 路面：先铺人行道，再铺路，最后画线。待建街坊旁的支路还是土路。
+  const touches=(r,slot)=>{
+    const [x,y,w,h]=blockBounds(plan,slot);
+    return r[0]<=x+w && r[0]+r[2]>=x && r[1]<=y+h && r[1]+r[3]>=y;
+  };
+  const paved=r=>Math.min(r[2],r[3])>1 || [...open].some(slot=>touches(r,slot));
+  art+=roadArt(plan,paved,leaf,id===FIRST_STREET?.72:.55);
   return pixelSVG(plan.cols*CELL,plan.rows*CELL,art,'ground-art');
 }
 function groundSignature(){

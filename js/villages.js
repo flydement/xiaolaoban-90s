@@ -2,7 +2,7 @@
 
 /* 旧村改造：二期通车后，城边的平房可以拆迁，盖起小区，腾出的地开成临街铺面。
    未拆时只是街景；state.streets[id].village 记进度：wait 缓议、build 施工、done 落成。 */
-const VILLAGE_ASK=30, VILLAGE_WAIT=180, VILLAGE_DAYS=[120,75];
+const VILLAGE_ASK=30, VILLAGE_WAIT=180, VILLAGE_DAYS=[120,75,110];
 const VILLAGES={
   wutong:{name:'柳巷',estate:'柳巷新村',who:'landlord',
     line:'柳巷的平房下雨就漏，三十几户共用两个水龙头。钱阿婆的老姐妹住在巷底，托她来问：都说要拆，拆了住哪儿？',
@@ -19,6 +19,7 @@ const VILLAGES={
 };
 const villageOf=(id,street=state.streets[id])=>Object.hasOwn(VILLAGES,id)?street?.village:null;
 const villageCost=id=>round50(8000*Math.max(2,STREETS[id].level)**1.35*(1-favorRate('mayor',0,10)/100));
+const villageStake=id=>round50(landFee(LANDS['s-'+id])*2);
 // 地图上画成什么样：平房、工地，还是小区。
 function villageLook(id){ return villageOf(id)?.stage==='done'?2:villageOf(id)?.stage==='build'?1:0; }
 function villageBlock(id){
@@ -27,13 +28,13 @@ function villageBlock(id){
   return !st?'先入驻街道':v?.stage==='done'?'已落成':v?.stage==='build'?'施工中':!st.belt?'先完成本街二期扩建':'';
 }
 function startVillage(id,plan){
-  if(![0,1].includes(plan)||villageBlock(id)) return false;
-  const cost=plan?villageCost(id):0,v=VILLAGES[id];
+  if(![0,1,2].includes(plan)||villageBlock(id)) return false;
+  const cost=[0,villageCost(id),villageStake(id)][plan],v=VILLAGES[id];
   if(state.cash<cost) return false;
   state.cash-=cost;
   state.streets[id].village={stage:'build',plan,paid:cost,until:state.day+VILLAGE_DAYS[plan]};
-  const npc=state.npcs[v.who];npc.favor=Math.min(100,npc.favor+(plan?10:4));
-  logEvent('变迁',STREETS[id].name+v.name+'开始拆迁，'+VILLAGE_DAYS[plan]+' 天后建成'+v.estate+'。'+(plan?'你垫资先盖回迁楼，住户一户不少。':''));
+  const npc=state.npcs[v.who];npc.favor=Math.min(100,npc.favor+[4,10,2][plan]);
+  logEvent('变迁',STREETS[id].name+v.name+'开始拆迁，'+VILLAGE_DAYS[plan]+' 天后建成'+v.estate+'。'+['','你垫资先盖回迁楼，住户一户不少。','这回你自己当开发商，盖好了自己卖。'][plan]);
   return true;
 }
 function tickVillages(){
@@ -41,8 +42,9 @@ function tickVillages(){
     const v=villageOf(id);
     if(v?.stage!=='build'||state.day<v.until) continue;
     state.streets[id].village={stage:'done',plan:v.plan,paid:v.paid,day:state.day};
-    if(v.plan) siteThanks(id,'estate');
-    logEvent('变迁',STREETS[id].name+VILLAGES[id].estate+'落成，新开 '+VILLAGE_LAND[id].doors.length+' 间门面。'+VILLAGES[id].ends[v.plan]);
+    if(v.plan===1) siteThanks(id,'estate');
+    if(v.plan===2) openStreetEstate(id);
+    logEvent('变迁',STREETS[id].name+VILLAGES[id].estate+'落成，新开 '+VILLAGE_LAND[id].doors.length+' 间门面。'+VILLAGES[id].ends[v.plan%2]);
     if(!modalOpen) return presentVillageDone(id);
   }
   if(modalOpen||state.day<numberOr(state.nextSiteDay)) return;
@@ -51,13 +53,15 @@ function tickVillages(){
 }
 function presentVillage(id){
   if(villageBlock(id)) return false;
-  const v=VILLAGES[id],cost=villageCost(id),n=VILLAGE_LAND[id].doors.length,b=BUILDINGS.estate;
+  const v=VILLAGES[id],cost=villageCost(id),stake=villageStake(id),homes=LANDS['s-'+id],lot={product:'home',deal:0},n=VILLAGE_LAND[id].doors.length,b=BUILDINGS.estate;
   const gain='建成'+v.estate+'（基础客流 '+b.traffic+' 人/日），腾出的地新开 '+n+' 间铺面';
   state.streets[id].village={stage:'wait',until:state.day+VILLAGE_WAIT};
   presentEvent({id:'village',scene:id,icon:portrait(v.who),kicker:STREETS[id].name+' · 旧村改造 · '+PEOPLE[v.who].name,title:v.name+'拆不拆',body:v.line,choices:[
     {choice:'v0',label:'市里统一拆迁',note:'不花钱，工期 '+VILLAGE_DAYS[0]+' 天。'+gain+'。'},
     {choice:'v1',label:'我来垫资，先盖回迁楼（−'+money(cost)+'）',disabled:state.cash<cost,
       note:'工期 '+VILLAGE_DAYS[1]+' 天。'+gain+'；落成后全街流水 +10% 持续 '+SITE_THANKS+' 天。'+(state.cash<cost?'<br><b>资金不足</b>':'')},
+    {choice:'v2',label:'我来开发，自己卖房（−'+money(stake)+'）',disabled:state.cash<stake,
+      note:'工期 '+VILLAGE_DAYS[2]+' 天。'+gain+'；另有 '+landUnits(homes,lot)+' 套房子归你卖，按今天房价总值 '+money(Math.round(unitPrice('s-'+id,lot)*landUnits(homes,lot)))+'。'+(state.cash<stake?'<br><b>资金不足</b>':'')},
     {choice:'later',label:'先不拆',note:VILLAGE_WAIT+' 天后再议。想早点动工，随时点地图上的'+v.name+'。'}]});
   return true;
 }
@@ -68,13 +72,13 @@ function presentVillageDone(id){
   const v=villageOf(id);
   if(v?.stage!=='done') return false;
   const b=BUILDINGS.estate,info=VILLAGES[id];
-  presentEvent({id:'village-done',scene:id,icon:b.icon,kicker:STREETS[id].name+' · 落成',title:info.estate+'交房了',body:SCENES.estate+info.ends[v.plan],
+  presentEvent({id:'village-done',scene:id,icon:b.icon,kicker:STREETS[id].name+' · 落成',title:info.estate+'交房了',body:SCENES.estate+info.ends[v.plan%2]+(v.plan===2?'<br>楼盘已经开卖，在「房产账」里定价。':''),
     choices:[{choice:'go',label:'去看新铺面',note:'楼下新开 '+VILLAGE_LAND[id].doors.length+' 间门面，适合家具城、五金店这类添置家当的生意。'},{choice:'ok',label:'先忙手头的事'}]});
   return true;
 }
 function readVillage(old,id,st,day){
   if(!Object.hasOwn(VILLAGES,id)||!st.belt||!old) return null;
-  const plan=old.plan===1?1:0,paid=Math.max(0,numberOr(old.paid));
+  const plan=[1,2].includes(old.plan)?old.plan:0,paid=Math.max(0,numberOr(old.paid));
   switch(old.stage){
     case 'wait': return {stage:'wait',until:bounded(old.until,day,day+VILLAGE_WAIT)};
     case 'build': return {stage:'build',plan,paid,until:bounded(old.until,day,day+VILLAGE_DAYS[plan])};

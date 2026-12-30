@@ -186,13 +186,17 @@ function openGoalsNow(){
       <b>${state.level>=k?'✓ ':''}Lv.${k}　${lv.title}</b><p>${lv.unlock}</p>${k>state.level?goalRows(k,true):''}</section>`).join('')}
       <div class="modal-actions"><button class="btn" data-action="city">城市地图</button><button class="btn teal" data-action="monument">世纪工程</button></div>`);
 }
-function deskHTML(){
-  const id=activeStreet();
-  const streets=STREET_IDS.map(k=>{
+function streetTabs(id){
+  return STREET_IDS.map(k=>{
     const st=STREETS[k],open=state.streets[k];
     return `<button class="street-tab ${k===id?'here':''}" data-action="${open?'go-street':'city'}" data-street="${k}" style="--street:${st.color}">
       <b>${st.name}</b><small>${open?streetShops(k).length+'/'+streetLayout(k).doors.length+' 在营':state.level>=st.level?'可入驻':st.level+' 级'}</small></button>`;
   }).join('');
+}
+function deskHTML(){
+  if(activeRegion()) return `${regionNav(activeRegion())}<nav class="street-tabs" aria-label="选择街道">${streetTabs(null)}${regionTabs()}</nav>`;
+  const id=activeStreet();
+  const streets=streetTabs(id);
   let news='';
   const change=openSites().find(s=>s.id===id);
   if(change){
@@ -204,7 +208,7 @@ function deskHTML(){
   }
   const closing=contestDeadline();
   const deadline=closing?`<button class="due-banner" data-action="compare-street" data-street="${closing.id}">今天截稿 · ${STREETS[closing.id].name}${contestStatus(closing)} ›</button>`:'';
-  return `${mapNavigator()}${deadline}<nav class="street-tabs" aria-label="选择街道">${streets}</nav>${news?'<div class="bulletin">'+news+'</div>':''}`;
+  return `${mapNavigator()}${deadline}<nav class="street-tabs" aria-label="选择街道">${streets}${regionTabs()}</nav>${news?'<div class="bulletin">'+news+'</div>':''}`;
 }
 function tipHTML(){
   const stores=streetShops(),s=stores.find(s=>craftRank(s)===0);
@@ -240,7 +244,7 @@ function tabHomeHTML(){
   const next=STREET_IDS.find(k=>!state.streets[k] && STREETS[k].level<=state.level);
   const pending=pendingLetters(),p=pending.find(k=>state.mail[k].status==='active')||pending[0];
   const contest=streetContest();
-  return `${storyCardHTML()}${officeLink()}${shadyCardHTML()}${pagerFace()}
+  return `${storyCardHTML()}${officeLink()}${landLink()}${shadyCardHTML()}${pagerFace()}
     ${p?storyRow(p):''}
     <div class="action-grid shortcuts">
       <button class="btn cream" data-action="city">${counterIcon('city')}全城图</button>
@@ -263,7 +267,7 @@ function tabHomeHTML(){
     ${state.order?'':orderShortcut()}
     <div class="modal-actions"><button class="btn tiny teal" data-action="advance-week" ${!state.shops.length?'disabled':''}>快进 7 天</button>
     <button class="btn tiny cream" data-action="advance-month" ${!state.shops.length?'disabled':''}>到下月</button><button class="btn tiny cream" data-action="calendar">看挂历</button>
-    <button class="btn tiny cream landscape-zoom" data-action="zoom">${state.ui.zoom?'缩小':'放大'}地图</button></div>
+    <span class="landscape-zoom">${zoomHTML()}</span></div>
     <div class="modal-note">遇重大事件或委托最后期限停下。按周快进也会等新传呼。</div>
     ${state.cash<2000 && !state.shops.length?'<button class="btn green wide" data-action="relief">街坊互助 · 补足开店本钱</button>':''}`;
 }
@@ -280,7 +284,7 @@ function tabReportHTMLNow(){
       <div class="sum-cell"><span>在营店铺</span><b>${state.shops.length} / ${Object.keys(state.streets).reduce((sum,id)=>sum+streetLayout(id).doors.length,0)}</b></div>
     </div>
     <div class="receipt">本月已收 <b>${money(state.monthRevenue)}</b><br>固定费用和已记进货 <b>${money(costs)}</b></div>
-    ${officeLink()}${profitChartHTML()}
+    ${officeLink()}${landLink()}${profitChartHTML()}
     ${masterLink()}<h4>按街查看 · 本月已收 / 上月利润</h4>
     ${streetKeys().map(k=>`<button class="store-line" data-action="go-street" data-street="${k}"><b>${STREETS[k].name}</b><span>${shortMoney(state.streets[k].monthRevenue)} / ${state.streets[k].lastProfit==null?'—':shortMoney(state.streets[k].lastProfit)} ›</span></button>`).join('')}
     ${ledgerHTML()}
@@ -304,6 +308,9 @@ function tabHelpHTML(){
       <li>每店专线 12 点，两条各 6 级，开业当天就能连升。3、4 级需对应硬装或设备达到 1、2 级，4 级起需满员，5 级起需专业岗位。两条线都能带客，每条给本街搭档 +12%，收到的加成最多 +24%。双 6 级专线月费八折，撤回一级返还 35%。</li>
       <li>店面页可定价，硬装、设备各 5 级。前店与后场各选 1 件行业改装，随硬装、设备在 1、3、5 级升档，买过可以免费换回。</li>
       <li>梧桐街、站前街、沿江路、职校南街边上有成片平房。二期扩建通车后可以拆迁：平房盖成小区，腾出的地开成临街铺面。点地图上的旧村就能拿主意，不想拆也可以一直留着。</li>
+      <li>街道栏里还有北郊乡和江东滩。那里的村子可以投资拆迁：选盖住宅、商业街还是工业园，再选怎么补偿村民，建成后按月卖房回款，或者留着收租。房价 1993 年冲高、1996 年见底、1998 年以后一路上涨，低点拿地、高点卖房最划算。</li>
+      <li>街道栏最后一格是城南开发区，九家企业公开招股。国企、民营、外企各有脾气，国资公司、外资和瑞丰实业会同场抬价。控股以后可以扩产、技改、定路线，跟对手抢份额；每月按股份分红，也能高位转让。</li>
+      <li>地图上方的 − ＋ （键盘 + −）可以放大缩小。缩到整条街都在眼前以后再点一次 −，就是全城图。</li>
       <li>行当会过时。1998 年起新行当陆续上市，录像厅、卡带铺、街机厅、传呼台等老行当先走下坡，到年份的元旦从街上收场。可以在店里或总账房提前转型，保留硬装、设备、员工和 4 级以内的专线；收场那天也能不花钱只换招牌，但设备和专线要从头来。</li>
       <li>「总账房」在地图顶上，经营页和账本里也有入口。一键升级硬装设备和专线、装改装件、招人培训、买铺，也能一键换装、一键开店。先留出月底要付的钱，再按你选的预算办。</li>
       <li>地图点「翻新」或直接进店、点固定建筑。1992 至 2000 年每年上新，每栋每年首次翻新七五折。店铺与紧邻建筑外观同款可多收 4%，原装不参与。可逐栋翻新，也可在翻新册按组施工。</li>

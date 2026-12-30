@@ -122,7 +122,7 @@ function openStreet(id){
 }
 function selectStreet(id){
   if(!state.streets[id] || !STREET_IDS.includes(id)) return false;
-  state.ui.street=id;
+  state.ui.street=id;state.ui.region=null;
   if(!streetShops(id).some(s=>s.id===state.selectedShopId)) state.selectedShopId=streetShops(id)[0]?.id||null;
   return true;
 }

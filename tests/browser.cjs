@@ -259,13 +259,13 @@ async function run(){
     await inside('staff-street');
     assert.equal(await page.evaluate(()=>streetShops().reduce((n,s)=>n+s.staff.length,0)),expectedStaff);
     await page.click('[data-tab=home]');
-    await act('zoom');
+    await click('.map-zoom [data-step="1"]');
     assert(await page.locator('.map-stage.zoom').count());
     assert(await page.evaluate(()=>{
       const p=document.querySelector('.map-scroll');
       return p.scrollWidth>p.clientWidth && p.scrollHeight>p.clientHeight;
     }));
-    await act('zoom');
+    await click('.map-zoom [data-step="-1"]');
     // 视口检查互不依赖，带着同一份存档分到三个页面里同时做。
     const fixture=await page.evaluate(()=>{save();return localStorage.getItem(SAVE_KEY);});
     await Promise.all([[[1440,900],[960,720],[667,375]],[[1280,720],[844,390],[360,740]],[[768,1024],[390,844],[320,640]]]
@@ -304,7 +304,7 @@ async function touchRun(browser,errors){
   await page.goto(url);
   await dialog('tour');
   assert(await page.evaluate(()=>navigator.maxTouchPoints>0));
-  await tap('#mapHead [data-action=zoom]');
+  await tap('#mapHead .map-zoom [data-step="1"]');
   await tap('#mapGrid [data-door=wharf-19]');
   assert(await page.evaluate(()=>{
     const pane=document.querySelector('.map-scroll');
