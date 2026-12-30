@@ -204,7 +204,8 @@ function recordPublic(st,step,building){
   const book=step.kind==='facility'?st.facilities:st.works,old=book[step.slot];
   book[step.slot]={building,level:step.level,paid:(old?.paid||0)+step.cost,...(step.kind==='work'?{index:step.index}:{})};
 }
-function publicPlan(o){
+function publicPlan(o){ return frozen(()=>publicPlanNow(o)); }
+function publicPlanNow(o){
   const budget=officeBudget(o.share),real=state.streets,cash=state.cash,ids=o.scope==='city'?streetKeys():[activeStreet()];
   const picks=Object.fromEntries(ids.map(id=>[id,[]])),before={},rows=[];
   let room=budget;
@@ -226,21 +227,21 @@ function publicPlan(o){
       }
       if(!best) break;
       room-=best.cost;picks[best.id].push(best);
-      recordPublic(state.streets[best.id],best,slotBuilding(best.id,best.slot));
+      recordPublic(state.streets[best.id],best,slotBuilding(best.id,best.slot));forgetBuildings();
       from.steps=from.next();
     }
     for(const id of ids){
       if(!picks[id].length) continue;
       const after=publicProfit(id),now=state.streets[id];
-      state.streets[id]=real[id];
+      state.streets[id]=real[id];forgetBuildings();
       const gain=after-publicProfit(id);
-      state.streets[id]=now;
+      state.streets[id]=now;forgetBuildings();
       const spots=[...new Set(picks[id].map(s=>s.slot))],lvs=kind=>picks[id].filter(s=>s.kind===kind).length;
       const detail=spots.slice(0,3).map(slot=>buildingName(id,slot)).join('、')+(spots.length>3?'等 '+spots.length+' 处':'')+' · '+
         [lvs('facility')?'设施共升 '+lvs('facility')+' 级':'',lvs('work')?'共建共升 '+lvs('work')+' 级':''].filter(Boolean).join('，');
       rows.push({id,steps:picks[id],name:STREETS[id].name,cost:picks[id].reduce((n,s)=>n+s.cost,0),gain,detail});
     }
-  }finally{ state.streets=real;state.cash=cash; }
+  }finally{ state.streets=real;state.cash=cash;forgetBuildings(); }
   return {...officeTotals(budget,rows,rows.reduce((n,r)=>n+r.steps.length,0)),moving:ids.reduce((n,id)=>n+Object.keys(streetLayout(id).slots).filter(s=>siteMoving(id,s)).length,0)};
 }
 function officePlan(o=office){ return o.view==='public'?publicPlan(o):o.view==='renew'?renewPlan(o):o.view==='dress'?dressPlan(o):o.view==='open'?openPlan(o):growPlan(o); }

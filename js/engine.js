@@ -37,6 +37,10 @@ function frozen(fn){
   frozenCache = new Map();
   try{ return fn(); } finally{ frozenCache = null; }
 }
+// 试算途中只动了建筑：店铺之间的关系留着，其余重算。
+function forgetBuildings(){
+  for(const key of frozenCache?.keys()||[]) if(!/^(index$|doors$|far:|net:|pair:|clients:|lovers:)/.test(key)) frozenCache.delete(key);
+}
 function memo(key,fn){
   if(!frozenCache) return fn();
   if(frozenCache.has(key)) return frozenCache.get(key);
@@ -347,18 +351,18 @@ function adjacencyBonus(shop,buildings){
 function totalFootTraffic(id=activeStreet(),day=state.day){
   return 150+Object.keys(streetLayout(id).slots).reduce((n,slot)=>n+dailyTraffic(id,slot,day),0);
 }
-function envIndex(shop, buildings=shopBuildings(shop), day=state.day,looks){
-  const b=bizOf(shop),id=shopStreet(shop);
+// 街上各处来的人有多少会进这个行当。同街同行的店当天是同一个数。
+function drawOf(b,id,day,buildings,looks){
   let total=0;
-  const count=()=>Object.keys(streetLayout(id).slots).map(slot=>{
+  for(const slot of Object.keys(streetLayout(id).slots)){
     const key=slotBuilding(id,slot,buildings);
-    return key?[key,dailyTraffic(id,slot,day,buildings,looks),BUILDINGS[key].consume]:null;
-  }).filter(Boolean);
-  // 街上各处当天来多少人，全街的店共用一份。
-  const usual=buildings===streetBuildings(id)&&(!looks||looks===state.streets[id]?.looks);
-  for(const [key,people,consume] of usual?memo('crowd:'+id+day,count):count()) if(b.adapt[key]) total+=people*b.adapt[key]*consume;
+    if(b.adapt[key]) total+=dailyTraffic(id,slot,day,buildings,looks)*b.adapt[key]*BUILDINGS[key].consume;
+  }
+  return total;
+}
+function envIndex(shop, buildings=shopBuildings(shop), day=state.day,looks,draw=drawOf(bizOf(shop),shopStreet(shop),day,buildings,looks)){
   // 同类客群有交叉，防止叠加六个来源时流水失控。
-  const weighted=total/1000;
+  const weighted=draw/1000;
   return Math.max(.15,Math.min(weighted,1.65+Math.max(0,weighted-1.65)*.45)+adjacencyBonus(shop,buildings));
 }
 function activeEffects(day=state.day){
@@ -406,7 +410,7 @@ function quoteContext(shop,buildings=shopBuildings(shop),shops=state.shops,looks
   const price=priceInfo(shop);
   const base=b.traffic*b.conv*b.price*pros*(1+fame)*HARD[shop.hard].price*(1+EQUIP[shop.equip].conv)*
     si.f*(b.special && si.specialOk?1.1:1)*price.price*price.count;
-  return {id,b,buildings,shops,network,fame,social,price,base,fit:fitModifiers(shop),looks,match:matchingFacade(shop,buildings,looks)?4:0};
+  return {id,b,buildings,shops,network,fame,social,price,base,fit:fitModifiers(shop),looks,...sharedDays(shop,id,buildings,looks),match:matchingFacade(shop,buildings,looks)?4:0};
 }
 // 只有看日子的专线才逐天重算，其余的整月一个数。
 const DATED_ROUTES=new Set(['school','office','transit','tour','weekend','summer','winter','retro','digital']);
@@ -414,18 +418,28 @@ function craftRate(shop,day,ctx){
   ctx.routes||=[0,1].filter(i=>shop.tracks?.[i]).map(i=>DATED_ROUTES.has(RECIPES[shop.bizId][i].mode.split(':')[0])?{i}:{rate:routeInfo(shop,i,ctx.buildings,ctx.shops,day).rate});
   return ctx.routes.reduce((n,r)=>n+(r.rate??routeInfo(shop,r.i,ctx.buildings,ctx.shops,day).rate),0);
 }
-// 一天里跟硬装、设备、员工无关的那部分行情。批量试算时每家店每天只算一次。
-function dayFactors(shop,day,id,buildings,looks){
-  const count=()=>({env:envIndex(shop,buildings,day,looks),work:workRate(shop,day,buildings),link:linkRate(id,day),transit:transitRate(id),
-    season:seasonRate(shop,day),event:eventMult(shop,day),order:orderRate(id),story:storySector(bizOf(shop).sector)});
-  if(!frozenCache||buildings!==streetBuildings(id)||looks&&looks!==state.streets[id]?.looks) return count();
-  const days=memo('days:'+shop.doorId+':'+shop.bizId+':'+shop.id,()=>new Map());
-  if(!days.has(day)) days.set(day,count());
-  return days.get(day);
+// 一天里跟硬装、设备、员工无关的那部分行情。批量试算时同街同行的店共用一份，自家的紧邻加成和突发事另算。
+function dayFactors(shop,day,{id,b,buildings,looks,days,trade}){
+  const known=days?.[day-state.day];
+  if(known) return known;
+  let f=trade?.[day-state.day];
+  if(!f){
+    f={draw:drawOf(b,id,day,buildings,looks),work:workRate(shop,day,buildings),link:linkRate(id,day),transit:transitRate(id),
+      season:seasonRate(shop,day),order:orderRate(id),story:storySector(b.sector)};
+    if(trade) trade[day-state.day]=f;
+  }
+  f={...f,env:envIndex(shop,buildings,day,looks,f.draw),event:eventMult(shop,day)};
+  if(days) days[day-state.day]=f;
+  return f;
+}
+// 批量试算时的共用账页：同一家店一页，同街同行一页，按离今天几天排。
+function sharedDays(shop,id,buildings,looks){
+  if(!frozenCache||buildings!==streetBuildings(id)||looks&&looks!==state.streets[id]?.looks) return {};
+  return {days:memo('days:'+shop.doorId+':'+shop.bizId+':'+shop.id,()=>({})),trade:memo('trade:'+id+':'+shop.bizId,()=>({}))};
 }
 function dayQuote(shop,day=state.day,ctx=quoteContext(shop),advert=1){
   const {id,buildings,shops,network,social,base}=ctx;
-  const {env,work,link,transit,season,event,order,story}=dayFactors(shop,day,id,buildings,ctx.looks);
+  const {env,work,link,transit,season,event,order,story}=dayFactors(shop,day,ctx);
   const craft=craftRate(shop,day,ctx);
   const era=eraRate(shop,day);
   const fit=fitSales(shop,day,ctx,advert),facade=facadeRate(storeStyle(shop),day);

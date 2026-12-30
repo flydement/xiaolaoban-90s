@@ -8,7 +8,7 @@ function activeStreet(){ return state.ui.street||FIRST_STREET; }
 function streetKeys(){ return STREET_IDS.filter(id=>state.streets[id]); }
 function shopStreet(s){ return DOOR_INDEX[s.doorId].street; }
 function shopLabel(s){ return STREETS[shopStreet(s)].name+doorById(s.doorId).name+'·'+bizOf(s).name; }
-function streetShops(id=activeStreet(),shops=state.shops){ return shops.filter(s=>shopStreet(s)===id); }
+function streetShops(id=activeStreet(),shops=state.shops){ return frozenCache&&shops===state.shops?[...(shopIndex().local[id]||[])]:shops.filter(s=>shopStreet(s)===id); }
 // 每条街四个阶段：入驻、一期、二期、三期；旧村改造和三期互不相干，谁先谁后都行。
 // 序号：0 入驻，1 一期，2 二期，3 二期+旧村，4 三期，5 三期+旧村；四到六期接着排 6–11，单数带旧村。
 const STREET_LAYOUTS=Object.fromEntries(STREET_IDS.map(id=>{
