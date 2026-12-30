@@ -348,24 +348,27 @@ function areaAdvice(area,mode=adviceMode){
   const ready=Object.fromEntries(Object.entries(state.areas.plots).filter(([k])=>PLOTS[k].region===area).map(([k,o])=>[k,{...o,until:0}]));
   const income=plots=>areaIncome(area,plots,state.day,1),lot=type=>({type,lv:1,until:0,paid:0,earned:0});
   const types=Object.values(VENUES).filter(w=>w.area===area&&w.level<=state.level),empty=new Set(plotsOf(area).filter(p=>!lotLocked(p)&&!plotOf(p.id)).map(p=>p.id));
+  // 同一种最多两处，电视塔一座，已经盖好的也算；能盖的种类还少时放宽到四处，剩下的地留给以后解锁的。
+  const built={},most=w=>w.id==='skytower'?1:types.length>7?2:4;
+  for(const o of Object.values(ready)) built[o.type]=(built[o.type]||0)+1;
   const base=income(ready),picked={},score=(gain,cost)=>mode==='fast'?gain/cost:gain;
   let plots={...ready},now=base,room=Math.floor(state.cash/2);
   while(empty.size){
     let best=null;
     for(const id of empty) for(const w of types){
-      if(w.cost>room) continue;
+      if(w.cost>room||(built[w.id]||0)>=most(w)) continue;
       const gain=income({...plots,[id]:lot(w.id)})-now;
       // 三年回不了本的不推荐。
       if(gain*36<w.cost) continue;
       if(!best||score(gain,w.cost)>score(best.gain,best.w.cost)) best={id,w,gain};
     }
     if(!best) break;
-    empty.delete(best.id);picked[best.id]=best.w;room-=best.w.cost;now+=best.gain;plots={...plots,[best.id]:lot(best.w.id)};
+    empty.delete(best.id);picked[best.id]=best.w;built[best.w.id]=(built[best.w.id]||0)+1;room-=best.w.cost;now+=best.gain;plots={...plots,[best.id]:lot(best.w.id)};
   }
   if(mode==='rich') for(const id of Object.keys(picked)) for(const w of types){
-    if(w===picked[id]||w.cost>room+picked[id].cost) continue;
+    if(w===picked[id]||w.cost>room+picked[id].cost||(built[w.id]||0)>=most(w)) continue;
     const next={...plots,[id]:lot(w.id)},sum=income(next);
-    if(sum>now){ room+=picked[id].cost-w.cost;picked[id]=w;plots=next;now=sum; }
+    if(sum>now){ room+=picked[id].cost-w.cost;built[picked[id].id]--;built[w.id]=(built[w.id]||0)+1;picked[id]=w;plots=next;now=sum; }
   }
   const had=new Set(areaSets(area,ready).map(s=>s[0]));
   const rows=Object.entries(picked).map(([id,w])=>({id,w,cost:w.cost,gain:plotIncome(id,plots,state.day,1),parts:plotParts(id,plots),days:buildPlan(id,w.id).days})).sort((a,b)=>b.gain-a.gain);
@@ -382,7 +385,7 @@ function openAdvice(area,mode=adviceMode){
   const g=REGIONS[area],p=areaAdvice(area,mode);
   openModal(panelHead(g.name+' · 建筑推荐','资金 '+money(state.cash)+' · 最多动用一半')+
     `<div class="land-picks two">${Object.entries(ADVICE).map(([k,x])=>`<button class="land-pick ${mode===k?'on':''}" aria-pressed="${mode===k}" data-action="area-advice" data-area="${area}" data-key="${k}"><b>${x[0]}</b><small>${x[1]}</small></button>`).join('')}</div>
-    <div class="info-banner">${p.rows.length?`推荐盖 ${p.rows.length} 处，全部开张后每月约多 <b>${money(p.gain)}</b>，约 ${Math.max(1,Math.ceil(p.cost/p.gain))} 个月回本。${p.sets.length?'凑成'+p.sets.map(s=>'「'+s[0]+'」全区 +'+s[2]+'%').join('、')+'。':''}${p.left?'还有 '+p.left+' 块空地，等资金或等级够了再看。':''}`:
+    <div class="info-banner">${p.rows.length?`推荐盖 ${p.rows.length} 处，全部开张后每月约多 <b>${money(p.gain)}</b>，约 ${Math.max(1,Math.ceil(p.cost/p.gain))} 个月回本。${p.sets.length?'凑成'+p.sets.map(s=>'「'+s[0]+'」全区 +'+s[2]+'%').join('、')+'。':''}${p.left?'还有 '+p.left+' 块空地，等资金或等级够了、能盖别的种类时再看，免得都盖成一样的。':''}`:
       plotsOf(area).some(x=>!lotLocked(x)&&!plotOf(x.id))?'现在的资金和等级，没有三年内能回本的。攒一攒再来。':'空地都盖满了。可以扩建已有的，或者开发下一期。'}</div>
     ${p.rows.length?`<button class="btn green wide" data-action="advice-build" data-area="${area}" data-key="${mode}" data-cost="${p.cost}">照推荐全盖 · ${money(p.cost)}</button>`:''}
     ${p.rows.map(r=>`<div class="shelf-row work-row"><span><b>${PLOTS[r.id].name} → ${r.w.icon} ${r.w.name}</b><small>${[SPOTS[PLOTS[r.id].spot]+' · 每月约 +'+money(r.gain)+' · '+r.days+' 天建成',partText(r.parts)].filter(Boolean).join('<br>')}</small></span>

@@ -11,7 +11,7 @@ const OFFICE_SHARES=[[.25,'稳着来'],[.5,'拿一半'],[.85,'放手干']];
 const OFFICE_KINDS={base:'硬装设备',route:'专线',fit:'改装件',staff:'招人培训',door:'买下铺面'};
 const PUBLIC_KINDS={facility:'设施升级',work:'街坊共建'};
 const DOOR_LEVEL={small:2,medium:3,large:5},OPEN_LEVEL={small:1,medium:2,large:4};
-const newOffice=()=>({view:'grow',scope:'city',share:.5,full:false,skip:[],style:null,group:'all'});
+const newOffice=()=>({view:'grow',scope:'city',share:.5,full:false,rich:false,skip:[],style:null,group:'all'});
 let office=newOffice();
 
 function pendingBills(){ return state.closedCosts+state.shops.reduce((sum,s)=>sum+monthlyFixed(s)+s.monthStock,0); }
@@ -150,9 +150,16 @@ function dressPlan(o){
   return {...officeTotals(budget,rows,picked.length),style,total,left:Math.max(0,total-OFFICE_BATCH)};
 }
 
-/* 开新店：空铺逐个试算全部已解锁业态，挑月利最高的。前面选中的店会先摆进街里，后面的同业分流才算得准。
+/* 开新店有两种挑法。配合周边（默认）：先看隔壁是学校、车站还是医院，挑合它客人的行当；同一行当在本街每多一家，
+   下一家就更靠后，大店小店、各行各业都有。利润优先：只挑月利最高的。
+   空铺逐个试算全部已解锁业态。前面选中的店会先摆进街里，后面的同业分流才算得准。
    成人场所有临检风险，不替老板做主。 */
 // 一条街同一行当代办到多少家为止，连同已经开着的一起数：世纪大厦一座，别的整栋行当两家，小铺中铺不限。
+const OPEN_PICKS={match:['配合周边','隔壁是什么就开什么，行当错开'],rich:['利润优先','只挑月利最高的，容易扎堆']};
+function openScore(door,b,profit,same){
+  const near=b.adapt[adjacentBuildingId(door.id)]||.7;
+  return near*near*Math.max(0,profit)**.6/(1+same)**1.5;
+}
 const tradeCap=b=>b.id==='tower'?1:b.size==='large'?2:Infinity;
 function openPlan(o){
   const budget=officeBudget(o.share),real=state.shops,rows=[];
@@ -164,15 +171,17 @@ function openPlan(o){
   const spare=(street,b)=>(tally[key(street,b.id)]||0)<tradeCap(b);
   try{
     state.shops=[...real];
+    const score=(door,x)=>o.rich||x.plan.profit<=0?x.plan.profit:openScore(door,x.b,x.plan.profit,tally[key(door.street,x.b.id)]||0);
+    const pays=x=>x.plan.profit>0&&x.b.build*30/x.plan.profit<=OFFICE_PAYBACK;
     for(const door of doors){
       if(rows.length>=OFFICE_BATCH) break;
       seen++;
       const best=frozen(()=>tradePool().filter(b=>!aging(b.id)&&b.size===door.size&&b.build<=room&&!businessLock(b)&&spare(door.street,b))
-        .map(b=>({b,plan:businessPlan(door,b)})).reduce((a,x)=>!a||x.plan.profit>a.plan.profit?x:a,null));
-      if(!best||best.plan.profit<=0||best.b.build*30/best.plan.profit>OFFICE_PAYBACK) continue;
+        .map(b=>({b,plan:businessPlan(door,b)})).filter(pays).map(x=>({...x,score:score(door,x)})).reduce((a,x)=>!a||x.score>a.score?x:a,null));
+      if(!best) continue;
       room-=best.b.build;count(door.street,best.b.id);
       state.shops.push({...best.plan.shop,id:-1-rows.length});
-      rows.push({door,b:best.b,cost:best.b.build,gain:best.plan.profit,name:STREETS[door.street].name+door.name,detail:'开'+best.b.name});
+      rows.push({door,b:best.b,cost:best.b.build,gain:best.plan.profit,name:STREETS[door.street].name+door.name,detail:'开'+best.b.name+(best.b.adapt[adjacentBuildingId(door.id)]>=1?' · 合'+BUILDINGS[adjacentBuildingId(door.id)].name+'的客人':'')});
     }
   }finally{ state.shops=real; }
   return {...officeTotals(budget,rows,rows.length),total:doors.length,left:doors.length-seen};
@@ -186,8 +195,8 @@ function renewPlan(o){ return frozen(()=>{
     .sort((a,b)=>b.gain-a.gain).slice(0,OFFICE_BATCH).filter(r=>r.cost<=room&&((room-=r.cost),true));
   return {...officeTotals(budget,rows,rows.length),total:all.length,left:Math.max(0,all.length-OFFICE_BATCH)};
 }); }
-/* 固定建筑：设施 0→3 级、共建 0→3 级。先按“能给本街添几个百分点流水”排先后，
-   选完再把整条街按升级后的样子试算一遍，得出真正的月利变化。共建二选一时挑添得多的那项。 */
+/* 固定建筑：设施 0→3 级、共建两项各 0→3 级。先按“能给本街添几个百分点流水”排先后，
+   选完再把整条街按升级后的样子试算一遍，得出真正的月利变化。 */
 const WORK_GUESS={workday:3.6,weekend:4.3,fair:3.6,summer:3.7,regular:2,safe:1,supply:1.5,rent:1};
 function publicSteps(id,slot,skip,take,share){
   const list=[],flow=take.flow[slot]/take.total*100*.6;
@@ -196,10 +205,8 @@ function publicSteps(id,slot,skip,take,share){
     if(p&&(!p.reason||p.reason==='资金不足')) list.push({id,slot,kind:'facility',cost:p.cost,level:p.next,gain:flow*.09*take.keep/100});
   }
   if(!skip.includes('work')){
-    const best=[0,1].map(i=>({i,p:workPlan(id,slot,i)})).filter(({p})=>p&&(!p.reason||p.reason==='资金不足'))
-      .map(({i,p})=>({id,slot,kind:'work',index:i,name:p.name,cost:p.cost,level:p.level,gain:(p.mode==='flow'?flow*.15:WORK_GUESS[p.mode]??9*(share[p.mode]||0))*take.keep/100}))
-      .sort((a,b)=>b.gain-a.gain)[0];
-    if(best) list.push(best);
+    list.push(...[0,1].map(i=>({i,p:workPlan(id,slot,i)})).filter(({p})=>p&&(!p.reason||p.reason==='资金不足'))
+      .map(({i,p})=>({id,slot,kind:'work',index:i,name:p.name,cost:p.cost,level:p.level,gain:(p.mode==='flow'?flow*.15:WORK_GUESS[p.mode]??9*(share[p.mode]||0))*take.keep/100})));
   }
   return list;
 }
@@ -212,8 +219,8 @@ function streetTake(id){
 }
 function publicProfit(id){ return frozen(()=>streetShops(id).filter(s=>!closedFor(s)).reduce((n,s)=>n+settledProfit(s),0)); }
 function recordPublic(st,step,building){
-  const book=step.kind==='facility'?st.facilities:st.works,old=book[step.slot];
-  book[step.slot]={building,level:step.level,paid:(old?.paid||0)+step.cost,...(step.kind==='work'?{index:step.index}:{})};
+  if(step.kind==='work') return raiseWork(st.works,step.slot,building,step.index,step.cost);
+  st.facilities[step.slot]={building,level:step.level,paid:(st.facilities[step.slot]?.paid||0)+step.cost};
 }
 function publicPlan(o){ return frozen(()=>publicPlanNow(o)); }
 function publicPlanNow(o){
@@ -293,6 +300,7 @@ function setOffice(d){
   if(Object.hasOwn(OFFICE_VIEWS,d.view)) office.view=d.view;
   if(['street','city'].includes(d.scope)) office.scope=d.scope;
   if(OFFICE_SHARES.some(([v])=>v===Number(d.share))) office.share=Number(d.share);
+  if(Object.hasOwn(OPEN_PICKS,d.pick||'')) office.rich=d.pick==='rich';
   if(d.full) office.full=d.full==='1';
   if(Object.hasOwn({...OFFICE_KINDS,...PUBLIC_KINDS},d.kind||'')) office.skip=office.skip.includes(d.kind)?office.skip.filter(k=>k!==d.kind):[...office.skip,d.kind];
   if(facadeAvailable(d.style)) office.style=d.style;
@@ -308,7 +316,8 @@ function openOffice(){
   const picks=['grow','public'].includes(view)?chips(Object.entries(kinds).map(([k,label])=>[!o.skip.includes(k),`data-kind="${k}"`,label]))+
       chips([[!o.full,'data-full="0"',OFFICE_PAYBACK+' 天内回本的'],[o.full,'data-full="1"','能升的全升满']]):
     view==='dress'?chips(facadeKeys.filter(k=>k!=='original'&&facadeAvailable(k)).map(k=>[k===p.style,`data-style="${k}"`,
-      FACADES[k].name+(k===bestFacade()?' · 近月最旺':'')]))+chips(Object.entries(RENEW_GROUPS).map(([k,label])=>[k===o.group,`data-group="${k}"`,label])):'';
+      FACADES[k].name+(k===bestFacade()?' · 近月最旺':'')]))+chips(Object.entries(RENEW_GROUPS).map(([k,label])=>[k===o.group,`data-group="${k}"`,label])):
+    view==='open'?chips(Object.entries(OPEN_PICKS).map(([k,[label]])=>[(k==='rich')===o.rich,`data-pick="${k}"`,label])):'';
   const unit={grow:'家',public:'处',dress:'处',open:'间',renew:'家'}[view];
   const verb={grow:'一键办理',public:'一键升级',dress:'一键换装',open:'一键开店',renew:'一键转型'}[view];
   const lead=!p.budget?'留出月底要付的钱，手头没有闲钱了。先营业几天再来。':
@@ -329,7 +338,7 @@ function openOffice(){
     <p class="muted">${{public:'客流和共建的好处由整条街的店分享，月利按全街重新试算。2、3 级需要本街有 2、3 家店在营。'+(p.moving?'还有 '+p.moving+' 处等着改建，升了只退一半，先不代办。':''),
       grow:'月利按繁荣养到目标后估算，价格和门槛与店里相同。满员但缺专业岗位的店，会换掉服务最低的一位。定价和后门生意还得你自己拿主意。',
       dress:'新外观会替换原来的款式。店铺和紧邻建筑同款，流水再加 4%。月利按未来 30 天试算。',
-      open:'按月利挑生意，已算上同街同业分流；整栋铺面会错开行当，世纪大厦每条街最多一座。成人场所不在代办之列，也不开快收场的老行当。',
+      open:(o.rich?'只按月利挑，同一种店会比较多。':'按隔壁建筑的客人挑行当，同街同行越多越往后排，月利会比「利润优先」少一些。')+'已算上同街同业分流；整栋行当每条街最多两家，世纪大厦每条街最多一座。成人场所不在代办之列，也不开快收场的老行当。',
       renew:'老行当到年份会从街上消失。提前转型，花新店造价的 45%；拖到收场那天，也可以不花钱只换招牌，但设备和专线要从头来。'}[view]}</p>`,'office');
 }
 function officeLink(){

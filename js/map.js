@@ -112,8 +112,8 @@ function openBuildingInfo(key,slot){
   const works=state.streets[id].works[slot];
   const plans=WORKS[key].map(([title,mode],i)=>{
     const p=workPlan(id,slot,i);
-    const chosen=works?.index===i;
-    return `<div class="path-card ${chosen?'picked':''}"><h4>${title} ${chosen?'· '+works.level+' 级':''}</h4>
+    const lv=workLevel(works,i),chosen=lv>0;
+    return `<div class="path-card ${chosen?'picked':''}"><h4>${title} ${chosen?'· '+lv+' 级':''}</h4>
       <p>每级 ${workDescription(mode)}，本街知名度 +12。</p>
       <button class="btn tiny ${chosen?'green':'teal'}" data-action="work" data-slot="${slot}" data-index="${i}" ${p.reason?'disabled':''}>
       ${p.reason||('升至 '+p.level+' 级 · '+money(p.cost))}</button></div>`;
@@ -134,9 +134,9 @@ function openBuildingInfo(key,slot){
       <div class="section-title">设施升级 · 独立于共建</div>
       <div class="upgrade-row"><div class="upgrade-info"><b>${FACILITY_STAGES[f.now]} · Lv.${f.now}/3</b><span>${facilityBenefit(key)}${siteMoving(id,slot)?'。改建时返还一半设施投入':''}</span></div>
       <button class="btn teal" data-action="facility" data-slot="${slot}" ${f.reason?'disabled':''}>${f.reason||('升至 '+FACILITY_STAGES[f.next]+' · '+money(f.cost))}</button></div>
-      <div class="section-title">街坊共建 · 二选一</div>
+      <div class="section-title">街坊共建 · 两项都能做</div>
       <div class="path-grid">${plans}</div>
-      <p class="muted">同一地块仅能选一项，共 3 级。升 2、3 级需本街运营 2、3 家店。${siteMoving(id,slot)?'如遇改建，项目终止并退还一半投入。':''}</p>
+      <p class="muted">两项各 3 级，效果叠加，先做哪项都行。升 2、3 级需本街运营 2、3 家店。${siteMoving(id,slot)?'如遇改建，项目终止并退还一半投入。':''}</p>
       <div class="section-title">相邻门面</div>${adj}
       <div class="section-title">适配业态</div><div class="breakdown">${fit.map(x=>`<span>${x.name} ×${x.adapt[key]}</span>`).join('')||'治安设施不提供客流。'}</div>
       <div class="modal-note">有紧邻加成时，环境指数额外增加 0.12 × 适配倍率。</div>`);
@@ -145,7 +145,7 @@ function workConfirm(slot,index){
   const id=activeStreet(),p=workPlan(id,slot,index);
   if(!p||p.reason) return;
   openModal(panelHead('共建「'+p.name+'」',STREETS[id].name+' · '+buildingName(id,slot))+`
-    <div class="info-banner">投入 ${money(p.cost)}，剩余 ${money(state.cash-p.cost)}。每级${workDescription(p.mode)}，本街知名度 +12。${p.level===1?'选定后无法改建另一方案。':''}${siteMoving(id,slot)?'这里改建时将退回一半投入。':''}</div>
+    <div class="info-banner">投入 ${money(p.cost)}，剩余 ${money(state.cash-p.cost)}。每级${workDescription(p.mode)}，本街知名度 +12。${siteMoving(id,slot)?'这里改建时将退回一半投入。':''}</div>
     <div class="confirm-actions"><button class="btn green" data-action="do-work" data-slot="${slot}" data-index="${index}">确认共建</button>
     <button class="btn cream" data-action="open-building" data-building="${p.building}" data-slot="${slot}">返回</button></div>`);
 }

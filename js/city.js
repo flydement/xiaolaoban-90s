@@ -269,16 +269,22 @@ const WORK_EFFECTS = {
 function workDescription(mode){
   return WORK_EFFECTS[mode]||('本街'+SECTORS[mode].name+'店流水 +9%');
 }
+/* 共建两项都能做：index、level 记先做的那项，second 是另一项的等级，paid 是两项合计。 */
+function workLevel(w,index){ return !w?0:w.index===index?w.level:w.second||0; }
+const workSum=w=>w?w.level+(w.second||0):0;
+function raiseWork(works,slot,building,index,cost){
+  const w=works[slot],paid=(w?.paid||0)+cost;
+  works[slot]=!w?{building,index,level:1,paid}:w.index===index?{...w,level:w.level+1,paid}:{...w,second:(w.second||0)+1,paid};
+}
 function workPlan(street,slot,index){
   const building=slotBuilding(street,slot);
   const item=WORKS[building]?.[index];
   if(!item || !state.streets[street]) return null;
   const built=state.streets[street].works[slot];
-  const level=(built?.level||0)+1;
+  const level=workLevel(built,index)+1;
   const cost=round50((BUILDINGS[building].bpros*65+600)*STREETS[street].rent*[0,1,2.8,6][Math.min(level,3)]);
   let reason='';
-  if(built && index!==built.index) reason='已选另一方案';
-  else if(level>3) reason='已竣工';
+  if(level>3) reason='已竣工';
   else if(level>1 && streetShops(street).length<level) reason='本街需 '+level+' 家店';
   else if(state.cash<cost) reason='资金不足';
   return {building,name:item[0],mode:item[1],level,cost,reason};
@@ -286,8 +292,7 @@ function workPlan(street,slot,index){
 function investWork(street,slot,index){
   const p=workPlan(street,slot,index);
   if(!p || p.reason || ![0,1].includes(index)) return false;
-  const works=state.streets[street].works;
-  works[slot]={building:p.building,index,level:p.level,paid:(works[slot]?.paid||0)+p.cost};
+  raiseWork(state.streets[street].works,slot,p.building,index,p.cost);
   state.cash-=p.cost;
   logEvent('共建',STREETS[street].name+'「'+p.name+'」升至 '+p.level+' 级，投入 '+money(p.cost)+'。');
   return true;
@@ -299,8 +304,7 @@ function worksOf(id,buildings){
   const powers={};
   for(const [slot,w] of Object.entries(state.streets[id]?.works||{})){
     if(slotBuilding(id,slot,buildings)!==w.building) continue;
-    const mode=WORKS[w.building][w.index][1];
-    powers[mode]=(powers[mode]||0)+w.level;
+    WORKS[w.building].forEach(([,mode],i)=>{ const n=workLevel(w,i);if(n) powers[mode]=(powers[mode]||0)+n; });
   }
   return powers;
 }
@@ -312,7 +316,7 @@ function trafficOf(id,slot,day,buildings,looks){
   const key=slotBuilding(id,slot,buildings);
   if(!key) return 0;
   const work=state.streets[id]?.works[slot];
-  const flow=work?.building===key && WORKS[key][work.index][1]==='flow' ? work.level*.15 : 0;
+  const flow=work?.building===key ? WORKS[key].reduce((n,[,mode],i)=>n+(mode==='flow'?workLevel(work,i)*.15:0),0) : 0;
   return Math.round(BUILDINGS[key].traffic*sourceFactor(key,day)*(1+flow+(state.streets[id]?.sites?.[slot]?.kept?SITE_KEPT_FLOW:0)+facilityLevel(id,slot,key)*.09+facadeRate(publicStyle(id,slot,key,looks),day)/100));
 }
 function workRate(s,day,buildings){

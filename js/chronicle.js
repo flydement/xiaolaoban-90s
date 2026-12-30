@@ -126,7 +126,7 @@ function goalProgress([kind,target,need]){
   switch(kind){
     case 'sector': label=SECTORS[target].name+'店'; now=shops.filter(s=>bizOf(s).sector===target).length; break;
     case 'count': label=street+'在营店铺'; now=shops.length; break;
-    case 'work': label=street+'共建等级合计'; now=Object.values(state.streets[target]?.works||{}).reduce((sum,w)=>sum+w.level,0); break;
+    case 'work': label=street+'共建等级合计'; now=Object.values(state.streets[target]?.works||{}).reduce((sum,w)=>sum+workSum(w),0); break;
     case 'hard': label=street+'硬装等级合计'; now=shops.reduce((sum,s)=>sum+s.hard,0); break;
     case 'owned': label='自有门面'; now=shops.filter(s=>!s.rented).length; break;
     case 'biz': {

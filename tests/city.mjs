@@ -7,9 +7,12 @@ test(function trading(){
   assert.equal(state.shops.length,0);
   const fresh=state.cash;
   assert.equal(investWork('wutong','A',0),true);
+  // 两项共建都能做；退款按两项合计的一半
+  state.cash=fresh-state.streets.wutong.works.A.paid;
+  assert.equal(investWork('wutong','A',1),true);
+  assert.equal(investWork('wutong','A',2),false);
   const paid=state.streets.wutong.works.A.paid;
   assert.equal(state.cash,fresh-paid);
-  assert.equal(investWork('wutong','A',1),false);
   assert.equal(investWork('wutong','A',0),false);
   assert.equal(dailyTraffic('wutong','A'),460);
   state.level=10;

@@ -165,6 +165,7 @@ function normalizeState(s){
       }
       if(key && w && w.building===key && [0,1].includes(w.index)){
         st.works[slot]={building:key,index:w.index,level:bounded(w.level,1,3),paid:numberOr(w.paid)};
+        const second=bounded(w.second,0,3);if(second) st.works[slot].second=second;
       }
     }
   }
@@ -325,7 +326,7 @@ function famePoints(buildings=streetBuildings(),shops=streetShops(),id=activeStr
   for(const key of buildings) pts+=BUILDINGS[key].bpros*.5;
   if(shops.length) pts+=favorRate('reporter',20,15)+state.monument*12+Object.keys(state.stamps).length*5+storyPerk('fame');
   for(const [slot,w] of Object.entries(state.streets[id]?.works||{})){
-    if(slotBuilding(id,slot,buildings)===w.building) pts+=w.level*12;
+    if(slotBuilding(id,slot,buildings)===w.building) pts+=workSum(w)*12;
   }
   for(const s of Object.values(state.streets[id]?.sites||{})) if(s.stage==='done' && s.plan) pts+=SITE_LEAD_FAME;
   for(const slot of Object.keys(streetLayout(id).slots)) pts+=facilityLevel(id,slot,slotBuilding(id,slot,buildings))*8;

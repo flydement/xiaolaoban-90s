@@ -131,7 +131,7 @@ test(function areasAndPort(){
       const before=state.areas.plots;state.day+=400;assert(a.rows.every(r=>plotOpen(before[r.id])&&before[r.id].type===r.w.id));
     }
     state=normalizeState(JSON.parse(kept));state.level=10;state.cash=1e9;state.areas.plots={};
-    const t=performance.now(),full=areaAdvice(area,'rich'),ms=performance.now()-t;assert(Math.abs(full.rows.reduce((n,r)=>n+r.gain,0)-full.gain)<40);assert(full.left===0&&full.rows.length===plotsOf(area).length&&ms<3000,'推荐耗时 '+ms);
+    const t=performance.now(),full=areaAdvice(area,'rich'),ms=performance.now()-t;assert(Math.abs(full.rows.reduce((n,r)=>n+r.gain,0)-full.gain)<40);{ const n={};for(const r of full.rows) n[r.w.id]=(n[r.w.id]||0)+1;assert(Object.values(n).every(x=>x<=2)&&(n.skytower||0)<=1,JSON.stringify(n)); }assert(full.left===0&&full.rows.length===plotsOf(area).length&&ms<3000,'推荐耗时 '+ms);
     const solo=plotsOf(area).reduce((plots,p)=>{ state.areas.plots=plots;const w=Object.values(VENUES).filter(w=>w.area===area).sort((x,y)=>buildPlan(p.id,y.id).gain-buildPlan(p.id,x.id).gain)[0];return {...plots,[p.id]:{type:w.id,lv:1,until:0,paid:0,earned:0}}; },{});
     assert(full.gain>=areaIncome(area,solo,state.day,1)*.99,area+' '+full.gain+' < '+areaIncome(area,solo,state.day,1));
     console.log('  '+REGIONS[area].name+'推荐 '+full.rows.length+' 处，'+full.sets.length+' 套搭配，'+Math.round(ms)+' 毫秒');

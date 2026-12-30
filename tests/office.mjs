@@ -96,8 +96,14 @@ test(function officeTest(){
     const p=officePlan(o);assert.equal(p.steps,Math.min(empty,OFFICE_BATCH));assert.equal(p.left,empty-p.steps);
     assert(approve(p,o));clear(o);
     // 不扎堆：世纪大厦一条街一座，别的整栋最多两家，铺面照样开得满
-    const n={};for(const s of state.shops) n[s.bizId]=(n[s.bizId]||0)+1;
+    const approvedShops=state.shops,n={};for(const s of state.shops) n[s.bizId]=(n[s.bizId]||0)+1;
     assert(n.tower<=1&&Object.entries(n).every(([k,v])=>v<=tradeCap(BIZ[k])));
+    // 配合周边：各行各业都有，没有哪一行占到一成半；利润优先则照旧只看月利
+    assert(Object.keys(n).length>=25&&Math.max(...Object.values(n))<=empty*.15,JSON.stringify(n));
+    const fits=state.shops.filter(s=>bizOf(s).adapt[adjacentBuildingId(s.doorId)]>=1).length;
+    state.shops=[];state.cash=1e10;const q=officePlan({...o,rich:true}),biz=new Set(q.rows.map(r=>r.b.id));
+    assert(biz.size<Object.keys(n).length&&q.gain>p.gain&&q.rows.filter(r=>r.b.adapt[adjacentBuildingId(r.door.id)]>=1).length<fits);
+    setOffice({pick:'rich'});assert(office.rich);setOffice({pick:'match'});assert(!office.rich);state.shops=approvedShops;
     assert(n.tower===1&&state.shops.length>=empty*.9,'开出 '+state.shops.length+' / '+empty);
     tourReturn=null;state=normalizeState(JSON.parse(keep));
   }

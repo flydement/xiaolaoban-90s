@@ -50,11 +50,15 @@ test(function mapPlans(){
       assert(dailyTraffic(id,slot,20)>previous);
       assert(WORKS[slotBuilding(id,slot)].length===2);
       assert(investWork(id,slot,0),'facility and community project are independent');
+      // 共建双选：另一项照样能做，各算各的等级，效果叠加，花费合并记账
+      const w=()=>state.streets[id].works[slot],mode=WORKS[slotBuilding(id,slot)][1][1],was=workBreakdown(id)[mode]||0,spent=w().paid,cost=workPlan(id,slot,1).cost;
+      assert(workPlan(id,slot,1).level===1&&investWork(id,slot,1)&&w().index===0&&w().level===1&&w().second===1&&w().paid===spent+cost);
+      forgetBuildings();assert.equal(workBreakdown(id)[mode],was+1);
     }
     save(); state=load();
     assert(state.streets[id].expanded && shopByDoor(outer.id));
     assert.equal(facilityLevel(id,'X'),3);
-    assert.equal(state.streets[id].works.X.level,1);
+    assert.equal(state.streets[id].works.X.level,1);assert.equal(state.streets[id].works.X.second,1);
     const malformed=JSON.parse(JSON.stringify(state));
     malformed.streets[id].expanded=false;
     const repaired=normalizeState(malformed);

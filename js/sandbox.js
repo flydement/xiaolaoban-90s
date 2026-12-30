@@ -59,7 +59,7 @@ function sandboxMax(ids){
     for(const slot of Object.keys(streetLayout(id).slots)){
       const building=slotBuilding(id,slot);if(!building)continue;
       st.facilities[slot]={building,level:3,paid:st.facilities[slot]?.paid||0};
-      st.works[slot]={building,index:st.works[slot]?.index??0,level:3,paid:st.works[slot]?.paid||0};
+      st.works[slot]={building,index:st.works[slot]?.index??0,level:3,second:3,paid:st.works[slot]?.paid||0};
     }
     for(const s of streetShops(id)){
       s.hard=HARD.length-1;s.equip=EQUIP.length-1;s.tracks=[TRACK_MAX,TRACK_MAX];
