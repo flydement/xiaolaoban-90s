@@ -29,6 +29,7 @@ function sandboxOpenAll(){
   for(const id of STREET_IDS){
     state.streets[id]??={...newStreet(),openedDay:state.day};
     state.streets[id].expanded=true;state.streets[id].belt=true;
+    if(VILLAGES[id]) state.streets[id].village={stage:'done',plan:0,paid:0,day:state.day};
   }
 }
 function sandboxFill(ids,pattern='mix'){

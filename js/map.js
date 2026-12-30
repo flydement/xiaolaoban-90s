@@ -11,6 +11,7 @@ function blockPosition([x,y,w,h]){
 }
 function buildingName(id,slot){
   const key=slotBuilding(id,slot);
+  if(slot==='W') return VILLAGES[id].estate;
   return id===FIRST_STREET && slot==='A' && key==='office'?'新写字楼':BUILDINGS[key]?.name||BUILDINGS[STREETS[id].slots[slot]].name+'旧址';
 }
 // 十格人头表：一格 60 人次，满格就是全城最旺的地标。
@@ -19,6 +20,7 @@ function gaugeHTML(people){
   return `<i class="flow-gauge" style="--n:${n}" aria-hidden="true"></i>`;
 }
 function phaseClass(slot){
+  if(slot==='W') return ' annex-plot village-plot';
   return PHASE_SLOTS[2].includes(slot)?' annex-plot belt-plot':PHASE_SLOTS[1].includes(slot)?' annex-plot':'';
 }
 function mapBuildingHTML(slot){
@@ -91,7 +93,7 @@ function exitHTML([to,x,y,arrow]){
 function mapGridHTML(){
   const st=streetLayout();
   return Object.keys(st.slots).map(mapBuildingHTML).join('')+st.doors.map(doorHTML).join('')+
-    st.waiting.map(waitingHTML).join('')+STREET_PLANS[st.id].exits.map(exitHTML).join('');
+    st.waiting.map(waitingHTML).join('')+villageHTML(st.id)+STREET_PLANS[st.id].exits.map(exitHTML).join('');
 }
 function openBuildingInfo(key,slot){
   const id=activeStreet(),st=streetLayout(id);

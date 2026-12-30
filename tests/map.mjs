@@ -53,7 +53,7 @@ test(function cityPlanning(){
     }
   }
   assert.equal(signatures.size,STREET_IDS.length,'每条街的路网各不相同');
-  console.log('PASS 七街总平面：无空洞重叠、路网连通、268 间铺面间间临街、出口互通');
+  console.log('PASS 七街总平面：无空洞重叠、路网连通、284 间铺面间间临街、出口互通');
 });
 
 test(function streetLife(){

@@ -43,6 +43,15 @@ const path=require('node:path');
   await page.evaluate(()=>{ closeModal();state.day=(2001-1992)*360;state.shops[0].bizId='tape';state.shops[0].size='small';presentRetire(); });
   await page.click('[data-action="event-choice"][data-choice="plain"]');
   assert.equal(await page.evaluate(()=>state.shops[0].bizId),'mp3');
+  // 旧村改造：地图名牌 → 拆迁 → 工地 → 小区和新铺面。
+  await page.evaluate(()=>{ closeModal();Object.assign(state.streets.wutong,{expanded:true,belt:true,village:null});moveToStreet('wutong');state.paused=true;render();centerSlot('W'); });
+  await page.locator('.village-land').click();
+  await page.click('[data-action="event-choice"][data-choice="v0"]');
+  assert((await page.textContent('.village-land')).includes('拆迁中'));
+  await page.evaluate(()=>{ closeModal();state.day=villageOf('wutong').until;tickVillages();render(); });
+  await page.click('[data-action="event-choice"][data-choice="go"]');
+  assert((await page.textContent('#mapGrid .district[data-slot="W"]')).includes('柳巷新村'));
+  assert.equal(await page.locator('#mapGrid [data-door="d26"]').count(),1);
   // 试玩会多一条横幅；正式局里街道切换要完整留在首屏。
   await page.evaluate(()=>{ endTour();if(modalOpen) closeModal();render(); });
   const tabs=await page.locator('.street-tabs').boundingBox();

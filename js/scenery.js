@@ -38,10 +38,29 @@ const SCENERY={
         series(2,r=>series(7,k=>rect(x+i+3+k*6,y+11+r*8,4,4,(k+r)%4?'#38555b':'#ffdd83'))+rect(x+i+1,y+17+r*8,42,1,'#8d5540'));
     return art;
   },
-  newtown(x,y,w,h){
+  // 拆迁工地：围挡、碎砖、塔吊和盖到一半的楼。
+  razed(x,y,w,h){
+    let art=rect(x,y,w,h,'#b89a6c');
+    for(let j=6;j+12<=h;j+=18) for(let i=4;i+16<=w;i+=20) art+=rect(x+i,y+j,9+mixCell(x+i,y+j,5),3,'#a0573d')+rect(x+i+3,y+j-3,5,3,'#cbb48a')+rect(x+i+10,y+j+3,4,2,'#7c6a4c');
+    const cx=x+Math.max(4,w/2-22),cy=y+h/2-24;
+    art+=rect(cx+8,cy+12,30,36,'#b9a07e')+series(5,r=>rect(cx+8,cy+14+r*7,30,1,'#7d6850'))+series(4,k=>rect(cx+10+k*8,cy+12,1.5,36,'#8f7a5c'))+
+      rect(cx+2,cy,2,48,'#c08a2c')+rect(cx-2,cy,38,2,'#c08a2c')+rect(cx+28,cy+2,1,8,'#3c3026');
+    return art+series(Math.floor(w/8),i=>rect(x+i*8,y+h-6,8,5,i%2?'#f3e6c4':'#c4543c'));
+  },
+  // 建成的小区：六层楼、花坛和自行车棚；地方窄就只留绿地。
+  estate(x,y,w,h,leaf){
+    if(w<40) return SCENERY.green(x,y,w,h,leaf);
+    let art=rect(x,y,w,h,'#a9ba70')+rect(x,y+h/2-3,w,5,'#ddcda6');
+    for(let j=0;j+46<=h;j+=50) for(let i=3;i+34<=w;i+=44)
+      art+=rect(x+i+2,y+j+42,32,3,'#00000030')+rect(x+i,y+j+8,32,35,(i+j)%3?'#ecd9b4':'#d9b79a')+rect(x+i-1,y+j+5,34,4,'#a34a35')+
+        series(4,r=>series(4,k=>rect(x+i+3+k*7,y+j+12+r*7,4,4,(k+r)%4?'#557b86':'#ffdd83')))+rect(x+i+13,y+j+37,6,6,'#5b4030')+
+        plainTree(x+i+38,y+j+44,leaf,.7);
+    return art;
+  },
+  newtown(x,y,w,h,leaf,year){
     let art=rect(x,y,w,h,'#c9b98d');
     for(let j=0;j+52<=h;j+=56) for(let i=0;i+40<=w;i+=46){
-      const done=mixCell(x+i,y+j,3);
+      const done=year>=1997||mixCell(x+i,y+j,3)>(year>=1995?0:1); // 新城逐年交房
       art+=rect(x+i+5,y+j+48,34,3,'#00000030')+rect(x+i+6,y+j+10,30,39,done?'#dfe3d2':'#b9a07e')+
         (done?rect(x+i+4,y+j+7,34,4,'#4a7285')+series(5,r=>series(4,k=>rect(x+i+9+k*7,y+j+14+r*7,4,4,(k+r)%5?'#557b86':'#ffdd83'))):
           series(5,r=>rect(x+i+6,y+j+12+r*7,30,1,'#7d6850'))+rect(x+i+1,y+j+2,2,48,'#c08a2c')+rect(x+i-1,y+j+2,34,2,'#c08a2c')+rect(x+i+26,y+j+4,1,8,'#3c3026'));
@@ -120,22 +139,28 @@ function rawLand(x,y,w,h,leaf){
   }
   return art;
 }
+// 旧村动工时整片围起来，落成后同街零散的平房也一起换新。
+function sceneKind(plan,kind,i,look){
+  if(kind!=='houses'||!plan.village||!look) return kind;
+  const here=i===plan.village.area;
+  return look===2?(here?'green':'estate'):here?'razed':kind;
+}
 function crossTiles(roads){
   const at=new Set();
   for(const [x,y,w,h] of roads) for(let j=y;j<y+h;j++) for(let i=x;i<x+w;i++) at.add(i+','+j);
   return (x,y)=>at.has(x+','+y);
 }
-function groundArt(id,phase,month,buildingAt){
+function groundArt(id,phase,month,buildingAt,look=phase===3?2:0,year=1992){
   const plan=STREET_PLANS[id],leaf=LEAF[seasonOf(month)],u=n=>(n-1)*CELL;
   const layout=STREET_LAYOUTS[id][phase],open=new Set(Object.keys(layout.slots));
   const box=(r,pad=0)=>[u(r[0])-pad,u(r[1])-pad,r[2]*CELL+2*pad,r[3]*CELL+2*pad];
   let art=rect(0,0,plan.cols*CELL,plan.rows*CELL,'#b7a878');
-  for(const [kind,...r] of plan.scenery) art+=SCENERY[kind](...box(r),leaf);
-  for(const slot of Object.keys(plan.blocks)){
+  plan.scenery.forEach(([kind,...r],i)=>{ art+=SCENERY[sceneKind(plan,kind,i,look)](...box(r),leaf,year); });
+  for(const slot of [...Object.keys(plan.blocks),...(open.has('W')?['W']:[])]){
     const r=blockBounds(plan,slot);
     if(!open.has(slot)){ art+=rawLand(...box(r),leaf);continue; }
     art+=rect(...box(r),'#d8c79c')+series(r[3],j=>rect(u(r[0]),u(r[1]+j),r[2]*CELL,1,'#c7b487'));
-    const [x,y,...rows]=plan.blocks[slot];
+    const [x,y,...rows]=blockRows(plan,slot);
     rows.forEach((row,j)=>row.split(' ').forEach((t,i)=>{
       if(t==='.') art+=yardArt(u(x+i*2),u(y+j*2),buildingAt(slot),leaf,i+j);
     }));
@@ -173,19 +198,19 @@ function groundArt(id,phase,month,buildingAt){
 }
 function groundSignature(){
   const id=activeStreet(),st=streetLayout(id);
-  return [id,st.phase,seasonOf(getDate(state.day).month),streetBuildings(id).join()].join('|');
+  return [id,st.phase,seasonOf(getDate(state.day).month),streetBuildings(id).join(),villageLook(id),id==='west'?Math.min(1997,getDate(state.day).year):''].join('|');
 }
 function groundHTML(){
   const id=activeStreet(),st=streetLayout(id);
-  return groundArt(id,st.phase,getDate(state.day).month,slot=>slotBuilding(id,slot));
+  return groundArt(id,st.phase,getDate(state.day).month,slot=>slotBuilding(id,slot),villageLook(id),getDate(state.day).year);
 }
 
 // 右下角的小地图：路网、已开街坊、待建地和当前视野。
 function miniPlan(id=activeStreet()){
   const st=streetLayout(id),plan=STREET_PLANS[id];
-  const tint={rail:'#7c6b56',river:'#4a93a4',canal:'#4a93a4',square:'#e6d8b2',track:'#c9694a',green:'#8ea65a',houses:'#b3a47c',dorms:'#b3a47c',newtown:'#b3a47c'};
+  const tint={rail:'#7c6b56',river:'#4a93a4',canal:'#4a93a4',square:'#e6d8b2',track:'#c9694a',green:'#8ea65a',houses:'#b3a47c',dorms:'#b3a47c',newtown:'#b3a47c',razed:'#c98a4a',estate:'#c98f72'};
   let art=rect(0,0,plan.cols,plan.rows,'#a99b70');
-  for(const [kind,x,y,w,h] of plan.scenery) art+=rect(x-1,y-1,w,h,tint[kind]);
+  plan.scenery.forEach(([kind,x,y,w,h],i)=>{ art+=rect(x-1,y-1,w,h,tint[sceneKind(plan,kind,i,villageLook(id))]); });
   for(const [x,y,w,h] of plan.roads) art+=rect(x-1,y-1,w,h,'#58534a');
   for(const slot of st.waiting){ const [x,y,w,h]=blockBounds(plan,slot);art+=rect(x-1,y-1,w,h,'#8f8a5c'); }
   for(const slot of Object.keys(st.slots)){ const [x,y,w,h]=st.blocks[slot];art+=rect(x-1,y-1,w,h,BUILDINGS[slotBuilding(id,slot)]?.tone||'#d9a245'); }

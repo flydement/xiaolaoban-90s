@@ -288,11 +288,11 @@ const STREET_EXPANSION = {
 const BELT_SOURCES={wutong:['garden','post'],station:['market','canteen'],mill:['depot','clinic'],
   wharf:['hotel','fish'],plaza:['square','bank'],academy:['workshop','library'],west:['exhibition','garden']};
 const PHASE_SLOTS=[null,['X','Y'],['U','V']];
-const DOORS=[], EXPANSION_DOORS=[], BELT_DOORS=[], DOOR_SLOT={}, STREET_BELTS={};
+const DOORS=[], EXPANSION_DOORS=[], BELT_DOORS=[], VILLAGE_DOORS=[], DOOR_SLOT={}, STREET_BELTS={}, VILLAGE_LAND={};
 
 // 从平面图读出一片街坊：建筑占地、门牌占地和门牌所属的建筑。
 function readBlock(plan,slot){
-  const [x,y,...rows]=plan.blocks[slot],rects={};
+  const [x,y,...rows]=blockRows(plan,slot),rects={};
   rows.forEach((row,j)=>row.split(' ').forEach((token,i)=>{
     if(token==='.') return;
     const rect=rects[token]||=[x+i*2,y+j*2,2,2];
@@ -333,8 +333,9 @@ for(const [id,street] of Object.entries(STREETS)){
   Object.assign(ex,{slots:{X,Y}},readPhase(id,PHASE_SLOTS[1],EXPANSION_DOORS,(n,i)=>i%2?'medium':'small'));
   STREET_BELTS[id]={slots:{U,V},...readPhase(id,PHASE_SLOTS[2],BELT_DOORS,(n,i)=>i%3?'medium':'small'),
     level:Math.min(10,ex.level+1),fee:ex.fee*2,shops:3};
+  if(STREET_PLANS[id].village) VILLAGE_LAND[id]={slots:{W:'estate'},...readPhase(id,['W'],VILLAGE_DOORS,(n,i)=>i%2?'medium':'small')};
 }
-const DOOR_INDEX=Object.fromEntries([...DOORS,...EXPANSION_DOORS,...BELT_DOORS].map(d=>[d.id,d]));
+const DOOR_INDEX=Object.fromEntries([...DOORS,...EXPANSION_DOORS,...BELT_DOORS,...VILLAGE_DOORS].map(d=>[d.id,d]));
 const CITY_DOOR_COUNT=Object.keys(DOOR_INDEX).length;
 
 const RANDOM_FADS = [

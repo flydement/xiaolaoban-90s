@@ -314,5 +314,6 @@ function openChanges(){
   const total=SITE_KEYS.length+1,done=STREET_IDS.flatMap(id=>Object.keys(STREETS[id].slots).map(slot=>state.streets[id]&&siteStatus(id,slot))).filter(s=>s?.stage==='done').length;
   openModal(panelHead('街区变迁录','七条街 · '+done+' / '+total+' 处地标已有结果')+
     `<p class="muted">入驻一条街后，那里的老地标会陆续公示改建。照市里的方案、自己牵头或出钱留住，三选一，选定后不再更改。</p>
-    <div class="change-list">${siteRows()}</div>`);
+    <div class="change-list">${siteRows()}</div>
+    <div class="section-title">旧村改造</div><div class="change-list">${villageRows()}</div>`);
 }

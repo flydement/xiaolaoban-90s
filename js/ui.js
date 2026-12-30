@@ -145,7 +145,7 @@ function tabEventsHTML(){
       s.stage==='build'?'改建'+BUILDINGS[s.to].name+'，还有 '+s.days+' 天落成。趁这段时间想好做哪类客人的生意。':
       s.plan==null?'改建方案公示中，还剩 '+s.days+' 天。你还没递意见。':'意见已递交，'+s.days+' 天后开工改建'+BUILDINGS[s.to].name+'。';
     return `<button class="warn-item" data-action="${s.stage==='notice'&&s.plan==null&&!s.school?'site':'go-site'}" data-street="${id}" data-slot="${slot}"><b>${s.stage==='build'?'🏗️':'⚠️'} ${name}</b><br>${text}</button>`;
-  }).join('')+'<button class="btn cream wide" data-action="changes">街区变迁录 ›</button>';
+  }).join('')+streetKeys().filter(id=>villageOf(id)?.stage==='build').map(id=>'<button class="warn-item" data-action="go-site" data-street="'+id+'" data-slot="W"><b>🏗️ '+STREETS[id].name+' · '+VILLAGES[id].name+'</b><br>拆迁中，还有 '+Math.max(0,villageOf(id).until-state.day)+' 天建成'+VILLAGES[id].estate+'，同时开放 '+VILLAGE_LAND[id].doors.length+' 间铺面。</button>').join('')+'<button class="btn cream wide" data-action="changes">街区变迁录 ›</button>';
   const effs = activeEffects().map(e=>
     '<div class="effect-item"><span>' + e.label + '</span><span>剩 ' + (e.untilDay - state.day) + ' 天</span></div>'
   ).join('');
@@ -303,6 +303,7 @@ function tabHelpHTML(){
       <li>点绿色空铺开店。看建筑上的邻铺编号，紧邻适配建筑有额外客流。点建筑可参与共建。</li>
       <li>每店专线 12 点，两条各 6 级，开业当天就能连升。3、4 级需对应硬装或设备达到 1、2 级，4 级起需满员，5 级起需专业岗位。两条线都能带客，每条给本街搭档 +12%，收到的加成最多 +24%。双 6 级专线月费八折，撤回一级返还 35%。</li>
       <li>店面页可定价，硬装、设备各 5 级。前店与后场各选 1 件行业改装，随硬装、设备在 1、3、5 级升档，买过可以免费换回。</li>
+      <li>梧桐街、站前街、沿江路、职校南街边上有成片平房。二期扩建通车后可以拆迁：平房盖成小区，腾出的地开成临街铺面。点地图上的旧村就能拿主意，不想拆也可以一直留着。</li>
       <li>行当会过时。1998 年起新行当陆续上市，录像厅、卡带铺、街机厅、传呼台等老行当先走下坡，到年份的元旦从街上收场。可以在店里或总账房提前转型，保留硬装、设备、员工和 4 级以内的专线；收场那天也能不花钱只换招牌，但设备和专线要从头来。</li>
       <li>「总账房」在地图顶上，经营页和账本里也有入口。一键升级硬装设备和专线、装改装件、招人培训、买铺，也能一键换装、一键开店。先留出月底要付的钱，再按你选的预算办。</li>
       <li>地图点「翻新」或直接进店、点固定建筑。1992 至 2000 年每年上新，每栋每年首次翻新七五折。店铺与紧邻建筑外观同款可多收 4%，原装不参与。可逐栋翻新，也可在翻新册按组施工。</li>

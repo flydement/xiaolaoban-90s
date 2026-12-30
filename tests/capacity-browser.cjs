@@ -23,6 +23,7 @@ const url=pathToFileURL(path.resolve(__dirname,'..',process.env.XLB_ENTRY||'inde
         if(!state.streets[id]) openStreet(id);
         const st=state.streets[id];
         st.expanded=true;st.belt=true;
+        if(VILLAGES[id]) st.village={stage:'done',plan:0,paid:0,day:state.day};
         for(const slot of Object.keys(streetLayout(id).slots)){
           const key=slotBuilding(id,slot);
           st.facilities[slot]={building:key,level:3,paid:7800};
@@ -62,7 +63,7 @@ const url=pathToFileURL(path.resolve(__dirname,'..',process.env.XLB_ENTRY||'inde
         saveKB:Math.ceil(JSON.stringify(state).length/1024),daily:+daily.toFixed(1),paint:+paint.toFixed(1),batch:+batch.toFixed(1)};
     });
     console.log('全城满铺',JSON.stringify(stats));
-    assert.equal(stats.n,268);assert.equal(stats.masters,268);assert(stats.matched);
+    assert.equal(stats.n,284);assert.equal(stats.masters,284);assert(stats.matched);
     for(const [width,height] of [[1440,900],[1280,720],[960,720],[844,390],[667,375],[640,800],[768,1024],[390,844],[375,812],[320,640]]){
       await page.setViewportSize({width,height});
       const issues=await page.evaluate(()=>{
@@ -106,6 +107,6 @@ const url=pathToFileURL(path.resolve(__dirname,'..',process.env.XLB_ENTRY||'inde
     assert(construction.visible && (construction.warning==='"!"'||construction.text.startsWith('缺')));
     if(errors.length)console.log('超出布局区域',JSON.stringify(errors));
     assert.deepEqual(errors,[]);
-    console.log('PASS 268 家双满店铺、整月预估与实收、读档、10 种视口 × 7 张扩建地图、在营及施工图案均可见');
+    console.log('PASS 284 家双满店铺、整月预估与实收、读档、10 种视口 × 7 张扩建地图、在营及施工图案均可见');
   }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

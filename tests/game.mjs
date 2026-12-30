@@ -2,7 +2,7 @@ import {test} from './harness.mjs';
 
 test(function scenarios(){
   state = newState();
-  assert.equal((mapGridHTML().match(/<button/g)||[]).length,9+4+4+STREET_PLANS.wutong.exits.length);
+  assert.equal((mapGridHTML().match(/<button/g)||[]).length,9+4+4+1+STREET_PLANS.wutong.exits.length);
   for(const d of STREETS.wutong.doors){
     assert(STREETS.wutong.blocks[d.id]);
     for(const b of Object.values(BIZ).filter(b=>b.size===d.size)){

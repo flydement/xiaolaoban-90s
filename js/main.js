@@ -256,7 +256,7 @@ function focusSite(id,slot){
   closeModal();
   moveToStreet(id);
   centerSlot(slot);
-  document.querySelector('#mapGrid .district[data-slot="'+slot+'"]')?.focus({preventScroll:true});
+  document.querySelector('#mapGrid [data-slot="'+slot+'"]')?.focus({preventScroll:true});
 }
 function focusExpansion(id,belt=false){
   if(!state.streets[id]?.expanded) return;
@@ -380,6 +380,7 @@ function handleCityAction(action,d){
     case 'story-end': closeModal(); presentStoryEnd(Number(d.chapter)); break;
     case 'call-letter': afterAction(()=>callLetter(d.key),()=>openPerson(storyInfo(d.key).id)); break;
     case 'site': closeModal(); presentSite(d.street,d.slot); break;
+    case 'village': openVillage(d.street); break;
     case 'go-site': focusSite(d.street,d.slot); break;
     case 'changes': openChanges(); break;
     case 'flow': state.ui.flow=!state.ui.flow; render(); break;
@@ -501,6 +502,7 @@ document.addEventListener('click', function(e){
     resolveEvent(el.dataset.choice);
     if(evt?.id==='story') openStory();
     if(shadyAfter && !modalOpen) openShadyAfter();
+    if(evt?.id==='village-done' && el.dataset.choice==='go') focusSite(evt.scene,'W');
     if(evt?.id==='site-done' && el.dataset.choice==='go') focusSite(...evt.scene.split(':'));
   }
   else if(action === 'start-game'){

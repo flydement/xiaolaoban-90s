@@ -2,17 +2,17 @@
 
 /* 模拟永远读取门牌所属街道。切换视图只改 ui.street。 */
 function newStreet(){
-  return {expanded:false,belt:false,facilities:{},works:{},looks:{},sites:{},todayRevenue:0,monthRevenue:0,closedCosts:0,lastProfit:null,openedDay:0};
+  return {expanded:false,belt:false,facilities:{},works:{},looks:{},sites:{},village:null,todayRevenue:0,monthRevenue:0,closedCosts:0,lastProfit:null,openedDay:0};
 }
 function activeStreet(){ return state.ui.street||FIRST_STREET; }
 function streetKeys(){ return STREET_IDS.filter(id=>state.streets[id]); }
 function shopStreet(s){ return DOOR_INDEX[s.doorId].street; }
 function shopLabel(s){ return STREETS[shopStreet(s)].name+doorById(s.doorId).name+'·'+bizOf(s).name; }
 function streetShops(id=activeStreet(),shops=state.shops){ return shops.filter(s=>shopStreet(s)===id); }
-// 每条街三个阶段：入驻、一期、二期。总平面不变，开放的街坊逐期增加。
+// 每条街三个阶段：入驻、一期、二期；有旧村的街改造后再多一片。总平面不变，开放的街坊逐期增加。
 const STREET_LAYOUTS=Object.fromEntries(STREET_IDS.map(id=>{
   const phases=[STREETS[id]];
-  for(const part of [STREET_EXPANSION[id],STREET_BELTS[id]]){
+  for(const part of [STREET_EXPANSION[id],STREET_BELTS[id],VILLAGE_LAND[id]].filter(Boolean)){
     const last=phases.at(-1);
     phases.push({...last,doors:[...last.doors,...part.doors],slots:{...last.slots,...part.slots},
       blocks:{...last.blocks,...part.blocks},neighbors:{...last.neighbors,...part.neighbors}});
@@ -20,7 +20,7 @@ const STREET_LAYOUTS=Object.fromEntries(STREET_IDS.map(id=>{
   return [id,phases.map((st,phase)=>({...st,phase,waiting:PHASE_SLOTS.slice(phase+1).flat()}))];
 }));
 function streetLayout(id=activeStreet(),street=state.streets[id]){
-  return STREET_LAYOUTS[id][street?.expanded?(street.belt?2:1):0];
+  return STREET_LAYOUTS[id][street?.expanded?(street.belt?(street.village?.stage==='done'?3:2):1):0];
 }
 function beltPlan(id){
   const b=STREET_BELTS[id],st=state.streets[id];

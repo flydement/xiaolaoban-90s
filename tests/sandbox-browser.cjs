@@ -44,7 +44,7 @@ async function run(browser,touch){
   await press('[data-tab=help]');await press('#tabBody [data-action=sandbox-entry]');
   await modal('start-sandbox','[data-mode=blank]');
   await sandbox('stress');
-  assert(await page.evaluate(()=>state.shops.length===268&&state.shops.every(dualMaster)));
+  assert(await page.evaluate(()=>state.shops.length===284&&state.shops.every(dualMaster)));
   await modal('sandbox-step','[data-day="7"]');
   assert.equal(await page.evaluate(()=>state.day),2287);
   await modal('close-modal');

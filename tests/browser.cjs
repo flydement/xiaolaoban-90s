@@ -23,7 +23,7 @@ function tools(page,issues){
       if(checkMap){
         const buttons=document.querySelectorAll('#mapGrid button');
         const st=streetLayout();
-        if(buttons.length!==Object.keys(st.blocks).length+st.waiting.length+STREET_PLANS[st.id].exits.length) bad.push('count');
+        if(buttons.length!==Object.keys(st.blocks).length+st.waiting.length+(VILLAGES[st.id]&&!st.slots.W?1:0)+STREET_PLANS[st.id].exits.length) bad.push('count');
         const scroller=document.querySelector('.map-scroll'),stage=document.querySelector('.map-stage');
         if(stage.offsetWidth<scroller.clientWidth-1) bad.push('地图没有铺满视野');
         if(scroller.clientHeight<170) bad.push('地图视野太矮 '+scroller.clientHeight);

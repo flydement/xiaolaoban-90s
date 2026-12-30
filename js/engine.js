@@ -118,6 +118,7 @@ function normalizeState(s){
     st.openedDay=bounded(old?.openedDay,0,s.day);
     st.expanded=old?.expanded===true;
     st.belt=st.expanded && old?.belt===true;
+    st.village=readVillage(old?.village,id,st,s.day);
     st.sites=readSites(old?.sites,id,s.day);
     for(const slot of Object.keys(streetLayout(id,st).slots)){
       const w=old?.works?.[slot];
@@ -626,6 +627,7 @@ function checkScheduled(){
   }
   if(!modalOpen && presentRetire()) return;
   tickSites();
+  tickVillages();
 }
 
 function maybeRandomEvent(){
@@ -824,6 +826,8 @@ function resolveEvent(choice){
     settleStory(evt.scene,choice);
   } else if(evt.id==='site'){
     settleSite(evt.scene,choice);
+  } else if(evt.id==='village'){
+    settleVillage(evt.scene,choice);
   }
   closeModal();
   postLetters();checkLevel();
@@ -843,6 +847,8 @@ function restoreDecision(){
     case 'fad': return presentFad(RANDOM_FADS[d.fad]);
     case 'site': if(presentSite(...String(d.scene).split(':'))) return;break;
     case 'site-done': if(presentSiteDone(...String(d.scene).split(':'))) return;break;
+    case 'village': if(presentVillage(d.scene)) return;break;
+    case 'village-done': if(presentVillageDone(d.scene)) return;break;
     case 'story': if(presentStoryEnd(Number(d.scene))) return;break;
     case 'shady': case 'dragon': case 'toll': case 'smash': case 'sweep': case 'night': case 'wish': if(restoreShady(d)) return;break;
     case 'retire': if(presentRetire()) return;break;
