@@ -156,6 +156,50 @@ const STREET_PLANS = {
     exits:[['wutong',1,23,'←'],['plaza',9,1,'↑'],['wharf',47,23,'→']]
   }
 };
+
+/* 四、五、六期：在地图南边横着加三排街坊，每排贯通东西。
+   v 是往南延伸的纵街 [x,宽]，from 是它们跨过河、铁路或绿带的起点。
+   新路和景物的第五个数是期数，没开到那一期就不画、不走人。 */
+const SOUTH_SLOTS=['GHI','JKL','MNO'].map(s=>s.split(''));
+const SOUTH_GRID={
+  wutong:{from:22,v:[[9,1],[18,1],[27,1]]}, station:{from:27,v:[[9,1],[20,1],[33,1]]}, mill:{from:25,v:[[11,2],[23,1],[31,1]]},
+  wharf:{from:24,v:[[11,1],[22,1],[35,1]]}, plaza:{from:25,v:[[11,2],[23,2],[35,1]]}, academy:{from:25,v:[[7,1],[18,1],[30,1]]},
+  west:{from:24,v:[[9,2],[23,2],[40,1]]}
+};
+const SOUTH_PARKS=[[2,'estate'],[0,'pond'],[3,'newtown']]; // 每排留一块不开店的：小区、湖、在建楼盘
+for(const [id,{from,v}] of Object.entries(SOUTH_GRID)){
+  const plan=STREET_PLANS[id],{cols}=plan,add=(r,n)=>plan.roads.push([...r,n]);
+  let y=plan.rows+1,number=Math.max(...Object.values({...plan.blocks,W:plan.village?.rows||[]}).flatMap(b=>b.slice(2).join(' ').split(' ').map(Number).filter(Boolean)));
+  const edges=[...v,[cols+1,0]],gaps=edges.map(([x],i)=>{ const a=i?edges[i-1][0]+edges[i-1][1]:1;return [a,x-a]; });
+  plan.heights=[plan.rows];
+  SOUTH_SLOTS.forEach((slots,k)=>{
+    const n=k+1,deep=k===1?8:6,top=k?y:y+2;
+    if(!k) add([1,y,cols,2],n);
+    for(const [x,w] of v) add(k?[x,top,w,deep]:[x,from,w,top+deep-from],n);
+    add([1,top+deep,cols,k===1?2:1],n);
+    let next=0;
+    gaps.forEach(([x,w],g)=>{
+      if(g===SOUTH_PARKS[k][0]){ plan.scenery.push([SOUTH_PARKS[k][1],x,top,w,deep,n]);return; }
+      const slot=slots[next++],size=Math.min(5,Math.floor(w/2)),rest=w-size*2,wide=size===5?4:3;
+      const front=Array.from({length:size},()=>++number).join(' ');
+      const body=Array.from({length:size},(_,i)=>(g%2?i>=size-wide:i<wide)?slot:'.').join(' ');
+      const rows=[front,body,body];
+      if(k===1){ const big=++number;rows.push([big,big,...(size>3?['.']:[]),...(size>4?[++number]:[]),++number].slice(0,size).join(' ')); }
+      plan.blocks[slot]=[x,top,...rows];
+      if(rest) plan.scenery.push([rest>2?'estate':'green',x+size*2,top,rest,deep,n]);
+    });
+    y=top+deep+(k===1?2:1);
+    if(k===2) plan.scenery.push(['green',1,y++,cols,1,n]);
+    plan.heights.push(y-1);
+  });
+  plan.rows=y-1;
+}
+// 只看到开发到的地方：三期以前没有南边，之后每次多露一期待建地。
+function planView(id,south){
+  const plan=STREET_PLANS[id],hidden=SOUTH_SLOTS.slice(south).flat(),seen=r=>!r||r<=south;
+  return {...plan,rows:plan.heights[south],roads:plan.roads.filter(r=>seen(r[4])),scenery:plan.scenery.filter(s=>seen(s[5])),
+    blocks:Object.fromEntries(Object.entries(plan.blocks).filter(([slot])=>!hidden.includes(slot)))};
+}
 function blockRows(plan,slot){ return slot==='W'?plan.village.rows:plan.blocks[slot]; }
 // 一片街坊连院子在内的外框。
 function blockBounds(plan,slot){

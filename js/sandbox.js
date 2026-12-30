@@ -26,9 +26,10 @@ function startSandbox(mode,intro=false){
   return true;
 }
 function sandboxOpenAll(){
+  for(const r of REGION_IDS) state.regions[r]=2;
   for(const id of STREET_IDS){
     state.streets[id]??={...newStreet(),openedDay:state.day};
-    state.streets[id].expanded=true;state.streets[id].belt=true;state.streets[id].third=true;
+    state.streets[id].expanded=true;state.streets[id].belt=true;state.streets[id].third=true;state.streets[id].south=3;
     if(VILLAGES[id]) state.streets[id].village={stage:'done',plan:0,paid:0,day:state.day};
   }
 }
@@ -129,7 +130,7 @@ function openSandbox(){
   if(!sandboxOn())return;
   const id=activeStreet(),n=streetShops(id).length,all=state.shops.length;
   const controls=[
-    ['cash','增加 ¥100 万'],['level','老板升到最高级'],['roads','开七街、三期和旧村'],['era','跳到下个年代（地铁/高铁）'],
+    ['cash','增加 ¥100 万'],['level','老板升到最高级'],['roads','开七街、六期和旧村'],['era','跳到下个年代（地铁/高铁）'],
     ['fill','本街空铺补齐'],['rivals','本街空铺布置同业'],['max-street','本街店铺设施拉满'],
     ['max-all','全城现有店铺设施拉满'],['stress','全城满铺满级压测'],
     ['incident','演练本街突发事件'],['site','推进本街地标改建'],['shady','演练本街世道事件'],['night','演练本街夜场事件'],['snapshot','设临时检查点'],['restore','恢复检查点']

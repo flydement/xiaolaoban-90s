@@ -5,7 +5,7 @@
    ============================================================ */
 const DAY_MS = 1250;
 // 每次发布加一。存档里记着它：旧页面不会去碰新版本写的存档。
-const BUILD = 160, VERSION = '0.16.0';
+const BUILD = 170, VERSION = '0.17.0';
 const SAVE_KEY = 'xiaolaoban_90s_city_v3';
 const PREVIOUS_SAVE_KEY = 'xiaolaoban_90s_street_v2';
 const LEGACY_SAVE_KEY = 'xiaolaoban_90s_street_proto_v1';
@@ -130,7 +130,20 @@ const THIRD_LANDMARKS = [
   ['techpark','软件园','💾',480,1.38,'程序员、创业者',90,60,'#466a9c','玻璃楼里半夜还亮着灯，工作日的午饭能排出半条街。','hub'],
   ['museum','城市博物馆','🏺',390,1.18,'参观者、旅行团',88,62,'#8a6b4a','老街坊捐来的旧物件都在里头，办大展时客流翻倍。','exhibition']
 ];
-LANDMARK_SOURCES.push(...THIRD_LANDMARKS);
+// 四到六期的新地标。
+const SOUTH_LANDMARKS = [
+  ['nightmarket','夜市街','🏮',470,1.05,'宵夜客、摆摊的街坊',70,50,'#b4472f','天一擦黑灯笼全亮，油烟和叫卖声一直到后半夜。','market'],
+  ['conference','会展中心','🎪',500,1.40,'参展商、采购团',90,62,'#3f6f8f','一个展接一个展，搭台的、参展的、订货的都要吃住。','exhibition'],
+  ['funfair','游乐园','🎡',480,1.18,'带孩子的家庭、情侣',84,58,'#a8567d','摩天轮转一圈能看见整条街，周末排队排到路口。','venue'],
+  ['bookcity','图书城','📖',400,1.08,'学生、爱书的街坊',86,56,'#7b6137','四层楼全是书，周末有签售，地上坐满看书的人。','library'],
+  ['autocity','汽车城','🚗',380,1.42,'看车的、修车的、车队',74,54,'#4d6275','一排玻璃展厅，后院就是保养车间。','workshop'],
+  ['outlet','名品折扣城','👜',540,1.34,'逛街客、外地游客',86,60,'#8a4560','换季打折那几天，停车场停的都是外地车。','square'],
+  ['grandhotel','国际大酒店','🛎',360,1.52,'商务客、旅行团',90,64,'#8c6a35','门童拉开玻璃门，大堂里有人弹钢琴。','hotel'],
+  ['youthflat','青年公寓','🛋',490,1.06,'刚上班的年轻人',78,52,'#4f7f8a','小单间住得满满当当，楼下的店越晚越热闹。','home'],
+  ['ecommerce','电商产业园','💻',450,1.30,'店主、客服、打包工',80,56,'#5c5a9a','打包胶带的声音没停过，下午四点快递车准时来拉货。','hub'],
+  ['cityhall','市民中心','🏛',430,1.16,'办事的市民、职员',94,60,'#5f7a5a','一个大厅办所有手续，等叫号的人顺便在街上转转。','office']
+];
+LANDMARK_SOURCES.push(...THIRD_LANDMARKS,...SOUTH_LANDMARKS);
 CITY_SOURCES.push(...LANDMARK_SOURCES);
 
 for(const [id,name,icon,traffic,consume,group,police,bpros,tone,desc,art] of CITY_SOURCES){
@@ -307,8 +320,20 @@ const BELT_SOURCES={wutong:['garden','post'],station:['market','canteen'],mill:[
 const THIRD_SOURCES={wutong:['skyline','hospital','foodcourt'],station:['express','hyper','skyline'],mill:['express','creative','foodcourt'],
   wharf:['theater','sportpark','foodcourt'],plaza:['techpark','theater','skyline'],academy:['techpark','sportpark','creative'],west:['hyper','hospital','museum']};
 const THIRD_NAMES={wutong:'梧桐东里',station:'东站物流新街',mill:'厂东创业街',wharf:'江湾新天地',plaza:'中央商务东区',academy:'科教东园',west:'西郊新市心'};
-const PHASE_SLOTS=[null,['X','Y'],['U','V'],['R','S','T']];
-const DOORS=[], EXPANSION_DOORS=[], BELT_DOORS=[], VILLAGE_DOORS=[], THIRD_DOORS=[], DOOR_SLOT={}, STREET_BELTS={}, STREET_THIRDS={}, VILLAGE_LAND={};
+// 南边三期。站前街、建设路不放学生和孩子会去的地方。
+const SOUTH_SOURCES={
+  wutong:['nightmarket bookcity youthflat','cityhall mall museum','grandhotel sportpark theater'],
+  station:['grandhotel nightmarket logistics','outlet autocity foodcourt','ecommerce youthflat conference'],
+  mill:['youthflat nightmarket autocity','ecommerce hyper techpark','grandhotel logistics outlet'],
+  wharf:['grandhotel funfair nightmarket','skyline outlet museum','conference bookcity youthflat'],
+  plaza:['cityhall outlet funfair','conference grandhotel hospital','ecommerce skyline bookcity'],
+  academy:['bookcity youthflat foodcourt','funfair ecommerce nightmarket','cityhall skyline hospital'],
+  west:['funfair youthflat nightmarket','cityhall conference autocity','outlet grandhotel sportpark']};
+const SOUTH_NAMES={wutong:'河南里 梧桐南苑 南城新区',station:'道南新街 南货场商圈 南站新城',mill:'铁南坊 机电南街 厂南新区',
+  wharf:'江南岸 南岸商圈 江南新城',plaza:'百花南里 会展南区 南中轴',academy:'学府南里 书香南苑 科教南城',west:'西郊南里 南湖商圈 西南新区'};
+const PHASE_SLOTS=[null,['X','Y'],['U','V'],['R','S','T'],...SOUTH_SLOTS];
+const PHASE_NAMES=['','一期','二期','三期','四期','五期','六期'];
+const DOORS=[], EXPANSION_DOORS=[], BELT_DOORS=[], VILLAGE_DOORS=[], THIRD_DOORS=[], SOUTH_DOORS=[], DOOR_SLOT={}, STREET_BELTS={}, STREET_THIRDS={}, STREET_SOUTH={}, VILLAGE_LAND={};
 
 // 从平面图读出一片街坊：建筑占地、门牌占地和门牌所属的建筑。
 function readBlock(plan,slot){
@@ -347,8 +372,8 @@ function readPhase(id,slots,register,sizeOf){
   return {blocks,neighbors,doors};
 }
 for(const [id,street] of Object.entries(STREETS)){
-  const {cols,rows}=STREET_PLANS[id],ex=STREET_EXPANSION[id],[X,Y]=ex.sources,[U,V]=BELT_SOURCES[id];
-  Object.assign(street,{id,cols,rows},
+  const {cols}=STREET_PLANS[id],ex=STREET_EXPANSION[id],[X,Y]=ex.sources,[U,V]=BELT_SOURCES[id];
+  Object.assign(street,{id,cols,rows:STREET_PLANS[id].heights[0]},
     readPhase(id,Object.keys(street.slots),DOORS,n=>street.medium.includes(n)?'medium':'small'));
   Object.assign(ex,{slots:{X,Y}},readPhase(id,PHASE_SLOTS[1],EXPANSION_DOORS,(n,i)=>i%2?'medium':'small'));
   STREET_BELTS[id]={slots:{U,V},...readPhase(id,PHASE_SLOTS[2],BELT_DOORS,(n,i)=>i%3?'medium':'small'),
@@ -356,9 +381,12 @@ for(const [id,street] of Object.entries(STREETS)){
   const [R,S,T]=THIRD_SOURCES[id];
   STREET_THIRDS[id]={name:THIRD_NAMES[id],slots:{R,S,T},...readPhase(id,PHASE_SLOTS[3],THIRD_DOORS,(n,i)=>i%3===1?'small':'medium'),
     level:Math.min(10,ex.level+3),fee:ex.fee*8,shops:8};
+  STREET_SOUTH[id]=SOUTH_SLOTS.map((slots,k)=>({name:SOUTH_NAMES[id].split(' ')[k],
+    slots:Object.fromEntries(SOUTH_SOURCES[id][k].split(' ').map((b,i)=>[slots[i],b])),...readPhase(id,slots,SOUTH_DOORS,(n,i)=>i%4===1?'small':'medium'),
+    level:Math.min(10,ex.level+4+k),fee:ex.fee*[14,24,40][k],shops:[12,18,25][k]}));
   if(STREET_PLANS[id].village) VILLAGE_LAND[id]={slots:{W:'estate'},...readPhase(id,['W'],VILLAGE_DOORS,(n,i)=>i%2?'medium':'small')};
 }
-const DOOR_INDEX=Object.fromEntries([...DOORS,...EXPANSION_DOORS,...BELT_DOORS,...VILLAGE_DOORS,...THIRD_DOORS].map(d=>[d.id,d]));
+const DOOR_INDEX=Object.fromEntries([...DOORS,...EXPANSION_DOORS,...BELT_DOORS,...VILLAGE_DOORS,...THIRD_DOORS,...SOUTH_DOORS].map(d=>[d.id,d]));
 const CITY_DOOR_COUNT=Object.keys(DOOR_INDEX).length;
 
 const RANDOM_FADS = [

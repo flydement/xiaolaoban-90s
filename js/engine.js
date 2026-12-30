@@ -71,7 +71,7 @@ function newState(){
     order:null,lastOrder:null,ordersDone:0,streetProjects:{},projectResults:{},
     candidates:makeCandidates(4),
     effects:[],flags:{},eventLog:[],monthly:[],
-    nextRandomDay:45,fameBuff:0,shady:newShady(),land:newLand(),firms:newFirms(),areas:newAreas(),port:newPort(),transit:newTransit(),honors:{},selectedShopId:null,
+    nextRandomDay:45,fameBuff:0,shady:newShady(),land:newLand(),firms:newFirms(),areas:newAreas(),port:newPort(),transit:newTransit(),honors:{},regions:readRegions(),shares:newShares(),selectedShopId:null,
     closedCosts:0,ledgerVersion:1,ui:{tab:'home',street:FIRST_STREET,sound:false}
   };
 }
@@ -127,6 +127,7 @@ function normalizeState(s){
     st.expanded=old?.expanded===true;
     st.belt=st.expanded && old?.belt===true;
     st.third=st.belt && old?.third===true;
+    st.south=st.third?Math.floor(bounded(old?.south,0,3)):0;
     st.village=readVillage(old?.village,id,st,s.day);
     st.sites=readSites(old?.sites,id,s.day);
     for(const slot of Object.keys(streetLayout(id,st).slots)){
@@ -152,6 +153,8 @@ function normalizeState(s){
   s.port=readPort(s.port,s);
   s.transit=readTransit(s.transit,s);
   s.honors=readHonors(s.honors);
+  s.regions=readRegions(s.regions);
+  s.shares=readShares(s.shares,s);
   s.shady=readShady(s.shady,s);
   const l=s.link;
   s.link=l && STREET_IDS.includes(l.a) && STREET_IDS.includes(l.b) && streets[l.a] && streets[l.b] &&

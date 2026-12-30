@@ -4,7 +4,7 @@
    竞标入股 → 按股份分红 → 扩产、技改、定经营路线 → 和三家对手抢市场，也可以高位转让。
    和房产一样只进现金，不影响店铺利润和升级。企业与资本均为虚构。 */
 REGIONS.zone={name:'城南开发区',short:'开发区',level:5,color:'#8a5a2f',cols:40,rows:26,area:'开发区 · 工厂与合资企业',
-  intro:'国企在改制，外商在看地，民营老板揣着现金。九家企业公开招股，价高者得。',
+  intro:'国企在改制，外商在看地，民营老板揣着现金。这里的企业公开招股，价高者得。',
   roads:[[1,9,40,2],[14,1,2,26],[27,1,1,26],[1,18,40,1]],
   scenery:[['yard',1,1,13,8],['yard',16,1,11,8],['yard',28,1,13,8],['yard',1,11,13,7],['yard',16,11,11,7],['yard',28,11,13,7],['yard',1,19,13,8],['yard',16,19,11,8],['yard',28,19,13,8]]};
 
@@ -38,8 +38,15 @@ const FIRMS=Object.fromEntries([
   ['soda',[30,11,9,6],'康乐可乐灌装厂','foreign','food',8,1700000,'美方出配方和冰柜，中方出地和工人。汽水从流水线下来，比说明书还准时。'],
   ['precision',[3,20,9,6],'东洋精密电子','foreign','electronics',8,2100000,'日方总工每天第一个到，用白手套摸机床。废品率写在大门口，千分之三。'],
   ['motorbike',[17,20,9,6],'飞驰摩托','private','motor',9,3400000,'县城里结婚的彩礼单上写着它的牌子。发动机是买来的，老板想自己造。'],
-  ['chips',[30,20,9,6],'星海半导体','foreign','electronics',10,6800000,'进门要换三道衣服，空气比医院还干净。外方说技术可以谈，图纸不能拍照。']
-].map(([id,rect,name,kind,trade,level,value,line])=>[id,{id,region:'zone',rect,name,kind,trade,level,value,line}]));
+  ['chips',[30,20,9,6],'星海半导体','foreign','electronics',10,6800000,'进门要换三道衣服，空气比医院还干净。外方说技术可以谈，图纸不能拍照。'],
+  // 开发区扩建后才招股：[横向位置, 第几期]
+  ['dyeing',3,'彩云印染厂','town','textile',7,900000,'门口的水沟一天换一个颜色，工人说看沟就知道今天染什么布。',1],
+  ['flour',17,'金穗食品集团','state','food',8,1500000,'全城的馒头有一半用它的面粉，厂里的猫比工人还胖。',1],
+  ['fridge',30,'北极星冰箱','foreign','appliance',9,2900000,'德方专家当着全厂的面砸了七台不合格的冰箱。',1],
+  ['biotech',3,'白鹭生物制药','foreign','medicine',9,4800000,'实验室的灯通宵亮着，保安知道每位研究员爱喝什么茶。',2],
+  ['coach',17,'远航客车厂','state','motor',10,5600000,'新车下线都要绕厂一圈，老厂长坐第一排。',2],
+  ['telecomworks',30,'天桥通信','private','electronics',10,8200000,'老板把铺盖卷搬进了实验室，说要让每个村子都打得通电话。',2]
+].map(([id,at,name,kind,trade,level,value,line,step=0])=>[id,{id,region:'zone',step,rect:step?[at,stepRow('zone',step)+3,9,6]:at,name,kind,trade,level,value,line}]));
 const STAKES=[[30,'参股 30%','只分红，扩产和路线由大股东定'],[51,'控股 51%','扩产、技改、路线你说了算'],[100,'全资收购','利润全归你，风险也全归你']];
 const BIDS=[[100,'底价'],[112,'加价一成二'],[125,'加价两成五'],[140,'志在必得']];
 const STANCES={steady:['稳扎稳打',1,0,'份额随实力走'],price:['降价抢市场',.72,4,'利润减 28%，份额每月多 4 点'],profit:['保利润',1.18,-3,'利润加 18%，份额每月少 3 点']};
@@ -86,7 +93,7 @@ function readFirms(raw,s){
     if(Object.hasOwn(RIVALS,o.owner)) out.lots[id]={owner:o.owner,day:bounded(o.day,0,s.day)};
     else if(o.owner==='me'){
       out.lots[id]={owner:'me',stake:bounded(o.stake,5,FIRMS[id].kind==='foreign'?51:100),share:Math.max(5,Math.min(75,numberOr(o.share,35))),tech:bounded(o.tech,0,FIRM_STEP),cap:bounded(o.cap,0,FIRM_STEP),
-        stance:Object.hasOwn(STANCES,o.stance)?o.stance:'steady',kept:!!o.kept,...(o.lead?{lead:true}:{}),paid:Math.max(0,numberOr(o.paid)),earned:Math.max(0,numberOr(o.earned)),day:bounded(o.day,0,s.day)};
+        stance:Object.hasOwn(STANCES,o.stance)?o.stance:'steady',kept:!!o.kept,...(o.lead?{lead:true}:{}),...Object.fromEntries(['exp','gear','ships'].filter(k=>o[k]>0).map(k=>[k,k==='exp'?bounded(o[k],0,s.day+60):Math.round(numberOr(o[k]))])),paid:Math.max(0,numberOr(o.paid)),earned:Math.max(0,numberOr(o.earned)),day:bounded(o.day,0,s.day)};
     }
   }
   const w=raw.warn;
@@ -109,7 +116,7 @@ function rivalRange(id,rival){ const b=rivalBid(id,rival),off=mixCell(b,FIRMS[id
 function bidScore(id,bid,kept){ return BIDS[bid][0]+(FIRMS[id].kind==='state'?(kept?10:-4):0)+favorRate(FIRMS[id].kind==='state'?'mayor':'chair',4,4); }
 function stakeOptions(id){ return STAKES.map((s,i)=>i).filter(i=>FIRMS[id].kind!=='foreign'||STAKES[i][0]<=51); }
 function bidCost(id,stake,bid){ return round50(FIRMS[id].value*STAKES[stake][0]/100*BIDS[bid][0]/100*(tradeIndex(FIRMS[id].trade)/100)); }
-function bidLock(id){ const f=FIRMS[id];return firmOf(id)?'已经成交':state.level<f.level?f.level+' 级开放':''; }
+function bidLock(id){ const f=FIRMS[id];return firmOf(id)?'已经成交':lotLocked(f)?'先扩建开发区':state.level<f.level?f.level+' 级开放':''; }
 // 一次投标，当场开标。没中退回标金，只扣三厘手续费。
 function placeBid(id,stake,bid,kept=false){
   const f=FIRMS[id];
@@ -148,7 +155,7 @@ function buyout(id){
 /* 整厂月利 = 估值 × 基础利率 × 景气 × 产能 × 技术 × 市场份额 × 路线；你按股份分。 */
 function firmProfit(id,f=firmOf(id)){
   const x=FIRMS[id];
-  const total=x.value*FIRM_BASE*(tradeIndex(x.trade)/100)**1.6*(1+f.cap*.22)*(1+f.tech*.08)*(.5+f.share/70)*STANCES[f.stance][1]*(f.kept?.94:1)*(x.kind==='foreign'?.9:1)*(x.kind==='town'?.95:1);
+  const total=x.value*FIRM_BASE*(tradeIndex(x.trade)/100)**1.6*(1+f.cap*.22)*(1+f.tech*.08)*(.5+f.share/70)*STANCES[f.stance][1]*(f.kept?.94:1)*(x.kind==='foreign'?.9:1)*(x.kind==='town'?.95:1)*((f.exp||0)>state.day?1+exportRate()/100:1);
   return {total:Math.round(total),mine:Math.round(total*FIRM_TAX*f.stake/100)};
 }
 function shareDrift(id,f=firmOf(id)){
@@ -156,19 +163,20 @@ function shareDrift(id,f=firmOf(id)){
   const push=2+(year-1992)*.35+held*.4;
   return Math.round((f.tech*1.5+f.cap*.7+STANCES[f.stance][2]-push)*10)/10;
 }
-function firmValue(id,f=firmOf(id)){ return Math.round(firmProfit(id,{...f,stance:'steady'}).mine*8.5); }
+function firmValue(id,f=firmOf(id)){ return Math.round(firmProfit(id,{...f,stance:'steady',exp:0}).mine*8.5); }
 function firmUpgrade(id,key){
   const f=firmOf(id),x=FIRMS[id];
   if(!f||f.owner!=='me'||!['cap','tech'].includes(key)) return null;
-  const lv=f[key],cost=round50(x.value*f.stake/100*(key==='cap'?.2:.15)*(1+lv*.45));
+  const lv=f[key],full=round50(x.value*f.stake/100*(key==='cap'?.2:.15)*(1+lv*.45));
+  const off=Math.floor(Math.min(f.gear||0,full*GEAR_CUT)/50)*50,cost=full-off;
   const next=firmProfit(id,{...f,[key]:lv+1}).mine-firmProfit(id,f).mine;
-  return {lv,cost,gain:next,reason:lv>=FIRM_STEP?'已满级':!controls(f)?'控股才能决定':state.cash<cost?'资金不足':''};
+  return {lv,cost,off,gain:next,reason:lv>=FIRM_STEP?'已满级':!controls(f)?'控股才能决定':state.cash<cost?'资金不足':''};
 }
 function upgradeFirm(id,key){
   const p=firmUpgrade(id,key);
   if(!p||p.reason) return false;
   const f=firmOf(id);
-  state.cash-=p.cost;state.firms.spent+=p.cost;f.paid+=p.cost;f[key]++;
+  state.cash-=p.cost;state.firms.spent+=p.cost;f.paid+=p.cost;f[key]++;if(p.off&&!(f.gear-=p.off)) delete f.gear;
   logEvent('实业',FIRMS[id].name+(key==='cap'?'扩产到 ':'技改到 ')+f[key]+' 级，投入 '+money(p.cost)+'。');
   return true;
 }
@@ -274,8 +282,8 @@ function firmTile(x){
   const f=firmOf(x.id),cls=f?(f.owner==='me'?'open':'rival'):state.level<x.level?'locked':'ready';
   return {cls,name:x.name,status:firmStatus(x),action:'firm',key:'firm'};
 }
-REGIONS.zone.kit={lots:()=>Object.values(FIRMS),art:'firm',paved:true,tile:firmTile,
-  sign:x=>[firmOf(x.id)?.owner,firmOf(x.id)?.cap].join(),tone:x=>firmOf(x.id)?.owner==='me'?'#ffd257':KINDS[x.kind].tone,count:()=>myFirms().length+'/9 企业',
+REGIONS.zone.kit={all:()=>Object.values(FIRMS),used:()=>myFirms().length,art:'firm',paved:true,tile:firmTile,
+  sign:x=>[firmOf(x.id)?.owner,firmOf(x.id)?.cap].join(),tone:x=>firmOf(x.id)?.owner==='me'?'#ffd257':KINDS[x.kind].tone,count:()=>myFirms().length+'/'+landsOf('zone').length+' 企业',
   head:g=>{
     const w=state.firms.warn,held=Object.keys(state.firms.lots).length-myFirms().length;
     return kitHead(g,'<button class="btn tiny green" data-action="firm-book">实业账</button>',w?`<b>${RIVALS[w.rival].name}盯上了${FIRMS[w.id].name}</b><span>还有 ${Math.max(0,w.until-state.day)} 天签约，想要就先竞标。</span>`:`<b>对手已拿下 ${held} 家</b><span>${g.intro}</span>`);
@@ -317,9 +325,10 @@ function openMyFirm(id,x,f,sub){
   openModal(panelHead(x.name,sub)+
     `<div class="sum-grid"><div class="sum-cell"><span>每月分红 · 持股 ${f.stake}%</span><b>${money(now.mine)}</b></div><div class="sum-cell"><span>市场份额 · 每月 ${drift>=0?'+':'−'}${Math.abs(drift)}</span><b class="${drift<0?'neg':'pos'}">${Math.round(f.share)}%</b></div>
       <div class="sum-cell"><span>${TRADES[x.trade][0]}景气</span><b>${tradeIndex(x.trade)}</b></div><div class="sum-cell"><span>投入 / 已分红</span><b>${shortMoney(f.paid)} / ${shortMoney(f.earned)}</b></div></div>
-    ${lead?`<div class="section-title">扩产与技改</div>${up.map(([k,p])=>`<div class="shelf-row"><span><b>${k==='cap'?'扩产':'技改'} · ${p.lv}/${FIRM_STEP} 级</b><small>${p.lv>=FIRM_STEP?'已到顶':'每月分红约 +'+money(p.gain)+'，份额每月多 '+(k==='cap'?'0.7':'1.5')+' 点'}</small></span><button class="btn tiny teal" data-action="firm-up" data-firm="${id}" data-key="${k}" ${p.reason?'disabled':''}>${p.reason||money(p.cost)}</button></div>`).join('')}
+    ${lead?`<div class="section-title">扩产与技改</div>${up.map(([k,p])=>`<div class="shelf-row"><span><b>${k==='cap'?'扩产':'技改'} · ${p.lv}/${FIRM_STEP} 级</b><small>${p.lv>=FIRM_STEP?'已到顶':'每月分红约 +'+money(p.gain)+'，份额每月多 '+(k==='cap'?'0.7':'1.5')+' 点'+(p.off?'，进口设备抵了 '+money(p.off):'')}</small></span><button class="btn tiny teal" data-action="firm-up" data-firm="${id}" data-key="${k}" ${p.reason?'disabled':''}>${p.reason||money(p.cost)}</button></div>`).join('')}
     <div class="section-title">经营路线</div><div class="land-picks">${Object.entries(STANCES).map(([k,s])=>`<button class="land-pick ${f.stance===k?'on':''}" aria-pressed="${f.stance===k}" data-action="firm-stance" data-firm="${id}" data-key="${k}"><b>${s[0]}</b><small>${s[3]}</small></button>`).join('')}</div>`:
       '<div class="info-banner">你是小股东，只管分红。份额会慢慢被对手吃掉，行情好的时候可以转让。</div>'}
+    ${exportHTML(id)}
     <button class="btn cream wide" data-action="firm-sell" data-firm="${id}">转让全部股份，作价 ${money(value)} · 前后${net<0?'亏 ':'赚 '}${money(Math.abs(net))}</button>
     <p class="muted">作价约等于 8 个半月分红，随景气、份额和升级涨跌。</p><div class="modal-actions"><button class="btn cream" data-action="firm-book">实业账</button></div>`);
 }

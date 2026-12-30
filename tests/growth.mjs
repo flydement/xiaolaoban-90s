@@ -13,7 +13,7 @@ test(function thirdPhase(){
     const before=totalFootTraffic(id),cash=state.cash;
     openExpansion(id);closeModal();
     assert(buildThird(id));assert.equal(state.cash,cash-t.fee);assert(!buildThird(id));
-    assert(totalFootTraffic(id)>before+500&&!nextPhase(id)&&!mapGridHTML().includes('raw-land'));
+    assert(totalFootTraffic(id)>before+500&&nextPhase(id)===4&&mapGridHTML().includes('四期 · '));
     const village=VILLAGE_LAND[id];
     assert.equal(streetLayout(id).phase,4);assert(!hasOpenDoor(DOOR_INDEX[village?.doors[0].id]));
     if(village){ st.village={stage:'done',plan:0,paid:0,day:state.day};assert(streetLayout(id).phase===5&&hasOpenDoor(village.doors[0])&&hasOpenDoor(t.doors[0])); }
@@ -26,9 +26,39 @@ test(function thirdPhase(){
     const old=JSON.parse(JSON.stringify(state));delete old.streets[id].third;
     const back=normalizeState(old);assert(!back.streets[id].third&&!back.shops.some(s=>s.doorId===door.id));
   }
-  // 站前街、建设路开成人场所，三期也不能带来学生和孩子。
-  for(const id of ['station','mill']) for(const k of THIRD_SOURCES[id]) assert(!['pupil','student','family'].includes(crowdKind(k))||k==='creative');
+  // 站前街、建设路开成人场所，新一期也不能带来学生和孩子。
+  for(const id of ['station','mill']) for(const k of [...THIRD_SOURCES[id],...SOUTH_SOURCES[id].join(' ').split(' ')]) assert(!['pupil','student','family'].includes(crowdKind(k))||k==='creative');
   console.log('PASS 七街三期的条件、客流、铺面、旧村先后与存档');
+});
+
+// 四到六期：一排一排往南加，一次只露下一期的待建地，旧铺和存档不动。
+test(function southPhases(){
+  state=newState();closeModal();state.level=10;state.cash=1e9;state.nextRandomDay=1e9;
+  for(const id of STREET_IDS){
+    if(id!==FIRST_STREET) openStreet(id);
+    const st=state.streets[id];selectStreet(id);
+    Object.assign(st,{expanded:true,belt:true});assert(!buildSouth(id)&&southPlan(id).reason.includes('三期'));
+    st.third=true;assert(southPlan(id).reason.includes('在营店'));
+    for(const d of streetLayout(id).doors.filter(d=>d.size!=='large').slice(0,25)) placeShop(d,d.size==='small'?BIZ.xiaomaibu:BIZ.noodle);
+    let rows=streetLayout(id).rows;
+    for(let k=0;k<3;k++){
+      const p=southPlan(id),old=streetLayout(id),cash=state.cash,flow=totalFootTraffic(id);
+      assert.equal(old.waiting.join(''),SOUTH_SLOTS[k].join(''));
+      const idle=busyRoads(id).length;
+      openExpansion(id);closeModal();assert(buildSouth(id));
+      const now=streetLayout(id);
+      assert.equal(state.cash,cash-p.fee);assert(busyRoads(id).length>idle&&totalFootTraffic(id)>flow+800);
+      assert(Object.entries(old.blocks).every(([key,r])=>now.blocks[key]===r)&&now.cols===old.cols&&now.rows>=rows);rows=now.rows;
+      const door=p.doors.find(d=>d.size==='medium');placeShop(door,BIZ.noodle);assert(dayQuote(shopByDoor(door.id)).daily>0);
+      for(const slot of Object.keys(p.slots)){ openBuildingInfo(slotBuilding(id,slot),slot);closeModal(); }
+      assert(!/NaN|undefined/.test(mapGridHTML()+groundHTML()+walkersHTML()+miniPlan(id)),id);
+      const back=normalizeState(JSON.parse(JSON.stringify(state)));
+      assert(back.streets[id].south===k+1&&back.shops.length===state.shops.length);
+    }
+    assert(!buildSouth(id)&&!nextPhase(id)&&!mapGridHTML().includes('raw-land'));
+    if(VILLAGE_LAND[id]){ st.village={stage:'done',plan:0,paid:0,day:state.day};assert(streetLayout(id).phase===11&&hasOpenDoor(VILLAGE_LAND[id].doors[0])); }
+  }
+  console.log('PASS 四到六期：条件、客流、铺面、逐期露地与存档');
 });
 
 test(function transit(){
@@ -68,7 +98,7 @@ test(function transit(){
 });
 
 test(function areasAndPort(){
-  state=newState();closeModal();state.level=10;state.cash=1e9;state.nextRandomDay=1e9;
+  state=newState();closeModal();for(const r of AREA_IDS) state.regions[r]=2;state.level=10;state.cash=1e9;state.nextRandomDay=1e9;
   for(const area of AREA_IDS){
     for(const p of plotsOf(area)){
       const type=Object.keys(VENUES).filter(t=>buildPlan(p.id,t)?.reason==='').sort((a,b)=>(VENUES[b].spot===p.spot)-(VENUES[a].spot===p.spot)||Object.values(state.areas.plots).filter(o=>o.type===a).length-Object.values(state.areas.plots).filter(o=>o.type===b).length)[0];
@@ -96,6 +126,24 @@ test(function areasAndPort(){
   let n=0;while(state.port.trips.b1&&n++<120){ state.day++;tickPort();if(pendingEvent){ resolveEvent(pendingEvent.choices.find(c=>!c.disabled).choice);closeModal(); } }
   assert(state.port.count===1);
   openPortBook();openHoldings();closeModal();
+  // 工厂与港口联动
+  assert(Object.keys(FIRMS).every(id=>firmCargo(id)));
+  assert(cargoLock('chip').includes('入股'));
+  const own=(id,stake=51)=>state.firms.lots[id]={owner:'me',stake,share:35,tech:2,cap:3,stance:'steady',kept:false,paid:0,earned:0,day:state.day};
+  own('chips');own('pharma');for(const d of ['b2','customs','customs']) assert(buildDock(d));
+  assert(!cargoLock('chip')&&Math.abs(voyage('b1',{cargo:'chip',dest:'europe',ins:true}).cut-.08)<1e-9);
+  const before=firmProfit('chips').mine,worth=firmValue('chips'),full=firmUpgrade('chips','tech').cost;
+  assert(setSail('b1',{cargo:'chip',dest:'europe',ins:true}));const trip=state.port.trips.b1;trip.risk=null;state.day=trip.until;
+  const keep=JSON.parse(JSON.stringify(state));tickPort();
+  assert(!state.port.trips.b1&&firmOf('chips').share===36.5&&firmOf('chips').gear>0);
+  assert(firmProfit('chips').mine>before*1.09);firmOf('chips').share=35;assert.equal(firmValue('chips'),worth,'出口单不抬转让价');
+  const up=firmUpgrade('chips','tech');assert(up.cost===full-up.off&&up.off>0&&up.off<=full*.3);
+  assert(upgradeFirm('chips','tech')&&!(firmOf('chips').gear>50));
+  assert.deepEqual(normalizeState(JSON.parse(JSON.stringify(state))).firms.lots.chips,JSON.parse(JSON.stringify(state)).firms.lots.chips);
+  openFirm('chips');openFleet();closeModal();
+  const plan=fleetPlan(),had=state.cash;assert(plan.rows.length===2&&plan.rows.some(r=>r.v.own)&&!sendFleet(plan.cost+1)&&sendFleet(plan.cost));
+  assert(state.cash===had-plan.cost&&!fleetPlan().rows.length);
+  delete keep.firms.lots.chips.exp;state=normalizeState(keep);assert(state.port.trips.b1.cargo==='chip');
   investMonth();assert(Object.keys(state.honors).length>0);
   const honors=JSON.stringify(state.honors),c=state.cash;checkHonors();assert(state.cash===c&&JSON.stringify(state.honors)===honors);
   const raw=JSON.parse(JSON.stringify(state));raw.areas={plots:{x:{},[id]:{type:'zzz'}}};raw.port={docks:{b1:99},trips:{b1:{}}};raw.honors={roof:1};

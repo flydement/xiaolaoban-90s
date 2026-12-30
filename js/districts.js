@@ -19,9 +19,16 @@ const PLOTS=Object.fromEntries([
   ['lake','gate',[[2,22],[12,22],[22,22],[32,22]],['汽车站口','牌坊口','集市口','林荫口']],
   ['cbd','station',[[2,2],[14,2],[25,2],[37,2]],['站前一号','站前二号','站前三号','站前四号']],
   ['cbd','avenue',[[2,12],[14,12],[25,12],[37,12]],['大道西一','大道西二','大道东一','大道东二']],
-  ['cbd','park',[[2,21],[14,21],[25,21],[37,21]],['公园一号','公园二号','公园三号','公园四号']]
-].flatMap(([area,spot,at,names])=>at.map(([x,y],i)=>{ const id=area+'-'+spot+i;return [id,{id,region:area,spot,name:names[i],rect:[x,y,8,6]+'' }]; })));
-for(const p of Object.values(PLOTS)){ p.rect=p.rect.split(',').map(Number);p.level=REGIONS[p.region].level; }
+  ['cbd','park',[[2,21],[14,21],[25,21],[37,21]],['公园一号','公园二号','公园三号','公园四号']],
+  // 扩建后才开放，最后一格是第几期
+  ['lake','gate',[1,12,21,33],['老街口','石桥头','戏台边','渡船口'],1],
+  ['lake','hill',[1,12,21,33],['云雾坡','听泉坡','日出坡','杜鹃坡'],2],
+  ['cbd','avenue',[2,14,25,37],['南大道一','南大道二','南大道三','南大道四'],1],
+  ['cbd','park',[2,14,25,37],['中央公园东','中央公园南','中央公园西','中央公园北'],2]
+].flatMap(([area,spot,at,names,step=0])=>at.map((p,i)=>{
+  const [x,y]=step?[p,stepRow(area,step)+3]:p,id=area+'-'+spot+(step?i+4:i);
+  return [id,{id,region:area,spot,step,name:names[i],rect:[x,y,8,6],level:REGIONS[area].level}];
+})));
 const plotsOf=area=>Object.values(PLOTS).filter(p=>p.region===area);
 // 隔一条路或一片绿地也算邻居。
 function nextTo(a,b){
@@ -43,6 +50,9 @@ const VENUES=Object.fromEntries([
   ['ski','lake','室内滑雪场','⛷️',7,520000,'hill',[.7,1.05,.75,1.65],['cable','spring'],[],'南方人第一次摔在雪上，笑了半天。'],
   ['spring','lake','温泉山庄','♨️',8,680000,'hill',[.95,.55,1.15,1.5],['hotel','folk','ski'],['water','funfair'],'打井打到第三口，水是烫手的。'],
   ['funfair','lake','欢乐世界','🎡',8,820000,'gate',[1.05,1.35,1.05,.65],['water','folk'],['spring','camp','fishing'],'摩天轮升到顶，能看见梧桐街的屋顶。'],
+  ['zoo','lake','野生动物园','🦒',7,560000,'gate',[1.15,1.1,1.2,.6],['folk','camp','funfair'],['ski'],'长颈鹿低下头，和二楼的客人对看了半分钟。'],
+  ['golf','lake','高尔夫球场','⛳',8,740000,'hill',[1.15,.95,1.3,.6],['hotel','spring','vineyard'],['farm','water'],'谈成的生意比打进的球多。'],
+  ['vineyard','lake','葡萄酒庄','🍇',9,900000,'hill',[.95,1.05,1.5,.7],['hotel','lakefood','golf'],['funfair'],'地窖里最早那一桶，写着开业那天的日期。'],
   ['foodhall','cbd','美食广场','🍜',8,700000,'station',[1,1,1,1.05],['mall','office'],[],'一张饭卡刷遍全国小吃。'],
   ['pcmall','cbd','电脑城','💾',8,1100000,'station',[1,1.1,1.1,.9],['office','condo'],['grand'],'楼上装机，楼下卖盘，门口有人问你要不要软件。'],
   ['condo','cbd','高层公寓','🏢',8,1400000,'park',[1.05,1,1.05,.9],['mall','foodhall'],['pcmall'],'十八楼，第一次有人站在自己家里看飞机。'],
@@ -52,11 +62,14 @@ const VENUES=Object.fromEntries([
   ['bank','cbd','证券大厦','📈',9,3200000,'avenue',[1.05,.95,1.05,1],['office','grand'],['foodhall'],'大厅里红红绿绿，椅子都是自己带的。'],
   ['expo','cbd','会展中心','🎪',10,4200000,'park',[1.35,.8,1.4,.6],['grand','office'],[],'春秋两季，全国的名片都在这里换。'],
   ['grand','cbd','五星级酒店','🌟',10,5200000,'avenue',[1.05,.95,1.15,.95],['expo','office','bank'],['pcmall'],'门童会说四种语言的“欢迎光临”。'],
+  ['arena','cbd','万人体育馆','🏟️',9,2600000,'park',[1.05,1.05,1.1,1],['foodhall','grand','lifemall'],['condo'],'演唱会散场，整条大道都在合唱。'],
+  ['lifemall','cbd','主题乐园商城','🎠',10,4600000,'avenue',[1,1.15,1,1.2],['condo','multiplex','arena'],['bank'],'旋转木马装在六楼，孩子们以为自己在天上。'],
+  ['hqtower','cbd','集团总部大楼','🏙️',10,6200000,'station',[1,1,1.05,1],['grand','bank','expo'],['pcmall'],'顶层那盏灯，常常亮到下半夜。'],
   ['skytower','cbd','电视塔','🗼',10,7500000,'park',[1.05,1.15,1.1,.85],['expo','mall','multiplex'],[],'三百二十米。从此全城的人都用它认方向。']
 ].map(([id,area,name,icon,level,cost,spot,season,likes,hates,line])=>[id,{id,area,name,icon,level,cost,spot,season,likes,hates,line}]));
 const AREA_SETS={
-  lake:[['一晚上不够住',['hotel','spring','lakefood'],12],['全家总动员',['funfair','water','folk'],12],['山野周末',['camp','fishing','farm'],10],['冰火两重天',['ski','spring','cable'],10]],
-  cbd:[['逛吃看',['mall','foodhall','multiplex'],12],['谈笑有老板',['office','grand','expo'],12],['新城人家',['condo','pcmall','foodhall'],10],['天际线',['skytower','bank','office'],12]]
+  lake:[['一晚上不够住',['hotel','spring','lakefood'],12],['全家总动员',['funfair','water','folk'],12],['山野周末',['camp','fishing','farm'],10],['冰火两重天',['ski','spring','cable'],10],['贵客临门',['golf','vineyard','hotel'],12]],
+  cbd:[['逛吃看',['mall','foodhall','multiplex'],12],['谈笑有老板',['office','grand','expo'],12],['新城人家',['condo','pcmall','foodhall'],10],['天际线',['skytower','bank','office'],12],['今夜无眠',['arena','lifemall','multiplex'],12]]
 };
 const AREA_PRICES={cheap:['薄利揽客',.86,14,'收入 −14%，人气往上走'],fair:['明码实价',1,0,'收入和人气都稳'],dear:['高端路线',1.18,-14,'收入 +18%，人气往下掉']};
 const FESTS={
@@ -134,7 +147,7 @@ function buildPlan(id,type){
   const p=PLOTS[id],w=VENUES[type];
   if(!p||!w||w.area!==p.region) return null;
   const plots={...state.areas.plots,[id]:{type,lv:1,until:0,paid:0,earned:0}},gain=areaIncome(p.region,plots,state.day,1)-areaIncome(p.region,state.areas.plots,state.day,1);
-  const reason=plotOf(id)?'已经盖了':state.level<w.level?w.level+' 级开放':state.cash<w.cost?'资金不足':'';
+  const reason=plotOf(id)?'已经盖了':lotLocked(p)?'先扩建'+REGIONS[p.region].name:state.level<w.level?w.level+' 级开放':state.cash<w.cost?'资金不足':'';
   return {cost:w.cost,days:40+Math.round(Math.sqrt(w.cost)/60)*2,gain,reason,parts:plotParts(id,plots)};
 }
 function spendArea(area,cost){ state.cash-=cost;state.areas.ui[area].spent+=cost; }
@@ -270,6 +283,12 @@ const WORK_ART={
   ski:l=>artPath('M10 80V56L74 22H112V80Z','#dfe8ea')+artPath('M10 56L74 22H112L104 30H76L14 62Z','#5a87a8')+artPath('M20 78L96 44V78Z','#ffffff')+series(1+l,i=>rect(40+i*16,66-i*7,3,6,['#d8492f','#3f7a86','#f0b429','#7a5a92'][i])+rect(37+i*16,72-i*7,10,1.5,'#4a3a30')),
   spring:l=>hut(10,42,46,36,'#e2cfa6','#4a5a58')+series(1+l,i=>artDisc(74+i%2*28,58+Math.floor(i/2)*18,11,'#b9a888')+artDisc(74+i%2*28,58+Math.floor(i/2)*18,8.5,'#6fb5b8')+rect(72+i%2*28,40+Math.floor(i/2)*18,2,7,'#ffffffb0')+rect(77+i%2*28,37+Math.floor(i/2)*18,2,8,'#ffffff80')),
   funfair:l=>`<circle cx="46" cy="44" r="30" fill="none" stroke="#d8492f" stroke-width="3"/>`+series(4,i=>artLine(`M${(46-30*Math.cos(i*.785)).toFixed(1)} ${(44-30*Math.sin(i*.785)).toFixed(1)}L${(46+30*Math.cos(i*.785)).toFixed(1)} ${(44+30*Math.sin(i*.785)).toFixed(1)}`,'#e8d8ac',1.2))+series(8,i=>rect(+(43+30*Math.cos(i*.785)).toFixed(1),+(42+30*Math.sin(i*.785)).toFixed(1),7,6,['#f0b429','#3f7a86','#7a5a92','#4f8a4a'][i%4]))+artPath('M46 44L32 82h5L46 50L55 82h5Z','#5a5146')+series(l,i=>artPath(`M${80+i%2*22} ${80-Math.floor(i/2)*22}v-12l10 -10l10 10v12Z`,i%2?'#3f7a86':'#d8492f')+rect(88+i%2*22,68-Math.floor(i/2)*22,4,12,'#ffeab8')),
+  zoo:l=>rect(8,48,112,34,'#a9c078')+rect(8,46,112,3,'#8a6a45')+series(9,i=>rect(12+i*13,46,2,16,'#8a6a45'))+series(l,i=>rect(26+i*30,34,3,34,'#e0b25a')+rect(26+i*30,30,9,5,'#e0b25a')+rect(18+i*30,58,14,8,'#e0b25a')+rect(18+i*30,64,2,14,'#c4923c')+rect(29+i*30,64,2,14,'#c4923c')+rect(21+i*30,60,3,3,'#8a5a35'))+rect(96,52,20,30,'#c4543c')+rect(100,64,12,18,'#3a2c24'),
+  golf:l=>rect(6,46,116,36,'#7fae55')+artPath('M14 76q22 -26 50 -10t52 -12v18H14Z','#97c468')+artPath('M22 70q10 -8 22 0q-10 8 -22 0Z','#ecdcae')+series(l,i=>rect(54+i*24,46-i*3,1.5,24,'#f3ead4')+artPath(`M${55.5+i*24} ${46-i*3}l11 4l-11 4Z`,'#d8492f')+artDisc(54+i*24,71-i*3,2,'#35502e'))+rect(8,40,28,20,'#ead9b8')+artPath('M4 41l7 -9h22l7 9Z','#a3452f'),
+  vineyard:l=>series(3,j=>rect(48,54+j*10,72,2,'#8a6a45')+series(9,i=>artDisc(51+i*8,53+j*10,3.5,i%2?'#5d7a45':'#6f8f4a')+artDisc(52+i*8,57+j*10,1.6,'#7a3a6a')))+rect(8,40-l*3,36,42+l*3,'#e6d6b4')+artPath(`M3 ${41-l*3}l9 -11h28l9 11Z`,'#7c3a48')+rect(19,62,14,20,'#5b3a30')+series(l,i=>artDisc(13+i*12,54,4,'#a8743f')),
+  arena:l=>artPath(`M8 78V56Q64 ${26-l*4} 120 56V78Z`,'#d8dfe0')+artLine(`M8 56Q64 ${26-l*4} 120 56`,'#c4452f',5)+series(10,i=>rect(14+i*10.4,60,6,16,i%2?'#5f93a8':'#7fb0be'))+rect(50,64,28,18,'#2d4b58')+series(l,i=>rect(20+i*38,30,2,20,'#5a5146')+rect(16+i*38,28,10,4,'#ffe6a8')),
+  lifemall:l=>rect(8,44-l*4,112,38+l*4,'#eecfd4')+rect(6,40-l*4,116,6,'#b0486a')+series(6,i=>rect(14+i*17,52-l*2,12,9,['#f0b429','#5f93a8','#d8492f','#7ab06a','#8a6ab0','#e58a4a'][i]))+artPath(`M44 ${41-l*4}L64 ${22-l*4}L84 ${41-l*4}Z`,'#f0b429')+rect(62,16-l*4,3,8,'#b0486a')+rect(46,66,36,16,'#cfe6e4'),
+  hqtower:l=>glassTower(24,22-l*8,34,60+l*8,'#6f9ab8','#2d3f58')+glassTower(66,34-l*8,38,48+l*8,'#5f86a8','#2d3f58')+rect(16,70,96,12,'#c9ced0')+rect(56,48,12,5,'#2d3f58')+rect(38,14-l*8,3,10,'#c4452f'),
   foodhall:l=>rect(8,50,112,32,'#e6d3aa')+rect(6,44,116,8,'#c4452f')+series(4,i=>rect(14+i*27,56,20,5,['#f0b429','#3f7a86','#d8492f','#4f8a4a'][i])+rect(14+i*27,63,20,17,'#ffe6a8')+rect(18+i*27,68,5,6,'#8a5a35'))+(l>1?rect(30,32,68,12,'#e6d3aa')+series(5,i=>rect(35+i*13,35,8,5,'#557b86')):'')+pixelSign('美食',64,51,'#fff2cb',8),
   pcmall:l=>rect(18,40-l*7,92,42+l*7,'#c8d0d2')+series(2+l,j=>rect(18,46-l*7+j*13,92,5,j%2?'#e0ac34':'#3a69a0')+series(8,i=>rect(22+i*11,52-l*7+j*13,7,5,'#466a78')))+rect(98,28-l*7,10,40,'#d8492f')+pixelSign('电脑城',58,38-l*7,'#264c78',9),
   condo:l=>towerArt(16,34-l*8,40,48+l*8,'#e8d4b0','#a3563a',4,5+l)+towerArt(70,26-l*8,40,56+l*8,'#ead9bc','#a3563a',4,6+l)+series(3,i=>rect(58+i*4,76,3,6,'#699450')),
@@ -302,10 +321,10 @@ function plotStatus(p){
   return !o?(state.level<p.level?p.level+' 级开放':SPOTS[p.spot]+' · 可建设'):plotOpen(o)?o.lv+' 级 · 月入 '+shortMoney(plotIncome(p.id)):'施工 · 剩 '+(o.until-state.day)+' 天';
 }
 for(const area of AREA_IDS) REGIONS[area].kit={
-  lots:()=>plotsOf(area),art:'plot',paved:true,
+  all:()=>plotsOf(area),used:()=>plotsOf(area).filter(p=>plotOf(p.id)).length,art:'plot',paved:true,
   sign:p=>[plotOf(p.id)?.type,plotOf(p.id)?.lv,plotOpen(plotOf(p.id))].join(),
   tone:p=>!plotOf(p.id)?'#d9c79a':plotOpen(plotOf(p.id))?'#ffd257':'#c98a4a',
-  count:()=>plotsOf(area).filter(p=>plotOf(p.id)).length+'/'+plotsOf(area).length+' 建筑',
+  count:()=>plotsOf(area).filter(p=>plotOf(p.id)).length+'/'+landsOf(area).length+' 建筑',
   tile:p=>{ const o=plotOf(p.id);return {cls:o?(plotOpen(o)?'open':'build'):state.level<p.level?'locked':'ready',name:o?VENUES[o.type].name:p.name,status:plotStatus(p),action:'plot',key:'plot'}; },
   head:g=>{
     const u=state.areas.ui[area],fest=u.fest?.until>state.day&&FESTS[area].find(f=>f[0]===u.fest.key);
@@ -315,7 +334,7 @@ for(const area of AREA_IDS) REGIONS[area].kit={
 };
 function kitHead(g,buttons,strip){
   return `<div class="map-title-wrap"><h2>${g.name}<span class="count-pill">${g.kit.count()}</span></h2><span class="map-sub">${g.area}</span></div>
-    <div class="map-legend">${zoomHTML()}${buttons}<button class="btn tiny" data-action="go-street" data-street="${activeStreet()}">回${STREETS[activeStreet()].name}</button></div>
+    <div class="map-legend">${zoomHTML()}${buttons}${growButton(Object.keys(REGIONS).find(r=>REGIONS[r].name===g.name))}<button class="btn tiny gold" data-action="city">回到城市地图</button></div>
     <div class="land-strip">${strip}</div>`;
 }
 const partText=parts=>parts.map(([n,v])=>n+' '+(v>0?'+':'−')+Math.abs(v)+'%').join(' · ');
@@ -325,7 +344,7 @@ function openParcel(id,razing=false){
   const p=PLOTS[id],o=plotOf(id);
   if(!p) return;
   const sub=REGIONS[p.region].name+' · '+SPOTS[p.spot]+' · 资金 '+money(state.cash);
-  const near=p.near.map(n=>PLOTS[n].name+(plotOf(n)?'（'+VENUES[plotOf(n).type].name+'）':'')).join('、');
+  const near=p.near.filter(n=>!lotLocked(PLOTS[n])).map(n=>PLOTS[n].name+(plotOf(n)?'（'+VENUES[plotOf(n).type].name+'）':'')).join('、');
   if(!o){
     const plans=Object.values(VENUES).filter(w=>w.area===p.region).map(w=>[w,buildPlan(id,w.id)]).sort((a,b)=>(a[0].level>state.level)-(b[0].level>state.level)||b[1].gain/b[1].cost-a[1].gain/a[1].cost);
     return openModal(panelHead(p.name+' · 盖什么',sub)+`<div class="info-banner">邻居：${near}。喜欢挨着的加收入，冤家减收入；同一种盖多了会互相抢客。</div>

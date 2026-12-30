@@ -2,7 +2,7 @@
 
 /* 模拟永远读取门牌所属街道。切换视图只改 ui.street。 */
 function newStreet(){
-  return {expanded:false,belt:false,third:false,facilities:{},works:{},looks:{},sites:{},village:null,todayRevenue:0,monthRevenue:0,closedCosts:0,lastProfit:null,openedDay:0};
+  return {expanded:false,belt:false,third:false,south:0,facilities:{},works:{},looks:{},sites:{},village:null,todayRevenue:0,monthRevenue:0,closedCosts:0,lastProfit:null,openedDay:0};
 }
 function activeStreet(){ return state.ui.street||FIRST_STREET; }
 function streetKeys(){ return STREET_IDS.filter(id=>state.streets[id]); }
@@ -10,7 +10,7 @@ function shopStreet(s){ return DOOR_INDEX[s.doorId].street; }
 function shopLabel(s){ return STREETS[shopStreet(s)].name+doorById(s.doorId).name+'·'+bizOf(s).name; }
 function streetShops(id=activeStreet(),shops=state.shops){ return shops.filter(s=>shopStreet(s)===id); }
 // 每条街四个阶段：入驻、一期、二期、三期；旧村改造和三期互不相干，谁先谁后都行。
-// 序号：0 入驻，1 一期，2 二期，3 二期+旧村，4 三期，5 三期+旧村。
+// 序号：0 入驻，1 一期，2 二期，3 二期+旧村，4 三期，5 三期+旧村；四到六期接着排 6–11，单数带旧村。
 const STREET_LAYOUTS=Object.fromEntries(STREET_IDS.map(id=>{
   const phases=[STREETS[id]];
   const grow=(from,part)=>{
@@ -19,10 +19,14 @@ const STREET_LAYOUTS=Object.fromEntries(STREET_IDS.map(id=>{
       blocks:{...last.blocks,...part.blocks},neighbors:{...last.neighbors,...part.neighbors}});
   };
   grow(0,STREET_EXPANSION[id]);grow(1,STREET_BELTS[id]);grow(2,VILLAGE_LAND[id]);grow(2,STREET_THIRDS[id]);grow(4,VILLAGE_LAND[id]);
-  return [id,phases.map((st,phase)=>({...st,phase,waiting:PHASE_SLOTS.slice(1).flat().filter(slot=>!st.slots[slot])}))];
+  STREET_SOUTH[id].forEach((part,k)=>{ grow(4+k*2,part);grow(5+k*2,part); });
+  return [id,phases.map((st,phase)=>{
+    const seen=phase<4?0:Math.min(3,Math.floor(phase/2)-1),plan=planView(id,seen);
+    return {...st,phase,plan,rows:plan.rows,south:Math.max(0,Math.floor(phase/2)-2),waiting:PHASE_SLOTS.slice(1,4+seen).flat().filter(slot=>!st.slots[slot])};
+  })];
 }));
 function streetLayout(id=activeStreet(),street=state.streets[id]){
-  return STREET_LAYOUTS[id][street?.expanded?(street.belt?(street.third?4:2)+(street.village?.stage==='done'?1:0):1):0];
+  return STREET_LAYOUTS[id][street?.expanded?(street.belt?(street.third?4+2*(street.south||0):2)+(street.village?.stage==='done'?1:0):1):0];
 }
 function beltPlan(id){
   const b=STREET_BELTS[id],st=state.streets[id];
@@ -51,7 +55,22 @@ function buildThird(id){
   return true;
 }
 // 街上下一期该建哪一期；全建完返回 0。
-function nextPhase(id){ const st=state.streets[id];return !st?.expanded?1:!st.belt?2:!st.third?3:0; }
+function southPlan(id){
+  if(!Object.hasOwn(STREET_SOUTH,id)) return null;
+  const st=state.streets[id],built=st?.south||0,p=STREET_SOUTH[id][built];
+  if(!p) return null;
+  const reason=!st?.third?'先完成三期扩建':state.level<p.level?'老板 '+p.level+' 级开放':
+    streetShops(id).length<p.shops?'本街需 '+p.shops+' 家在营店':state.cash<p.fee?'资金不足':'';
+  return {...p,step:4+built,reason};
+}
+function buildSouth(id){
+  const p=southPlan(id);if(!p||p.reason) return false;
+  state.cash-=p.fee;state.streets[id].south++;
+  logEvent('拓街',STREETS[id].name+PHASE_NAMES[p.step]+'「'+p.name+'」建成，新开 '+p.doors.length+' 间门面和 3 处地标。');
+  return true;
+}
+function phasePart(id,step){ return step>3?STREET_SOUTH[id][step-4]:[,STREET_EXPANSION,STREET_BELTS,STREET_THIRDS][step][id]; }
+function nextPhase(id){ const st=state.streets[id];return !st?.expanded?1:!st.belt?2:!st.third?3:st.south<3?4+st.south:0; }
 function hasOpenDoor(door,streets=state.streets){
   return !!(door && streets[door.street] && streetLayout(door.street,streets[door.street]).blocks[door.id]);
 }
@@ -229,7 +248,17 @@ const WORKS = {
   theater:[['周末加场','weekend'],['散场夜食廊','eat']],
   sportpark:[['夏夜灯光球场','summer'],['业余联赛','flow']],
   techpark:[['加班食堂','eat'],['数码展示厅','tech']],
-  museum:[['特展季','flow'],['文创柜台','retail']]
+  museum:[['特展季','flow'],['文创柜台','retail']],
+  nightmarket:[['通宵灯笼','flow'],['小吃擂台','eat']],
+  conference:[['展会接驳车','flow'],['客商服务台','service']],
+  funfair:[['花车巡游','weekend'],['夏夜灯会','summer']],
+  bookcity:[['周末签售','weekend'],['文具专柜','retail']],
+  autocity:[['团购看车日','weekend'],['联保维修点','trade']],
+  outlet:[['换季大促','flow'],['购物退税台','retail']],
+  grandhotel:[['旅行团签约','flow'],['宴会厅','eat']],
+  youthflat:[['楼下便利角','regular'],['合租装修队','trade']],
+  ecommerce:[['仓配一条线','supply'],['数码体验区','tech']],
+  cityhall:[['一站式窗口','workday'],['商户租金补贴','rent']]
 };
 const WORK_EFFECTS = {
   flow:'本建筑客流 +15%',workday:'工作日本街流水 +5%',weekend:'休息日本街流水 +15%',

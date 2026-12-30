@@ -79,6 +79,12 @@ const SCENERY={
       series(Math.floor(w/17),i=>rect(x+(i*17+i%4*5)%w,y+14+(i*11)%(h-18),10,1,i%3?'#7fc0c4':'#c7ebe0'))+
       boat(x+40,y+h-16,'#e8d8ac')+boat(x+w*.55,y+h-22,'#c4543c')+boat(x+w-90,y+h-14,'#e8d8ac');
   },
+  pond(x,y,w,h,leaf){
+    const cx=x+w/2,cy=y+h/2,rx=w/2-9,ry=h/2-16;
+    return SCENERY.green(x,y,w,h,leaf)+`<ellipse cx="${cx}" cy="${cy}" rx="${rx+3}" ry="${ry+3}" fill="#e3d3a4"/><ellipse cx="${cx}" cy="${cy}" rx="${rx}" ry="${ry}" fill="#4c97a3"/>`+
+      series(5,i=>rect(cx-rx*.6+i%3*rx*.45,cy-ry*.6+i*ry*.3,9,1,'#b5e2da'))+artPath(`M${cx-12} ${cy+4}h22l-4 6h-14Z`,'#7a4a34')+rect(cx-6,cy-3,11,2,'#c4543c')+rect(cx-5,cy-1,1,5,'#4b3627')+rect(cx+3,cy-1,1,5,'#4b3627')+
+      plainTree(x+8,y+h-3,leaf,.9)+plainTree(x+w-9,y+h-5,leaf,.9)+plainTree(x+w-10,y+18,leaf,.8);
+  },
   rail(x,y,w,h){
     const tracks=Math.max(1,Math.round(h/16));
     return rect(x,y,w,h,'#a3957c')+series(tracks,t=>series(Math.ceil(w/6),i=>rect(x+i*6,y+t*16+3,3,10,'#6b5140'))+
@@ -179,7 +185,7 @@ function roadArt(plan,paved,leaf,shade){
   return art;
 }
 function groundArt(id,phase,month,buildingAt,look=STREET_LAYOUTS[id][phase].slots.W?2:0,year=1992){
-  const plan=STREET_PLANS[id],leaf=LEAF[seasonOf(month)],u=n=>(n-1)*CELL;
+  const {plan,south}=STREET_LAYOUTS[id][phase],leaf=LEAF[seasonOf(month)],u=n=>(n-1)*CELL;
   const layout=STREET_LAYOUTS[id][phase],open=new Set(Object.keys(layout.slots));
   const box=(r,pad=0)=>[u(r[0])-pad,u(r[1])-pad,r[2]*CELL+2*pad,r[3]*CELL+2*pad];
   let art=rect(0,0,plan.cols*CELL,plan.rows*CELL,'#b7a878');
@@ -198,7 +204,7 @@ function groundArt(id,phase,month,buildingAt,look=STREET_LAYOUTS[id][phase].slot
     const [x,y,w,h]=blockBounds(plan,slot);
     return r[0]<=x+w && r[0]+r[2]>=x && r[1]<=y+h && r[1]+r[3]>=y;
   };
-  const paved=r=>Math.min(r[2],r[3])>1 || [...open].some(slot=>touches(r,slot));
+  const paved=r=>(r[4]||0)<=south && (Math.min(r[2],r[3])>1 || [...open].some(slot=>touches(r,slot)));
   art+=roadArt(plan,paved,leaf,id===FIRST_STREET?.72:.55);
   return pixelSVG(plan.cols*CELL,plan.rows*CELL,art,'ground-art');
 }
@@ -213,8 +219,8 @@ function groundHTML(){
 
 // 右下角的小地图：路网、已开街坊、待建地和当前视野。
 function miniPlan(id=activeStreet()){
-  const st=streetLayout(id),plan=STREET_PLANS[id];
-  const tint={rail:'#7c6b56',river:'#4a93a4',canal:'#4a93a4',square:'#e6d8b2',track:'#c9694a',green:'#8ea65a',houses:'#b3a47c',dorms:'#b3a47c',newtown:'#b3a47c',razed:'#c98a4a',estate:'#c98f72'};
+  const st=streetLayout(id),{plan}=st;
+  const tint={pond:'#4a93a4',rail:'#7c6b56',river:'#4a93a4',canal:'#4a93a4',square:'#e6d8b2',track:'#c9694a',green:'#8ea65a',houses:'#b3a47c',dorms:'#b3a47c',newtown:'#b3a47c',razed:'#c98a4a',estate:'#c98f72'};
   let art=rect(0,0,plan.cols,plan.rows,'#a99b70');
   plan.scenery.forEach(([kind,x,y,w,h],i)=>{ art+=rect(x-1,y-1,w,h,tint[sceneKind(plan,kind,i,villageLook(id))]); });
   for(const [x,y,w,h] of plan.roads) art+=rect(x-1,y-1,w,h,'#58534a');

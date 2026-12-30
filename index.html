@@ -1706,6 +1706,50 @@ const STREET_PLANS = {
     exits:[['wutong',1,23,'←'],['plaza',9,1,'↑'],['wharf',47,23,'→']]
   }
 };
+
+/* 四、五、六期：在地图南边横着加三排街坊，每排贯通东西。
+   v 是往南延伸的纵街 [x,宽]，from 是它们跨过河、铁路或绿带的起点。
+   新路和景物的第五个数是期数，没开到那一期就不画、不走人。 */
+const SOUTH_SLOTS=['GHI','JKL','MNO'].map(s=>s.split(''));
+const SOUTH_GRID={
+  wutong:{from:22,v:[[9,1],[18,1],[27,1]]}, station:{from:27,v:[[9,1],[20,1],[33,1]]}, mill:{from:25,v:[[11,2],[23,1],[31,1]]},
+  wharf:{from:24,v:[[11,1],[22,1],[35,1]]}, plaza:{from:25,v:[[11,2],[23,2],[35,1]]}, academy:{from:25,v:[[7,1],[18,1],[30,1]]},
+  west:{from:24,v:[[9,2],[23,2],[40,1]]}
+};
+const SOUTH_PARKS=[[2,'estate'],[0,'pond'],[3,'newtown']]; // 每排留一块不开店的：小区、湖、在建楼盘
+for(const [id,{from,v}] of Object.entries(SOUTH_GRID)){
+  const plan=STREET_PLANS[id],{cols}=plan,add=(r,n)=>plan.roads.push([...r,n]);
+  let y=plan.rows+1,number=Math.max(...Object.values({...plan.blocks,W:plan.village?.rows||[]}).flatMap(b=>b.slice(2).join(' ').split(' ').map(Number).filter(Boolean)));
+  const edges=[...v,[cols+1,0]],gaps=edges.map(([x],i)=>{ const a=i?edges[i-1][0]+edges[i-1][1]:1;return [a,x-a]; });
+  plan.heights=[plan.rows];
+  SOUTH_SLOTS.forEach((slots,k)=>{
+    const n=k+1,deep=k===1?8:6,top=k?y:y+2;
+    if(!k) add([1,y,cols,2],n);
+    for(const [x,w] of v) add(k?[x,top,w,deep]:[x,from,w,top+deep-from],n);
+    add([1,top+deep,cols,k===1?2:1],n);
+    let next=0;
+    gaps.forEach(([x,w],g)=>{
+      if(g===SOUTH_PARKS[k][0]){ plan.scenery.push([SOUTH_PARKS[k][1],x,top,w,deep,n]);return; }
+      const slot=slots[next++],size=Math.min(5,Math.floor(w/2)),rest=w-size*2,wide=size===5?4:3;
+      const front=Array.from({length:size},()=>++number).join(' ');
+      const body=Array.from({length:size},(_,i)=>(g%2?i>=size-wide:i<wide)?slot:'.').join(' ');
+      const rows=[front,body,body];
+      if(k===1){ const big=++number;rows.push([big,big,...(size>3?['.']:[]),...(size>4?[++number]:[]),++number].slice(0,size).join(' ')); }
+      plan.blocks[slot]=[x,top,...rows];
+      if(rest) plan.scenery.push([rest>2?'estate':'green',x+size*2,top,rest,deep,n]);
+    });
+    y=top+deep+(k===1?2:1);
+    if(k===2) plan.scenery.push(['green',1,y++,cols,1,n]);
+    plan.heights.push(y-1);
+  });
+  plan.rows=y-1;
+}
+// 只看到开发到的地方：三期以前没有南边，之后每次多露一期待建地。
+function planView(id,south){
+  const plan=STREET_PLANS[id],hidden=SOUTH_SLOTS.slice(south).flat(),seen=r=>!r||r<=south;
+  return {...plan,rows:plan.heights[south],roads:plan.roads.filter(r=>seen(r[4])),scenery:plan.scenery.filter(s=>seen(s[5])),
+    blocks:Object.fromEntries(Object.entries(plan.blocks).filter(([slot])=>!hidden.includes(slot)))};
+}
 function blockRows(plan,slot){ return slot==='W'?plan.village.rows:plan.blocks[slot]; }
 // 一片街坊连院子在内的外框。
 function blockBounds(plan,slot){
@@ -1722,7 +1766,7 @@ function blockBounds(plan,slot){
    ============================================================ */
 const DAY_MS = 1250;
 // 每次发布加一。存档里记着它：旧页面不会去碰新版本写的存档。
-const BUILD = 160, VERSION = '0.16.0';
+const BUILD = 170, VERSION = '0.17.0';
 const SAVE_KEY = 'xiaolaoban_90s_city_v3';
 const PREVIOUS_SAVE_KEY = 'xiaolaoban_90s_street_v2';
 const LEGACY_SAVE_KEY = 'xiaolaoban_90s_street_proto_v1';
@@ -1847,7 +1891,20 @@ const THIRD_LANDMARKS = [
   ['techpark','软件园','💾',480,1.38,'程序员、创业者',90,60,'#466a9c','玻璃楼里半夜还亮着灯，工作日的午饭能排出半条街。','hub'],
   ['museum','城市博物馆','🏺',390,1.18,'参观者、旅行团',88,62,'#8a6b4a','老街坊捐来的旧物件都在里头，办大展时客流翻倍。','exhibition']
 ];
-LANDMARK_SOURCES.push(...THIRD_LANDMARKS);
+// 四到六期的新地标。
+const SOUTH_LANDMARKS = [
+  ['nightmarket','夜市街','🏮',470,1.05,'宵夜客、摆摊的街坊',70,50,'#b4472f','天一擦黑灯笼全亮，油烟和叫卖声一直到后半夜。','market'],
+  ['conference','会展中心','🎪',500,1.40,'参展商、采购团',90,62,'#3f6f8f','一个展接一个展，搭台的、参展的、订货的都要吃住。','exhibition'],
+  ['funfair','游乐园','🎡',480,1.18,'带孩子的家庭、情侣',84,58,'#a8567d','摩天轮转一圈能看见整条街，周末排队排到路口。','venue'],
+  ['bookcity','图书城','📖',400,1.08,'学生、爱书的街坊',86,56,'#7b6137','四层楼全是书，周末有签售，地上坐满看书的人。','library'],
+  ['autocity','汽车城','🚗',380,1.42,'看车的、修车的、车队',74,54,'#4d6275','一排玻璃展厅，后院就是保养车间。','workshop'],
+  ['outlet','名品折扣城','👜',540,1.34,'逛街客、外地游客',86,60,'#8a4560','换季打折那几天，停车场停的都是外地车。','square'],
+  ['grandhotel','国际大酒店','🛎',360,1.52,'商务客、旅行团',90,64,'#8c6a35','门童拉开玻璃门，大堂里有人弹钢琴。','hotel'],
+  ['youthflat','青年公寓','🛋',490,1.06,'刚上班的年轻人',78,52,'#4f7f8a','小单间住得满满当当，楼下的店越晚越热闹。','home'],
+  ['ecommerce','电商产业园','💻',450,1.30,'店主、客服、打包工',80,56,'#5c5a9a','打包胶带的声音没停过，下午四点快递车准时来拉货。','hub'],
+  ['cityhall','市民中心','🏛',430,1.16,'办事的市民、职员',94,60,'#5f7a5a','一个大厅办所有手续，等叫号的人顺便在街上转转。','office']
+];
+LANDMARK_SOURCES.push(...THIRD_LANDMARKS,...SOUTH_LANDMARKS);
 CITY_SOURCES.push(...LANDMARK_SOURCES);
 
 for(const [id,name,icon,traffic,consume,group,police,bpros,tone,desc,art] of CITY_SOURCES){
@@ -2024,8 +2081,20 @@ const BELT_SOURCES={wutong:['garden','post'],station:['market','canteen'],mill:[
 const THIRD_SOURCES={wutong:['skyline','hospital','foodcourt'],station:['express','hyper','skyline'],mill:['express','creative','foodcourt'],
   wharf:['theater','sportpark','foodcourt'],plaza:['techpark','theater','skyline'],academy:['techpark','sportpark','creative'],west:['hyper','hospital','museum']};
 const THIRD_NAMES={wutong:'梧桐东里',station:'东站物流新街',mill:'厂东创业街',wharf:'江湾新天地',plaza:'中央商务东区',academy:'科教东园',west:'西郊新市心'};
-const PHASE_SLOTS=[null,['X','Y'],['U','V'],['R','S','T']];
-const DOORS=[], EXPANSION_DOORS=[], BELT_DOORS=[], VILLAGE_DOORS=[], THIRD_DOORS=[], DOOR_SLOT={}, STREET_BELTS={}, STREET_THIRDS={}, VILLAGE_LAND={};
+// 南边三期。站前街、建设路不放学生和孩子会去的地方。
+const SOUTH_SOURCES={
+  wutong:['nightmarket bookcity youthflat','cityhall mall museum','grandhotel sportpark theater'],
+  station:['grandhotel nightmarket logistics','outlet autocity foodcourt','ecommerce youthflat conference'],
+  mill:['youthflat nightmarket autocity','ecommerce hyper techpark','grandhotel logistics outlet'],
+  wharf:['grandhotel funfair nightmarket','skyline outlet museum','conference bookcity youthflat'],
+  plaza:['cityhall outlet funfair','conference grandhotel hospital','ecommerce skyline bookcity'],
+  academy:['bookcity youthflat foodcourt','funfair ecommerce nightmarket','cityhall skyline hospital'],
+  west:['funfair youthflat nightmarket','cityhall conference autocity','outlet grandhotel sportpark']};
+const SOUTH_NAMES={wutong:'河南里 梧桐南苑 南城新区',station:'道南新街 南货场商圈 南站新城',mill:'铁南坊 机电南街 厂南新区',
+  wharf:'江南岸 南岸商圈 江南新城',plaza:'百花南里 会展南区 南中轴',academy:'学府南里 书香南苑 科教南城',west:'西郊南里 南湖商圈 西南新区'};
+const PHASE_SLOTS=[null,['X','Y'],['U','V'],['R','S','T'],...SOUTH_SLOTS];
+const PHASE_NAMES=['','一期','二期','三期','四期','五期','六期'];
+const DOORS=[], EXPANSION_DOORS=[], BELT_DOORS=[], VILLAGE_DOORS=[], THIRD_DOORS=[], SOUTH_DOORS=[], DOOR_SLOT={}, STREET_BELTS={}, STREET_THIRDS={}, STREET_SOUTH={}, VILLAGE_LAND={};
 
 // 从平面图读出一片街坊：建筑占地、门牌占地和门牌所属的建筑。
 function readBlock(plan,slot){
@@ -2064,8 +2133,8 @@ function readPhase(id,slots,register,sizeOf){
   return {blocks,neighbors,doors};
 }
 for(const [id,street] of Object.entries(STREETS)){
-  const {cols,rows}=STREET_PLANS[id],ex=STREET_EXPANSION[id],[X,Y]=ex.sources,[U,V]=BELT_SOURCES[id];
-  Object.assign(street,{id,cols,rows},
+  const {cols}=STREET_PLANS[id],ex=STREET_EXPANSION[id],[X,Y]=ex.sources,[U,V]=BELT_SOURCES[id];
+  Object.assign(street,{id,cols,rows:STREET_PLANS[id].heights[0]},
     readPhase(id,Object.keys(street.slots),DOORS,n=>street.medium.includes(n)?'medium':'small'));
   Object.assign(ex,{slots:{X,Y}},readPhase(id,PHASE_SLOTS[1],EXPANSION_DOORS,(n,i)=>i%2?'medium':'small'));
   STREET_BELTS[id]={slots:{U,V},...readPhase(id,PHASE_SLOTS[2],BELT_DOORS,(n,i)=>i%3?'medium':'small'),
@@ -2073,9 +2142,12 @@ for(const [id,street] of Object.entries(STREETS)){
   const [R,S,T]=THIRD_SOURCES[id];
   STREET_THIRDS[id]={name:THIRD_NAMES[id],slots:{R,S,T},...readPhase(id,PHASE_SLOTS[3],THIRD_DOORS,(n,i)=>i%3===1?'small':'medium'),
     level:Math.min(10,ex.level+3),fee:ex.fee*8,shops:8};
+  STREET_SOUTH[id]=SOUTH_SLOTS.map((slots,k)=>({name:SOUTH_NAMES[id].split(' ')[k],
+    slots:Object.fromEntries(SOUTH_SOURCES[id][k].split(' ').map((b,i)=>[slots[i],b])),...readPhase(id,slots,SOUTH_DOORS,(n,i)=>i%4===1?'small':'medium'),
+    level:Math.min(10,ex.level+4+k),fee:ex.fee*[14,24,40][k],shops:[12,18,25][k]}));
   if(STREET_PLANS[id].village) VILLAGE_LAND[id]={slots:{W:'estate'},...readPhase(id,['W'],VILLAGE_DOORS,(n,i)=>i%2?'medium':'small')};
 }
-const DOOR_INDEX=Object.fromEntries([...DOORS,...EXPANSION_DOORS,...BELT_DOORS,...VILLAGE_DOORS,...THIRD_DOORS].map(d=>[d.id,d]));
+const DOOR_INDEX=Object.fromEntries([...DOORS,...EXPANSION_DOORS,...BELT_DOORS,...VILLAGE_DOORS,...THIRD_DOORS,...SOUTH_DOORS].map(d=>[d.id,d]));
 const CITY_DOOR_COUNT=Object.keys(DOOR_INDEX).length;
 
 const RANDOM_FADS = [
@@ -2096,7 +2168,7 @@ const ROLE_POOL = ['店员','店员','店员','技术员','技术员','技术员
 
 /* 模拟永远读取门牌所属街道。切换视图只改 ui.street。 */
 function newStreet(){
-  return {expanded:false,belt:false,third:false,facilities:{},works:{},looks:{},sites:{},village:null,todayRevenue:0,monthRevenue:0,closedCosts:0,lastProfit:null,openedDay:0};
+  return {expanded:false,belt:false,third:false,south:0,facilities:{},works:{},looks:{},sites:{},village:null,todayRevenue:0,monthRevenue:0,closedCosts:0,lastProfit:null,openedDay:0};
 }
 function activeStreet(){ return state.ui.street||FIRST_STREET; }
 function streetKeys(){ return STREET_IDS.filter(id=>state.streets[id]); }
@@ -2104,7 +2176,7 @@ function shopStreet(s){ return DOOR_INDEX[s.doorId].street; }
 function shopLabel(s){ return STREETS[shopStreet(s)].name+doorById(s.doorId).name+'·'+bizOf(s).name; }
 function streetShops(id=activeStreet(),shops=state.shops){ return shops.filter(s=>shopStreet(s)===id); }
 // 每条街四个阶段：入驻、一期、二期、三期；旧村改造和三期互不相干，谁先谁后都行。
-// 序号：0 入驻，1 一期，2 二期，3 二期+旧村，4 三期，5 三期+旧村。
+// 序号：0 入驻，1 一期，2 二期，3 二期+旧村，4 三期，5 三期+旧村；四到六期接着排 6–11，单数带旧村。
 const STREET_LAYOUTS=Object.fromEntries(STREET_IDS.map(id=>{
   const phases=[STREETS[id]];
   const grow=(from,part)=>{
@@ -2113,10 +2185,14 @@ const STREET_LAYOUTS=Object.fromEntries(STREET_IDS.map(id=>{
       blocks:{...last.blocks,...part.blocks},neighbors:{...last.neighbors,...part.neighbors}});
   };
   grow(0,STREET_EXPANSION[id]);grow(1,STREET_BELTS[id]);grow(2,VILLAGE_LAND[id]);grow(2,STREET_THIRDS[id]);grow(4,VILLAGE_LAND[id]);
-  return [id,phases.map((st,phase)=>({...st,phase,waiting:PHASE_SLOTS.slice(1).flat().filter(slot=>!st.slots[slot])}))];
+  STREET_SOUTH[id].forEach((part,k)=>{ grow(4+k*2,part);grow(5+k*2,part); });
+  return [id,phases.map((st,phase)=>{
+    const seen=phase<4?0:Math.min(3,Math.floor(phase/2)-1),plan=planView(id,seen);
+    return {...st,phase,plan,rows:plan.rows,south:Math.max(0,Math.floor(phase/2)-2),waiting:PHASE_SLOTS.slice(1,4+seen).flat().filter(slot=>!st.slots[slot])};
+  })];
 }));
 function streetLayout(id=activeStreet(),street=state.streets[id]){
-  return STREET_LAYOUTS[id][street?.expanded?(street.belt?(street.third?4:2)+(street.village?.stage==='done'?1:0):1):0];
+  return STREET_LAYOUTS[id][street?.expanded?(street.belt?(street.third?4+2*(street.south||0):2)+(street.village?.stage==='done'?1:0):1):0];
 }
 function beltPlan(id){
   const b=STREET_BELTS[id],st=state.streets[id];
@@ -2145,7 +2221,22 @@ function buildThird(id){
   return true;
 }
 // 街上下一期该建哪一期；全建完返回 0。
-function nextPhase(id){ const st=state.streets[id];return !st?.expanded?1:!st.belt?2:!st.third?3:0; }
+function southPlan(id){
+  if(!Object.hasOwn(STREET_SOUTH,id)) return null;
+  const st=state.streets[id],built=st?.south||0,p=STREET_SOUTH[id][built];
+  if(!p) return null;
+  const reason=!st?.third?'先完成三期扩建':state.level<p.level?'老板 '+p.level+' 级开放':
+    streetShops(id).length<p.shops?'本街需 '+p.shops+' 家在营店':state.cash<p.fee?'资金不足':'';
+  return {...p,step:4+built,reason};
+}
+function buildSouth(id){
+  const p=southPlan(id);if(!p||p.reason) return false;
+  state.cash-=p.fee;state.streets[id].south++;
+  logEvent('拓街',STREETS[id].name+PHASE_NAMES[p.step]+'「'+p.name+'」建成，新开 '+p.doors.length+' 间门面和 3 处地标。');
+  return true;
+}
+function phasePart(id,step){ return step>3?STREET_SOUTH[id][step-4]:[,STREET_EXPANSION,STREET_BELTS,STREET_THIRDS][step][id]; }
+function nextPhase(id){ const st=state.streets[id];return !st?.expanded?1:!st.belt?2:!st.third?3:st.south<3?4+st.south:0; }
 function hasOpenDoor(door,streets=state.streets){
   return !!(door && streets[door.street] && streetLayout(door.street,streets[door.street]).blocks[door.id]);
 }
@@ -2323,7 +2414,17 @@ const WORKS = {
   theater:[['周末加场','weekend'],['散场夜食廊','eat']],
   sportpark:[['夏夜灯光球场','summer'],['业余联赛','flow']],
   techpark:[['加班食堂','eat'],['数码展示厅','tech']],
-  museum:[['特展季','flow'],['文创柜台','retail']]
+  museum:[['特展季','flow'],['文创柜台','retail']],
+  nightmarket:[['通宵灯笼','flow'],['小吃擂台','eat']],
+  conference:[['展会接驳车','flow'],['客商服务台','service']],
+  funfair:[['花车巡游','weekend'],['夏夜灯会','summer']],
+  bookcity:[['周末签售','weekend'],['文具专柜','retail']],
+  autocity:[['团购看车日','weekend'],['联保维修点','trade']],
+  outlet:[['换季大促','flow'],['购物退税台','retail']],
+  grandhotel:[['旅行团签约','flow'],['宴会厅','eat']],
+  youthflat:[['楼下便利角','regular'],['合租装修队','trade']],
+  ecommerce:[['仓配一条线','supply'],['数码体验区','tech']],
+  cityhall:[['一站式窗口','workday'],['商户租金补贴','rent']]
 };
 const WORK_EFFECTS = {
   flow:'本建筑客流 +15%',workday:'工作日本街流水 +5%',weekend:'休息日本街流水 +15%',
@@ -5484,7 +5585,7 @@ function newState(){
     order:null,lastOrder:null,ordersDone:0,streetProjects:{},projectResults:{},
     candidates:makeCandidates(4),
     effects:[],flags:{},eventLog:[],monthly:[],
-    nextRandomDay:45,fameBuff:0,shady:newShady(),land:newLand(),firms:newFirms(),areas:newAreas(),port:newPort(),transit:newTransit(),honors:{},selectedShopId:null,
+    nextRandomDay:45,fameBuff:0,shady:newShady(),land:newLand(),firms:newFirms(),areas:newAreas(),port:newPort(),transit:newTransit(),honors:{},regions:readRegions(),shares:newShares(),selectedShopId:null,
     closedCosts:0,ledgerVersion:1,ui:{tab:'home',street:FIRST_STREET,sound:false}
   };
 }
@@ -5540,6 +5641,7 @@ function normalizeState(s){
     st.expanded=old?.expanded===true;
     st.belt=st.expanded && old?.belt===true;
     st.third=st.belt && old?.third===true;
+    st.south=st.third?Math.floor(bounded(old?.south,0,3)):0;
     st.village=readVillage(old?.village,id,st,s.day);
     st.sites=readSites(old?.sites,id,s.day);
     for(const slot of Object.keys(streetLayout(id,st).slots)){
@@ -5565,6 +5667,8 @@ function normalizeState(s){
   s.port=readPort(s.port,s);
   s.transit=readTransit(s.transit,s);
   s.honors=readHonors(s.honors);
+  s.regions=readRegions(s.regions);
+  s.shares=readShares(s.shares,s);
   s.shady=readShady(s.shady,s);
   const l=s.link;
   s.link=l && STREET_IDS.includes(l.a) && STREET_IDS.includes(l.b) && streets[l.a] && streets[l.b] &&
@@ -6826,12 +6930,14 @@ function tabHelpHTML(){
       <li>店面页可定价，硬装、设备各 5 级。前店与后场各选 1 件行业改装，随硬装、设备在 1、3、5 级升档，买过可以免费换回。</li>
       <li>梧桐街、站前街、沿江路、职校南街边上有成片平房。二期扩建通车后可以拆迁：平房盖成小区，腾出的地开成临街铺面。点地图上的旧村就能拿主意，不想拆也可以一直留着。</li>
       <li>南湖度假区（4 级）和东站新城（8 级）是空地，盖什么自己定。看地段、季节和邻居：喜欢挨着的加收入，冤家减收入，凑齐一套搭配全区都涨。还能定价、办活动、一键扩建。</li>
-      <li>每条街能扩建三期。三期把地图往东再推一条街，新开十几间铺面和三处新年代地标。地图顶上的「扩建」按钮会写明下一期。</li>
+      <li>每条街能扩建六期。三期把地图往东推一条街；四、五、六期在南边一排一排横着加，每期十几到二十几间铺面、三处地标。地图顶上的「扩建」按钮会写明下一期。</li>
       <li>交通跟着年代走：大巴一开始就能跑，地铁 1997 年起批，高铁 2003 年起批。沿线店铺、新区和楼盘一起涨，每月还有票款。在「经营」或全城图打开「交通规划」。地铁通车会抢走大巴的客人，把大巴改成接驳车就好。</li>
-      <li>临江新港（7 级）先修泊位，再选货物和航线发船。进价今天就知道，卖价要到岸才知道。买了保险不怕风浪，跑顺的线可以设成定期航线。</li>
-      <li>「投资总览」里有六片新区的账和十二面锦旗。</li>
-      <li>街道栏里还有北郊乡和江东滩。那里的村子可以投资拆迁：选盖住宅、商业街还是工业园，再选怎么补偿村民，建成后按月卖房回款，或者留着收租。房价 1993 年冲高、1996 年见底、1998 年以后一路上涨，低点拿地、高点卖房最划算。</li>
-      <li>街道栏里的开发区就是城南开发区，九家企业公开招股。国企、民营、外企各有脾气，国资公司、外资和瑞丰实业会同场抬价。控股以后可以扩产、技改、定路线，跟对手抢份额；每月按股份分红，也能高位转让。</li>
+      <li>临江新港（7 级）先修泊位，再选货物和航线发船。进价今天就知道，卖价要到岸才知道。买了保险不怕风浪，跑顺的线可以设成定期航线。自家工厂的货走自家船更便宜，到岸后厂里分红和份额都涨，远洋线还捎回设备。「一键配船」会替空泊位挑航线。</li>
+      <li>六片新区都能往南扩建两期，点地图顶上的「扩建二期」。北郊、江东各多六个村子，开发区多六家企业，新港多三个泊位、保税仓、疏港铁路和北美线，南湖和新城多八块空地。</li>
+      <li>车站、医院、剧院这类公共建筑可以参股，产权归市里，最多持股 49%，按客流月月分红。点固定建筑，或在「投资总览」里一键参股。</li>
+      <li>「投资总览」里有六片新区的账和十四面锦旗。</li>
+      <li>城市地图里还有北郊乡和江东滩。那里的村子可以投资拆迁：选盖住宅、商业街还是工业园，再选怎么补偿村民，建成后按月卖房回款，或者留着收租。房价 1993 年冲高、1996 年见底、1998 年以后一路上涨，低点拿地、高点卖房最划算。</li>
+      <li>城市地图里的城南开发区，企业公开招股。国企、民营、外企各有脾气，国资公司、外资和瑞丰实业会同场抬价。控股以后可以扩产、技改、定路线，跟对手抢份额；每月按股份分红，也能高位转让。</li>
       <li>地图上方的 − ＋ （键盘 + −）可以放大缩小。缩到整条街都在眼前以后再点一次 −，就是全城图。</li>
       <li>行当会过时。1998 年起新行当陆续上市，录像厅、卡带铺、街机厅、传呼台等老行当先走下坡，到年份的元旦从街上收场。可以在店里或总账房提前转型，保留硬装、设备、员工和 4 级以内的专线；收场那天也能不花钱只换招牌，但设备和专线要从头来。</li>
       <li>「总账房」在地图顶上，经营页和账本里也有入口。一键升级硬装设备和专线、装改装件、招人培训、买铺，也能一键换装、一键开店，固定建筑的设施和共建也能一键升。先留出月底要付的钱，再按你选的预算办。</li>
@@ -7246,6 +7352,49 @@ function annexScene(id,f){
     case 'techpark':
       art+=rect(6,8,34,38,'#9cc4d2')+rect(80,4,34,42,'#9cc4d2')+series(7,i=>rect(6,11+i*5,34,1,light)+rect(80,8+i*5,34,1,light))+series(3,i=>rect(14+i*9,8,1,38,trim)+rect(88+i*9,4,1,42,trim))+
         rect(38,20,44,26,wall)+rect(38,24,44,6,'#6f9fb3')+rect(36,16,48,5,trim)+rect(42,32,36,8,blue)+pixelSign('软 件 园',60,39,light,7)+rect(50,41,20,5,ink)+series(4,i=>rect(9+i*8,17+i%3*10,4,3,amber)+rect(84+i*7,13+i%3*10,4,3,amber));
+      break;
+    case 'nightmarket':
+      art=rect(0,6,120,40,'#2c2f45')+series(3,r=>artLine(`M4 ${8+r*3}Q30 ${15+r*3} 60 ${8+r*3}T116 ${8+r*3}`,'#6d5a4a',.7))+series(12,i=>artDisc(9+i*9.4,13+i%3*3,2.4,i%2?ruby:amber))+
+        rect(36,16,48,9,ruby)+pixelSign('夜 市 街',60,23,'#ffe9a8',8)+
+        series(6,i=>rect(5+i*19,28,16,4,[ruby,amber,blue][i%3])+rect(6+i*19,32,14,10,'#6d4630')+rect(7+i*19,33,12,4,'#ffd27a')+rect(9+i*19,37,3,3,light)+rect(14+i*19,37,3,3,'#d9702f')+rect(6+i*19,42,1,4,ink)+rect(19+i*19,42,1,4,ink));
+      break;
+    case 'conference':
+      art+=artPath('M2 26Q30 -6 60 10Q92 -8 118 24v6H2Z',light)+artPath('M8 25Q32 0 60 14Q90 -2 112 24Z','#7fb0c4')+series(9,i=>artLine(`M${14+i*11.5} 26L${20+i*10} 10`,light,.8))+
+        rect(4,28,112,18,'#cfe0e2')+series(14,i=>rect(7+i*8,31,6,15,i%3?blue:'#8fc2cf'))+rect(34,27,52,8,trim)+pixelSign('会 展 中 心',60,34,light,7)+series(3,i=>rect(10+i*7,16,1,14,ink)+rect(11+i*7,16,5,4,[ruby,amber,blue][i]));
+      break;
+    case 'funfair':
+      art=rect(0,34,120,12,'#c9d39a')+`<circle cx="36" cy="20" r="21" fill="none" stroke="${ruby}" stroke-width="2"/><circle cx="36" cy="20" r="16" fill="none" stroke="${light}"/>`+
+        series(8,i=>{const a=i*Math.PI/4,x=36+21*Math.cos(a),y=20+21*Math.sin(a);return artLine(`M36 20L${x.toFixed(1)} ${y.toFixed(1)}`,light,.8)+rect(+(x-3).toFixed(1),+(y-1).toFixed(1),6,5,[ruby,amber,blue,'#5b9a5e'][i%4]);})+
+        artLine('M36 20L26 46M36 20L46 46',ink,2)+artPath('M70 26L88 8l18 18Z',ruby)+artPath('M79 17l9 -9 9 9v9h-6l-3 -9 -3 9h-6Z',light)+rect(72,26,32,3,amber)+series(4,i=>rect(74+i*9,29,1.5,15,ink)+rect(72+i*9,34,6,4,[blue,ruby,light,amber][i]))+rect(70,43,36,3,trim)+
+        rect(48,38,28,8,blue)+pixelSign('游 乐 园',62,45,light,6);
+      return art;
+    case 'bookcity':
+      art+=rect(10,10,100,36,wall)+series(4,i=>rect(6+i*3,8-i*3,108-i*6,3,i%2?light:trim))+series(3,r=>rect(14,14+r*9,92,7,'#5b3f2c')+series(22,k=>rect(15+k*4.1,15+r*9+(k*7+r)%3,3,6-(k*7+r)%3,[ruby,blue,amber,'#5b8a5e',light][(k*3+r)%5])))+
+        rect(36,20,48,10,ink)+pixelSign('图 书 城',60,28,amber,8)+rect(50,36,20,10,'#8fc2cf')+rect(59,36,2,10,light);
+      break;
+    case 'autocity':
+      art+=rect(5,12,110,34,wall)+rect(3,8,114,6,trim)+rect(34,2,52,10,blue)+pixelSign('汽 车 城',60,10,light,8)+rect(9,18,102,22,'#a9d0d8')+series(6,i=>rect(9+i*20,18,1.5,22,light))+
+        series(3,i=>artPath(`M${13+i*34} 38v-6l5 -6h12l6 6v6Z`,[ruby,light,'#2f5f7a'][i])+rect(19+i*34,28,10,4,ink)+wheelArt(18+i*34,39,2.6)+wheelArt(31+i*34,39,2.6))+rect(5,42,110,4,'#8d8777');
+      break;
+    case 'outlet':
+      art+=series(5,i=>rect(4+i*23,[14,8,12,6,14][i],21,46-[14,8,12,6,14][i],[wall,light,'#e6c9b0',wall,light][i])+artPath(`M${3+i*23} ${[14,8,12,6,14][i]}l11.5 -7 11.5 7Z`,i%2?ruby:trim)+rect(7+i*23,31,15,15,'#7fa9bb')+rect(6+i*23,28,17,4,[ruby,amber,blue][i%3])+rect(9+i*23,[18,13,16,11,18][i],5,6,blue)+rect(17+i*23,[18,13,16,11,18][i],5,6,blue))+
+        rect(30,18,60,9,ink)+pixelSign('名品折扣城',60,25,amber,8);
+      break;
+    case 'grandhotel':
+      art+=rect(28,-2,64,48,wall)+rect(26,-4,68,4,trim)+series(6,r=>series(8,k=>rect(32+k*7.4,3+r*5.4,5,3.6,(k*3+r)%4?'#6f93a8':amber)))+rect(8,24,20,22,light)+rect(92,24,20,22,light)+series(3,i=>rect(11+i*5,28,3,14,blue)+rect(95+i*5,28,3,14,blue))+
+        rect(24,33,72,8,ruby)+pixelSign('国际大酒店',60,40,'#ffe9a8',8)+rect(48,41,24,5,'#8fc2cf')+rect(40,41,3,5,amber)+rect(77,41,3,5,amber);
+      break;
+    case 'youthflat':
+      art+=series(2,b=>rect(8+b*54,[2,8][b],50,46-[2,8][b],b?light:wall)+rect(6+b*54,[0,6][b],54,3,trim)+series([6,5][b],r=>series(6,k=>rect(11+b*54+k*8,[6,12][b]+r*6,6,4,(k+r*2+b)%3?blue:amber)+((k+r)%4===1?rect(11+b*54+k*8,[9,15][b]+r*6,6,1.5,[ruby,'#e5b04c','#5b8a5e'][(k+r)%3]):''))))+
+        rect(36,34,48,8,'#2f7a78')+pixelSign('青 年 公 寓',60,41,light,7)+rect(54,42,12,4,ink);
+      break;
+    case 'ecommerce':
+      art+=rect(6,8,60,38,'#aebfd2')+rect(4,5,64,4,trim)+series(5,r=>rect(9,12+r*5,54,3,'#5f86a3')+rect(12+r*9%40,12+r*5,8,3,amber))+rect(66,20,48,26,wall)+rect(66,17,48,4,ruby)+series(2,i=>rect(70+i*22,28,18,18,ink)+series(3,k=>rect(72+i*22,41-k*5,7-k,5,'#c79a5c')+rect(80+i*22,42-k*4,6,4,'#b98a4c')))+
+        rect(12,36,48,8,blue)+pixelSign('电商产业园',36,43,light,7);
+      break;
+    case 'cityhall':
+      art+=rect(6,20,108,26,light)+rect(4,16,112,5,trim)+artPath('M34 16L60 0l26 16Z',wall)+artDisc(60,10,4,ruby)+series(10,i=>rect(10+i*10.6,23,4,20,wall)+rect(15+i*10.6,26,5,12,blue))+rect(32,21,56,9,ruby)+pixelSign('市 民 中 心',60,28,'#ffe9a8',8)+
+        rect(48,34,24,12,'#8fc2cf')+rect(59,34,2,12,light)+rect(20,-2,1.5,18,ink)+rect(21.5,-2,9,6,ruby)+series(3,i=>rect(40-i*3,43+i,40+i*6,1.5,'#c9bda0'));
       break;
     case 'museum':
       art+=artPath('M10 20L22 4h76l12 16Z',trim)+rect(14,20,92,22,wall)+rect(8,42,104,4,'#b5a380')+series(8,i=>rect(18+i*12,21,5,21,light)+rect(17+i*12,20,7,2,trim))+
@@ -7942,6 +8091,12 @@ const SCENERY={
       series(Math.floor(w/17),i=>rect(x+(i*17+i%4*5)%w,y+14+(i*11)%(h-18),10,1,i%3?'#7fc0c4':'#c7ebe0'))+
       boat(x+40,y+h-16,'#e8d8ac')+boat(x+w*.55,y+h-22,'#c4543c')+boat(x+w-90,y+h-14,'#e8d8ac');
   },
+  pond(x,y,w,h,leaf){
+    const cx=x+w/2,cy=y+h/2,rx=w/2-9,ry=h/2-16;
+    return SCENERY.green(x,y,w,h,leaf)+`<ellipse cx="${cx}" cy="${cy}" rx="${rx+3}" ry="${ry+3}" fill="#e3d3a4"/><ellipse cx="${cx}" cy="${cy}" rx="${rx}" ry="${ry}" fill="#4c97a3"/>`+
+      series(5,i=>rect(cx-rx*.6+i%3*rx*.45,cy-ry*.6+i*ry*.3,9,1,'#b5e2da'))+artPath(`M${cx-12} ${cy+4}h22l-4 6h-14Z`,'#7a4a34')+rect(cx-6,cy-3,11,2,'#c4543c')+rect(cx-5,cy-1,1,5,'#4b3627')+rect(cx+3,cy-1,1,5,'#4b3627')+
+      plainTree(x+8,y+h-3,leaf,.9)+plainTree(x+w-9,y+h-5,leaf,.9)+plainTree(x+w-10,y+18,leaf,.8);
+  },
   rail(x,y,w,h){
     const tracks=Math.max(1,Math.round(h/16));
     return rect(x,y,w,h,'#a3957c')+series(tracks,t=>series(Math.ceil(w/6),i=>rect(x+i*6,y+t*16+3,3,10,'#6b5140'))+
@@ -8042,7 +8197,7 @@ function roadArt(plan,paved,leaf,shade){
   return art;
 }
 function groundArt(id,phase,month,buildingAt,look=STREET_LAYOUTS[id][phase].slots.W?2:0,year=1992){
-  const plan=STREET_PLANS[id],leaf=LEAF[seasonOf(month)],u=n=>(n-1)*CELL;
+  const {plan,south}=STREET_LAYOUTS[id][phase],leaf=LEAF[seasonOf(month)],u=n=>(n-1)*CELL;
   const layout=STREET_LAYOUTS[id][phase],open=new Set(Object.keys(layout.slots));
   const box=(r,pad=0)=>[u(r[0])-pad,u(r[1])-pad,r[2]*CELL+2*pad,r[3]*CELL+2*pad];
   let art=rect(0,0,plan.cols*CELL,plan.rows*CELL,'#b7a878');
@@ -8061,7 +8216,7 @@ function groundArt(id,phase,month,buildingAt,look=STREET_LAYOUTS[id][phase].slot
     const [x,y,w,h]=blockBounds(plan,slot);
     return r[0]<=x+w && r[0]+r[2]>=x && r[1]<=y+h && r[1]+r[3]>=y;
   };
-  const paved=r=>Math.min(r[2],r[3])>1 || [...open].some(slot=>touches(r,slot));
+  const paved=r=>(r[4]||0)<=south && (Math.min(r[2],r[3])>1 || [...open].some(slot=>touches(r,slot)));
   art+=roadArt(plan,paved,leaf,id===FIRST_STREET?.72:.55);
   return pixelSVG(plan.cols*CELL,plan.rows*CELL,art,'ground-art');
 }
@@ -8076,8 +8231,8 @@ function groundHTML(){
 
 // 右下角的小地图：路网、已开街坊、待建地和当前视野。
 function miniPlan(id=activeStreet()){
-  const st=streetLayout(id),plan=STREET_PLANS[id];
-  const tint={rail:'#7c6b56',river:'#4a93a4',canal:'#4a93a4',square:'#e6d8b2',track:'#c9694a',green:'#8ea65a',houses:'#b3a47c',dorms:'#b3a47c',newtown:'#b3a47c',razed:'#c98a4a',estate:'#c98f72'};
+  const st=streetLayout(id),{plan}=st;
+  const tint={pond:'#4a93a4',rail:'#7c6b56',river:'#4a93a4',canal:'#4a93a4',square:'#e6d8b2',track:'#c9694a',green:'#8ea65a',houses:'#b3a47c',dorms:'#b3a47c',newtown:'#b3a47c',razed:'#c98a4a',estate:'#c98f72'};
   let art=rect(0,0,plan.cols,plan.rows,'#a99b70');
   plan.scenery.forEach(([kind,x,y,w,h],i)=>{ art+=rect(x-1,y-1,w,h,tint[sceneKind(plan,kind,i,villageLook(id))]); });
   for(const [x,y,w,h] of plan.roads) art+=rect(x-1,y-1,w,h,'#58534a');
@@ -8170,7 +8325,8 @@ const CROWD_KIND={
   rail:'traveller',bus:'traveller',hotel:'traveller',ferry:'traveller',terminal:'traveller',bridge:'traveller',
   market:'shopper',fish:'shopper',bazaar:'shopper',mall:'shopper',post:'shopper',
   garden:'family',square:'family',pier:'family',venue:'family',cinema:'family',stadium:'family',
-  hospital:'resident',skyline:'clerk',techpark:'clerk',creative:'student',museum:'student',foodcourt:'worker',express:'worker',hyper:'shopper',theater:'family',sportpark:'family'
+  hospital:'resident',skyline:'clerk',techpark:'clerk',creative:'student',museum:'student',foodcourt:'worker',express:'worker',hyper:'shopper',theater:'family',sportpark:'family',
+  nightmarket:'shopper',conference:'clerk',funfair:'family',bookcity:'student',autocity:'worker',outlet:'shopper',grandhotel:'traveller',youthflat:'clerk',ecommerce:'clerk',cityhall:'clerk'
 };
 const CROWD_NAMES={pupil:'学生',student:'大学生',clerk:'上班族',worker:'工人',traveller:'旅客',shopper:'赶集客',family:'游人',resident:'街坊'};
 const COATS=['#c85a43','#3d6f8e','#2f7a62','#c0892f','#7a5aa0','#a8486a'];
@@ -8258,7 +8414,7 @@ function bikeFromAbove(n,motor=false){
 
 /* 客流去向：四分之三留在地标门前的路上，其余沿街闲逛。人流图和小人共用这份分配。 */
 function roadMap(id){
-  const plan=STREET_PLANS[id];
+  const {plan}=streetLayout(id);
   return busyRoads(id).map(([x,y,w,h])=>{
     const flat=w>=h;
     return {x,y,w,h,flat,wide:flat?h:w,mid:flat?y-1+h/2:x-1+w/2,from:(flat?x:y)-1,length:flat?w:h,plan};
@@ -8327,7 +8483,7 @@ function walkersHTML(){
   const small=roads.filter(r=>r.length>8),lane=roads.find(r=>r.flat&&r!==main)||main;
   const bikes=small.slice(0,year<1996?5:3).map((r,i)=>vehicle('commuter-bike',r.flat?bicycleArt(i):bikeFromAbove(i),r,i%2?left(r):right(r),i%2===1,1,i*6.1,(.25+i*.13).toFixed(2)));
   const works=streetBuildings(id).some(k=>['factory','yards','workshop','logistics','market','bazaar','depot'].includes(k));
-  const plan=STREET_PLANS[id],strip=(kind,art,[,x,y,w,h],dur)=>`<span class="street-vehicle ${kind}" style="--lane:${y-1+h/2+.4};--from:${x-11};--to:${x+w+1};--rest:.5;${timing(dur,9)}">${art}</span>`;
+  const {plan}=streetLayout(id),strip=(kind,art,[,x,y,w,h],dur)=>`<span class="street-vehicle ${kind}" style="--lane:${y-1+h/2+.4};--from:${x-11};--to:${x+w+1};--rest:.5;${timing(dur,9)}">${art}</span>`;
   const rail=plan.scenery.find(s=>s[0]==='rail'),river=plan.scenery.find(s=>s[0]==='river');
   return people.map(p=>p[1]).join('')+onlookers+bikes.join('')+
     vehicle('delivery-bike',cargoTrikeArt(month),main,right(main),false,1.1,3,.31)+
@@ -8419,7 +8575,7 @@ const FLOW_HEAT=['#f7e3a6','#f3c169','#ea9440','#d9622b','#b8321d'];
 function flowHeat(people,most){ return FLOW_HEAT[Math.min(4,Math.floor(people/Math.max(1,most)*4.99))]; }
 function flowMapHTML(){
   if(!state.ui.flow) return '';
-  const id=activeStreet(),plan=STREET_PLANS[id],roads=roadFlows(id),C=36;
+  const id=activeStreet(),plan=streetLayout(id).plan,roads=roadFlows(id),C=36;
   const density=r=>r.people/r.length,most=Math.max(...roads.map(density));
   let art=`<rect width="${plan.cols*C}" height="${plan.rows*C}" fill="#2a2119" opacity=".5"/>`;
   for(const r of [...roads].sort((a,b)=>density(a)-density(b))){
@@ -8441,8 +8597,8 @@ function flowMapHTML(){
 
 // 能走人的路：待建街坊旁的土路没有行人。长路分到更多人。
 function busyRoads(id=activeStreet()){
-  const plan=STREET_PLANS[id],open=Object.keys(streetLayout(id).slots).map(slot=>blockBounds(plan,slot));
-  return plan.roads.filter(([x,y,w,h])=>Math.min(w,h)>1 ||
+  const {plan,south}=streetLayout(id),open=Object.keys(streetLayout(id).slots).map(slot=>blockBounds(plan,slot));
+  return plan.roads.filter(([x,y,w,h,phase=0])=>phase>south?false:Math.min(w,h)>1 ||
     open.some(([a,b,c,d])=>x<=a+c && x+w>=a && y<=b+d && y+h>=b));
 }
 function blockPosition([x,y,w,h]){
@@ -8460,7 +8616,7 @@ function gaugeHTML(people){
 }
 function phaseClass(slot){
   if(slot==='W') return ' annex-plot village-plot';
-  return PHASE_SLOTS[2].includes(slot)||PHASE_SLOTS[3].includes(slot)?' annex-plot belt-plot':PHASE_SLOTS[1].includes(slot)?' annex-plot':'';
+  return PHASE_SLOTS.slice(2).some(p=>p.includes(slot))?' annex-plot belt-plot':PHASE_SLOTS[1].includes(slot)?' annex-plot':'';
 }
 function mapBuildingHTML(slot){
   const id=activeStreet(),st=streetLayout(id),key=slotBuilding(id,slot),b=BUILDINGS[key];
@@ -8519,15 +8675,15 @@ function mapHeadHTML(){
     <button class="btn tiny green office-open" data-action="office">总账房</button>
     <button class="btn tiny teal" data-action="renewals">翻新</button>
     <button class="btn tiny cream" data-action="next-vacancy">找空铺</button>
-    <button class="btn tiny ${nextPhase(id)?'gold':'cream'}" data-action="street-expansion" data-street="${id}">${nextPhase(id)?'扩建'+'一二三'[nextPhase(id)-1]+'期':'扩建区'}</button>
+    <button class="btn tiny ${nextPhase(id)?'gold':'cream'}" data-action="street-expansion" data-street="${id}">${nextPhase(id)?'扩建'+PHASE_NAMES[nextPhase(id)]:'扩建区'}</button>
     <button class="btn tiny" data-action="city">城市地图</button></div>${flowStripHTML()}`;
 }
 // 待建街坊占着真实位置，点开就是开发计划。
 function waitingHTML(slot){
-  const id=activeStreet(),step=PHASE_SLOTS.findIndex(p=>p?.includes(slot)),plan=[,STREET_EXPANSION,STREET_BELTS,STREET_THIRDS][step][id];
+  const id=activeStreet(),step=PHASE_SLOTS.findIndex(p=>p?.includes(slot)),plan=phasePart(id,step);
   const name=BUILDINGS[plan.slots[slot]].name;
   return `<button class="raw-land" style="${blockPosition(blockBounds(STREET_PLANS[id],slot))}" data-action="street-expansion" data-street="${id}" data-slot="${slot}">
-    <b>待建 · ${name}</b><span>${'一二三'[step-1]}期 · ${plan.neighbors[slot].length} 间铺面</span><small>老板 ${plan.level} 级 · ${shortMoney(plan.fee)}</small></button>`;
+    <b>待建 · ${name}</b><span>${PHASE_NAMES[step]} · ${plan.neighbors[slot].length} 间铺面</span><small>老板 ${plan.level} 级 · ${shortMoney(plan.fee)}</small></button>`;
 }
 function exitHTML([to,x,y,arrow]){
   const st=STREETS[to];
@@ -8536,7 +8692,7 @@ function exitHTML([to,x,y,arrow]){
 function mapGridHTML(){
   const st=streetLayout();
   return Object.keys(st.slots).map(mapBuildingHTML).join('')+st.doors.map(doorHTML).join('')+
-    st.waiting.map(waitingHTML).join('')+villageHTML(st.id)+STREET_PLANS[st.id].exits.map(exitHTML).join('')+transitStopsHTML(st.id,STREET_PLANS[st.id]);
+    st.waiting.map(waitingHTML).join('')+villageHTML(st.id)+STREET_PLANS[st.id].exits.map(exitHTML).join('')+transitStopsHTML(st.id,st.plan);
 }
 function openBuildingInfo(key,slot){
   const id=activeStreet(),st=streetLayout(id);
@@ -8565,6 +8721,7 @@ function openBuildingInfo(key,slot){
       ${siteNoticeHTML(id,slot)}
       ${lookShortcut(renewalTarget(id,slot))}
       <button class="btn gold wide" data-action="office" data-view="public" data-scope="street">本街固定建筑一键升级 ›</button>
+      ${shareHTML(id,slot)}
       <div class="section-title">设施升级 · 独立于共建</div>
       <div class="upgrade-row"><div class="upgrade-info"><b>${FACILITY_STAGES[f.now]} · Lv.${f.now}/3</b><span>${facilityBenefit(key)}${siteMoving(id,slot)?'。改建时返还一半设施投入':''}</span></div>
       <button class="btn teal" data-action="facility" data-slot="${slot}" ${f.reason?'disabled':''}>${f.reason||('升至 '+FACILITY_STAGES[f.next]+' · '+money(f.cost))}</button></div>
@@ -8650,7 +8807,16 @@ function openExpansion(id=activeStreet()){
     <div class="section-title">三期 · ${third.name}</div>
     <div class="info-banner">地图往东再推一条街：新开 ${third.doors.length} 间门面，建${Object.values(third.slots).map(k=>BUILDINGS[k].name).join('、')}三处新年代地标，每天多约 ${fmt(Object.values(third.slots).reduce((n,k)=>n+BUILDINGS[k].traffic,0))} 人的客流。</div>
     <p class="muted">二期完工 · 老板 ${third.level} 级 · 本街 ${third.shops} 家店 · ${money(third.fee)}</p>
-    <button class="btn gold" data-action="${state.streets[id]?.third?'focus-third':'do-third'}" data-street="${id}" ${third.reason&&!state.streets[id]?.third?'disabled':''}>${state.streets[id]?.third?'定位三期街坊':third.reason||'确认三期建设'}</button>`);
+    <button class="btn gold" data-action="${state.streets[id]?.third?'focus-third':'do-third'}" data-street="${id}" ${third.reason&&!state.streets[id]?.third?'disabled':''}>${state.streets[id]?.third?'定位三期街坊':third.reason||'确认三期建设'}</button>${southHTML(id)}`);
+}
+// 横街三期一期一期来：开过的能定位，下一期写明条件。
+function southHTML(id){
+  const built=state.streets[id]?.south||0,next=southPlan(id);
+  return `<div class="section-title">四到六期 · 横街往南</div>
+    ${STREET_SOUTH[id].slice(0,built).map((p,k)=>`<button class="store-line" data-action="focus-south" data-street="${id}" data-step="${4+k}"><b>${PHASE_NAMES[4+k]} · ${p.name}</b><span>已建成，去看看 ›</span></button>`).join('')}
+    ${next?`<div class="info-banner"><b>${PHASE_NAMES[next.step]} · ${next.name}</b>　在南边横着开一整排街坊，新开 ${next.doors.length} 间门面，建${Object.values(next.slots).map(k=>BUILDINGS[k].name).join('、')}三处地标，每天多约 ${fmt(Object.values(next.slots).reduce((n,k)=>n+BUILDINGS[k].traffic,0))} 人的客流。</div>
+    <p class="muted">${PHASE_NAMES[next.step-1]}完工 · 老板 ${next.level} 级 · 本街 ${next.shops} 家店 · ${money(next.fee)}</p>
+    <button class="btn gold" data-action="do-south" data-street="${id}" ${next.reason?'disabled':''}>${next.reason||'确认'+PHASE_NAMES[next.step]+'建设'}</button>`:'<p class="muted">六期全部建成。</p>'}`;
 }
 function facilityBenefit(key){
   return BUILDINGS[key].safe?'每级巡逻提前化解纠纷概率 +10 个百分点，本街知名度 +8':
@@ -8667,7 +8833,7 @@ function confirmFacility(slot){
 
 // 小地图随真实滚动区域显示视野框，点哪里看哪里；右侧是本街地标的快捷入口。
 function mapNavigator(){
-  const id=activeStreet(),st=streetLayout(id),plan=STREET_PLANS[id];
+  const id=activeStreet(),st=streetLayout(id),plan=st.plan;
   return `<nav id="map-nav" aria-label="街区快速定位">
     <button class="pan-view" data-action="pan" aria-label="小地图，点按移动视野" style="aspect-ratio:${plan.cols}/${plan.rows}">
       ${miniPlan(id)}<i id="view-window"></i></button>
@@ -8696,6 +8862,57 @@ const REGIONS={
       ['rail',1,24,36,2],['green',1,26,36,1]]}
 };
 const REGION_IDS=Object.keys(REGIONS);
+/* 新区扩建：每片还能往南再开两期，每期一条横街、一排地块。
+   gaps 是纵街 [列, 宽]，from 是老纵街断头的下一行；steps 是 [名字, 老板等级, 要先用上几处, 造价, 地貌]。 */
+const REGION_STEPS={
+  north:{gaps:[[12,2],[25,1]],from:27,steps:[['青石岭',6,3,220000,['orchard','fields','hills']],['凤凰坡',8,6,900000,['fields','orchard','fields']]]},
+  east:{gaps:[[18,2]],from:24,steps:[['江东南片',8,3,1100000,['marsh','fields']],['新江湾',10,6,2800000,['green','marsh']]]},
+  lake:{gaps:[[10,1],[31,1]],from:21,steps:[['南湖镇',6,5,450000,['green','orchard','green']],['云雾山',9,9,1800000,['hills','hills','hills']]]},
+  zone:{gaps:[[14,2],[27,1]],from:27,steps:[['开发区南区',7,2,900000,['yard','yard','yard']],['高新园',9,4,3200000,['yard','yard','yard']]]},
+  port:{gaps:[[14,1],[28,1]],from:19,steps:[['外港',8,3,1800000,['sea','sea','sea']],['保税港区',10,6,4800000,['yard','yard','yard']]]},
+  cbd:{gaps:[[11,2],[23,1],[34,2]],from:29,steps:[['新城南区',9,5,3600000,['yard','yard','yard','yard']],['中央公园区',10,9,8800000,['green','green','green','green']]]}
+};
+const STEP_NAMES=['一期','二期','三期'];
+const stepRow=(region,step)=>REGIONS[region].rows+(step-1)*9;
+const regionStep=r=>state.regions?.[r]||0;
+function readRegions(raw){ return Object.fromEntries(Object.keys(REGION_STEPS).map(r=>[r,bounded(raw?.[r],0,2)])); }
+// 某片新区眼下的总平面：原图加上已经扩出来的几排。
+function regionPlan(r,step=regionStep(r)){
+  const g=REGIONS[r],x=REGION_STEPS[r];
+  if(!step) return g;
+  const rows=stepRow(r,step+1),roads=[...g.roads,...x.gaps.map(([c,w])=>[c,x.from,w,rows-x.from+1])],scenery=[...g.scenery];
+  for(let n=1;n<=step;n++){
+    const y=stepRow(r,n)+1;let c=1;
+    roads.push([1,y,g.cols,1]);
+    [...x.gaps,[g.cols+1,0]].forEach(([at,w],i)=>{ scenery.push([x.steps[n-1][4][i],c,y+1,at-c,8]);c=at+w; });
+  }
+  return {...g,rows,roads,scenery};
+}
+function regionGrowPlan(r){
+  const step=regionStep(r)+1,s=REGION_STEPS[r]?.steps[step-1];
+  if(!s) return null;
+  const used=regionUsed(r),lots=allLots(r).filter(l=>l.step===step);
+  return {step,name:s[0],level:s[1],need:s[2],cost:s[3],used,lots,reason:state.level<s[1]?'老板 '+s[1]+' 级开放':used<s[2]?'先用上 '+s[2]+' 处（现在 '+used+'）':state.cash<s[3]?'资金不足':''};
+}
+const allLots=r=>REGIONS[r].kit?REGIONS[r].kit.all():Object.values(LANDS).filter(l=>l.region===r);
+const regionUsed=r=>REGIONS[r].kit?REGIONS[r].kit.used():landsOf(r).filter(l=>lotOf(l.id)).length;
+const lotLocked=l=>(l.step||0)>regionStep(l.region);
+function growRegion(r){
+  const p=regionGrowPlan(r);
+  if(!p||p.reason) return false;
+  state.cash-=p.cost;state.regionSpent=(state.regionSpent||0)+p.cost;state.regions[r]=p.step;
+  logEvent('新区',REGIONS[r].name+STEP_NAMES[p.step]+'「'+p.name+'」通路，投入 '+money(p.cost)+'，多出 '+p.lots.length+' 块地。');
+  return true;
+}
+function openRegionGrow(r){
+  const g=REGIONS[r],p=regionGrowPlan(r),what=l=>l.note?l.note:l.kind?KINDS[l.kind].name+' · '+TRADES[l.trade][0]+' · '+l.level+' 级':l.homes?l.homes+' 户 · '+l.level+' 级 · 适合'+PRODUCTS[l.fit].name:SPOTS[l.spot]+' · 空地';
+  if(!p) return openModal(panelHead(g.name+'扩建','两期都已建成')+'<div class="info-banner">这片新区已经扩到最大。</div>');
+  openModal(panelHead(g.name+' · 扩建'+STEP_NAMES[p.step],'资金 '+money(state.cash))+`<div class="info-banner"><b>${p.name}</b><br>在南边再开一条横街、一整排地块。</div>
+    ${p.lots.map(l=>`<div class="shelf-row"><span><b>${l.name}</b><small>${what(l)}</small></span></div>`).join('')}
+    <p class="muted">条件：老板 ${p.level} 级、本区已用上 ${p.need} 处（现在 ${p.used}）、${money(p.cost)}。</p>
+    <div class="modal-actions"><button class="btn green" data-action="do-region-grow" data-region="${r}" data-cost="${p.cost}" ${p.reason?'disabled':''}>${p.reason||'确认扩建 · '+money(p.cost)}</button><button class="btn cream" data-action="close-modal">再看看</button></div>`);
+}
+const growButton=r=>{ const p=regionGrowPlan(r);return p?`<button class="btn tiny ${p.reason?'cream':'gold'}" data-action="region-grow" data-region="${r}">扩建${STEP_NAMES[p.step]}</button>`:''; };
 /* 盖什么：build 是建安费占拆迁费的倍数，value 是总价倍数，rent 是每月租金占总价的百分比。 */
 const PRODUCTS={
   home:{name:'住宅小区',icon:'🏘️',build:1,value:1,rent:1.5,days:90,pace:24,unit:'套',note:'卖得最快'},
@@ -8727,12 +8944,25 @@ const LANDS=Object.fromEntries([
   ['yutang','east',[21,8,7,6],'鱼塘村','映月湾',8,96,980000,'home','十几口鱼塘连成片，填一半留一半，就是现成的水景。','塘里还有三千尾鱼，你让它们搬到哪儿去？'],
   ['shachang','east',[29,8,7,6],'沙场村','江东工业城',8,60,900000,'park','地底下全是沙石，打桩省钱，厂子最爱这种地。','欠我的沙石款还没结清，谁来都不搬。'],
   ['dukou','east',[3,17,7,6],'渡口村','渡口不夜街',9,110,1700000,'shops','等船的人每天上千，桥修好以后，这里就是桥头。','我撑了三十年船。桥修好了，我就只剩这间屋子了。'],
-  ['xingguang','east',[29,17,7,6],'星光村','江东新天地',10,160,3200000,'shops','规划图上，这里画了一个红圈。梁经理说，十年后没人记得它叫过星光村。','我不要钱。你告诉我，以后这地方还叫不叫星光？']
-].map(([id,region,rect,name,estate,level,homes,fee,fit,line,holdout])=>[id,{id,region,rect,name,estate,level,homes,fee,fit,line,holdout}]));
+  ['xingguang','east',[29,17,7,6],'星光村','江东新天地',10,160,3200000,'shops','规划图上，这里画了一个红圈。梁经理说，十年后没人记得它叫过星光村。','我不要钱。你告诉我，以后这地方还叫不叫星光？'],
+  // 扩建后才开放：[地图, 横向位置, 第几期]
+  ['shijiao','north',3,'石角村','青石小筑',6,58,260000,'home','满山青石，家家门口一对石墩子，坐得发亮。','这对石墩子是我奶奶的嫁妆，要搬就一起搬。',1],
+  ['yaotian','north',15,'药田村','杏林坊',7,66,420000,'shops','种了三代药材，晒药的季节，整条路都是甘草味。','这味药要长六年，你等得起吗？',1],
+  ['muchang','north',27,'木场村','松木工业园',7,52,380000,'park','锯木声从早响到晚，运木头的卡车把路压出两道沟。','锯子停了，我耳朵反倒睡不着。',1],
+  ['chashan','north',3,'茶山村','云上茶舍',8,88,900000,'home','山上全是茶树，清明前的雾能漫进院子。','你先喝完这杯，再谈钱。',2],
+  ['yizhan','north',15,'老驿村','驿站古街',9,104,1500000,'shops','老驿道从村里穿过，青石板上还有车辙。','马都没了，路还认得我。',2],
+  ['caishi','north',27,'采石村','凤凰产业园',9,80,1200000,'park','山采平了一半，正好盖厂房。','这山我采了一辈子，留半座给我看看。',2],
+  ['diweicun','east',3,'堤尾村','江枫里',8,102,1300000,'home','江堤的尽头，傍晚全村人都来堤上乘凉。','堤是我们一筐一筐土挑出来的。',1],
+  ['wazha','east',21,'瓦渣村','江东汽配城',8,72,1050000,'park','满地碎瓦，据说从前是座官窑。','我挖出过一只整碗，你说这地值多少？',1],
+  ['yuji','east',29,'渔集村','渔火市集',9,116,2100000,'shops','半夜开市，全城的鱼都从这儿过秤。','天亮前收摊，这么多年没人给我发过工资，也没人赶过我。',1],
+  ['huwan','east',3,'芦湾村','新江湾花园',10,150,3600000,'home','芦苇长得比人高，白鹭站在水里不怕人。','鸟走了，你赔得起吗？',2],
+  ['yanchang','east',21,'盐仓村','江东保税园',10,120,3200000,'park','老盐仓的墙厚得敲不响，存过全省的盐。','墙里都是盐，拆了也腌着我半辈子。',2],
+  ['tatou','east',29,'塔头村','塔影天街',10,170,4800000,'shops','村口一座七层古塔，船工靠它认岸。','塔要留着。塔留着，我就搬。',2]
+].map(([id,region,at,name,estate,level,homes,fee,fit,line,holdout,step=0])=>[id,{id,region,step,rect:step?[at,stepRow(region,step)+3,region==='north'?8:7,6]:at,name,estate,level,homes,fee,fit,line,holdout}]));
 // 七条街里的旧村也可以自己当开发商，落成后进同一本房产账。
 for(const [id,v] of Object.entries(VILLAGES)) LANDS['s-'+id]={id:'s-'+id,street:id,name:v.name,estate:v.estate,level:STREETS[id].level,homes:40,
   fee:round50(60000*Math.max(1,STREETS[id].level)**1.15),fit:'home',line:v.line};
-const landsOf=region=>REGIONS[region]?.kit?REGIONS[region].kit.lots():Object.values(LANDS).filter(l=>l.region===region);
+const landsOf=region=>allLots(region).filter(l=>!lotLocked(l));
 
 /* 房价指数，1992 年为 100。九三年冲高，跟着调控回落，九八年房改以后一路往上。 */
 const HOUSE_INDEX={1992:100,1993:134,1994:104,1995:88,1996:82,1997:88,1998:104,1999:114,2000:124,2001:138,2002:154,2003:172,2004:196,2005:220};
@@ -8774,7 +9004,7 @@ function landPlan(id,product,deal){
   const l=LANDS[id],p=PRODUCTS[product],d=DEALS[deal];
   if(!l||l.street||!p||!d) return null;
   const fee=landFee(l),cost=round50(fee*d.cost+fee*p.build),total=landUnits(l,{product,deal});
-  const reason=lotOf(id)?'已动工':state.level<l.level?l.level+' 级开放':state.cash<cost?'资金不足':'';
+  const reason=lotOf(id)?'已动工':lotLocked(l)?'先扩建'+REGIONS[l.region].name:state.level<l.level?l.level+' 级开放':state.cash<cost?'资金不足':'';
   const days=45+p.days+d.days,income=Math.round(unitPrice(id,{product,deal})*total);
   return {cost,total,days,income,rent:Math.round(income*p.rent/100),reason,fit:l.fit===product};
 }
@@ -8798,7 +9028,7 @@ function investLand(id,product,deal){
   if(!p||p.reason) return false;
   state.cash-=p.cost;state.land.spent+=p.cost;
   // 货币补偿有六成村子会出一户谈不拢的，按村名固定，读档重来也一样。
-  const ask=deal===0&&['guoyuan','laoji','caiba','matou','yutang','shachang','xingguang'].includes(id)?state.day+20:null;
+  const ask=deal===0&&['guoyuan','laoji','caiba','matou','yutang','shachang','xingguang','shijiao','chashan','caishi','diweicun','yuji','huwan','tatou'].includes(id)?state.day+20:null;
   state.land.lots[id]={stage:'build',product,deal,paid:p.cost,earned:0,cut:0,until:state.day+p.days,ask};
   logEvent('房产','拿下'+REGIONS[l.region].name+l.name+'，投入 '+money(p.cost)+'，'+p.days+' 天后建成'+l.estate+'。');
   return true;
@@ -8942,10 +9172,10 @@ function lotKind(id){
 function regionSignature(){
   const r=activeRegion();
   const kit=REGIONS[r].kit;
-  return [r,seasonOf(getDate(state.day).month),state.land.works[r],...landsOf(r).map(l=>kit?kit.sign(l):lotKind(l.id))].join('|');
+  return [r,regionStep(r),seasonOf(getDate(state.day).month),state.land.works[r],...landsOf(r).map(l=>kit?kit.sign(l):lotKind(l.id))].join('|');
 }
 function regionPicture(r){
-  const plan=REGIONS[r],leaf=LEAF[seasonOf(getDate(state.day).month)],box=([x,y,w,h])=>[(x-1)*CELL,(y-1)*CELL,w*CELL,h*CELL];
+  const plan=regionPlan(r),leaf=LEAF[seasonOf(getDate(state.day).month)],box=([x,y,w,h])=>[(x-1)*CELL,(y-1)*CELL,w*CELL,h*CELL];
   let art=rect(0,0,plan.cols*CELL,plan.rows*CELL,'#a9a45f');
   for(const [kind,...a] of plan.scenery) art+=SCENERY[kind](...box(a),leaf,getDate(state.day).year);
   for(const l of landsOf(r)) art+=SCENERY[plan.kit?plan.kit.art:lotKind(l.id)](...box(l.rect),leaf,0,l.id);
@@ -8966,17 +9196,17 @@ function regionTile(l){
   const lot=lotOf(l.id);
   return {cls:lot?lot.stage:state.level<l.level?'locked':'ready',name:lot&&lot.stage!=='build'?l.estate:l.name,status:lotStatus(l),action:'land',key:'land'};
 }
-function regionCount(r){ return REGIONS[r].kit?REGIONS[r].kit.count():landsOf(r).filter(l=>lotOf(l.id)).length+'/6 房产'; }
+function regionCount(r){ return REGIONS[r].kit?REGIONS[r].kit.count():landsOf(r).filter(l=>lotOf(l.id)).length+'/'+landsOf(r).length+' 房产'; }
 function regionGridHTML(){
   const r=activeRegion();
   return landsOf(r).map(l=>{
     const t=regionTile(l);
     return `<button class="village-land land-lot ${t.cls}" style="${blockPosition(l.rect)}" data-action="${t.action}" data-${t.key}="${l.id}">
       <b>${t.name}</b><span>${t.status}</span></button>`;
-  }).join('')+transitStopsHTML(r,REGIONS[r]);
+  }).join('')+transitStopsHTML(r,regionPlan(r));
 }
 function regionTraffic(){
-  const plan=REGIONS[activeRegion()],flat=plan.roads.filter(r=>r[2]>r[3]);
+  const plan=regionPlan(activeRegion()),flat=plan.roads.filter(r=>r[2]>r[3]);
   const arts=[bicycleArt(1),truckArt(),bicycleArt(2),motorbikeArt(),sideCarArt('#3f6f86'),bicycleArt(3)];
   return flat.flatMap(([x,y,w,h],i)=>[0,1,2].map(n=>`<span class="street-vehicle ${n%2?'rev':''}" style="--lane:${(y-1+h/2+(n%2?-.05:h>1?.75:.4)).toFixed(2)};--from:${x-2};--to:${x+w};--rest:${(.2+n*.3).toFixed(2)};--dur:${26+n*7+i*5}s;animation-delay:-${n*9+i*4}s">${arts[(i*3+n)%6]}</span>`)).join('');
 }
@@ -8988,11 +9218,11 @@ function regionHeadHTML(){
     <div class="map-legend">${zoomHTML()}
     <button class="btn tiny green" data-action="land-book">房产账</button>
     <button class="btn tiny teal" data-action="land-works" data-region="${r}">配套 ${works}/${WORKS_MAX}</button>
-    <button class="btn tiny" data-action="go-street" data-street="${activeStreet()}">回${STREETS[activeStreet()].name}</button></div>
+    ${growButton(r)}<button class="btn tiny gold" data-action="city">回到城市地图</button></div>
     <div class="land-strip"><b>房价指数 ${houseIndex()}</b><em class="${t.gap>7?'up':t.gap<-7?'down':''}">${t.gap>7?'▲':t.gap<-7?'▼':'■'} ${t.word}</em><span>${t.news}</span></div>`;
 }
 function regionNav(r){
-  const g=REGIONS[r],tint={fields:'#a9a45f',orchard:'#8ea65a',hills:'#6f8a5a',pond:'#4a93a4',marsh:'#94975f',river:'#4a93a4',rail:'#7c6b56',green:'#8ea65a',yard:'#a9ba70',sea:'#2f7086',lakewater:'#4a96a0'},lots=landsOf(r);
+  const g=regionPlan(r),tint={fields:'#a9a45f',orchard:'#8ea65a',hills:'#6f8a5a',pond:'#4a93a4',marsh:'#94975f',river:'#4a93a4',rail:'#7c6b56',green:'#8ea65a',yard:'#a9ba70',sea:'#2f7086',lakewater:'#4a96a0'},lots=landsOf(r);
   let art=rect(0,0,g.cols,g.rows,'#a9a45f');
   for(const [k,x,y,w,h] of g.scenery) art+=rect(x-1,y-1,w,h,tint[k]);
   for(const [x,y,w,h] of g.roads) art+=rect(x-1,y-1,w,h,'#58534a');
@@ -9000,10 +9230,9 @@ function regionNav(r){
   return `<nav id="map-nav" aria-label="村落快速定位"><button class="pan-view" data-action="pan" aria-label="小地图，点按移动视野" style="aspect-ratio:${g.cols}/${g.rows}">${pixelSVG(g.cols,g.rows,art,'mini-plan')}<i id="view-window"></i></button>
     <div class="pan-list">${lots.map(l=>`<button class="pan-go" data-action="pan-land" data-land="${l.id}" style="--tone:${g.kit?g.kit.tone(l):lotOf(l.id)?'#b0643f':g.color}">${l.name}</button>`).join('')}</div></nav>`;
 }
+// 新区都在城市地图里，街道栏只留一个入口。
 function regionTabs(){
-  const here=activeRegion();
-  return REGION_IDS.map(r=>`<button class="street-tab region-tab ${r===here?'here':''}" data-action="region" data-region="${r}" aria-label="${REGIONS[r].name}" style="--street:${REGIONS[r].color}">
-    <b>${REGIONS[r].short}</b><small>${state.level<REGIONS[r].level?REGIONS[r].level+' 级':regionCount(r)}</small></button>`).join('');
+  return `<button class="street-tab region-tab" data-action="city" style="--street:#b57d28"><b>城市地图</b><small>${REGION_IDS.length} 片新区 ›</small></button>`;
 }
 
 /* 面板 */
@@ -9073,7 +9302,7 @@ function openWorks(region){
    竞标入股 → 按股份分红 → 扩产、技改、定经营路线 → 和三家对手抢市场，也可以高位转让。
    和房产一样只进现金，不影响店铺利润和升级。企业与资本均为虚构。 */
 REGIONS.zone={name:'城南开发区',short:'开发区',level:5,color:'#8a5a2f',cols:40,rows:26,area:'开发区 · 工厂与合资企业',
-  intro:'国企在改制，外商在看地，民营老板揣着现金。九家企业公开招股，价高者得。',
+  intro:'国企在改制，外商在看地，民营老板揣着现金。这里的企业公开招股，价高者得。',
   roads:[[1,9,40,2],[14,1,2,26],[27,1,1,26],[1,18,40,1]],
   scenery:[['yard',1,1,13,8],['yard',16,1,11,8],['yard',28,1,13,8],['yard',1,11,13,7],['yard',16,11,11,7],['yard',28,11,13,7],['yard',1,19,13,8],['yard',16,19,11,8],['yard',28,19,13,8]]};
 
@@ -9107,8 +9336,15 @@ const FIRMS=Object.fromEntries([
   ['soda',[30,11,9,6],'康乐可乐灌装厂','foreign','food',8,1700000,'美方出配方和冰柜，中方出地和工人。汽水从流水线下来，比说明书还准时。'],
   ['precision',[3,20,9,6],'东洋精密电子','foreign','electronics',8,2100000,'日方总工每天第一个到，用白手套摸机床。废品率写在大门口，千分之三。'],
   ['motorbike',[17,20,9,6],'飞驰摩托','private','motor',9,3400000,'县城里结婚的彩礼单上写着它的牌子。发动机是买来的，老板想自己造。'],
-  ['chips',[30,20,9,6],'星海半导体','foreign','electronics',10,6800000,'进门要换三道衣服，空气比医院还干净。外方说技术可以谈，图纸不能拍照。']
-].map(([id,rect,name,kind,trade,level,value,line])=>[id,{id,region:'zone',rect,name,kind,trade,level,value,line}]));
+  ['chips',[30,20,9,6],'星海半导体','foreign','electronics',10,6800000,'进门要换三道衣服，空气比医院还干净。外方说技术可以谈，图纸不能拍照。'],
+  // 开发区扩建后才招股：[横向位置, 第几期]
+  ['dyeing',3,'彩云印染厂','town','textile',7,900000,'门口的水沟一天换一个颜色，工人说看沟就知道今天染什么布。',1],
+  ['flour',17,'金穗食品集团','state','food',8,1500000,'全城的馒头有一半用它的面粉，厂里的猫比工人还胖。',1],
+  ['fridge',30,'北极星冰箱','foreign','appliance',9,2900000,'德方专家当着全厂的面砸了七台不合格的冰箱。',1],
+  ['biotech',3,'白鹭生物制药','foreign','medicine',9,4800000,'实验室的灯通宵亮着，保安知道每位研究员爱喝什么茶。',2],
+  ['coach',17,'远航客车厂','state','motor',10,5600000,'新车下线都要绕厂一圈，老厂长坐第一排。',2],
+  ['telecomworks',30,'天桥通信','private','electronics',10,8200000,'老板把铺盖卷搬进了实验室，说要让每个村子都打得通电话。',2]
+].map(([id,at,name,kind,trade,level,value,line,step=0])=>[id,{id,region:'zone',step,rect:step?[at,stepRow('zone',step)+3,9,6]:at,name,kind,trade,level,value,line}]));
 const STAKES=[[30,'参股 30%','只分红，扩产和路线由大股东定'],[51,'控股 51%','扩产、技改、路线你说了算'],[100,'全资收购','利润全归你，风险也全归你']];
 const BIDS=[[100,'底价'],[112,'加价一成二'],[125,'加价两成五'],[140,'志在必得']];
 const STANCES={steady:['稳扎稳打',1,0,'份额随实力走'],price:['降价抢市场',.72,4,'利润减 28%，份额每月多 4 点'],profit:['保利润',1.18,-3,'利润加 18%，份额每月少 3 点']};
@@ -9155,7 +9391,7 @@ function readFirms(raw,s){
     if(Object.hasOwn(RIVALS,o.owner)) out.lots[id]={owner:o.owner,day:bounded(o.day,0,s.day)};
     else if(o.owner==='me'){
       out.lots[id]={owner:'me',stake:bounded(o.stake,5,FIRMS[id].kind==='foreign'?51:100),share:Math.max(5,Math.min(75,numberOr(o.share,35))),tech:bounded(o.tech,0,FIRM_STEP),cap:bounded(o.cap,0,FIRM_STEP),
-        stance:Object.hasOwn(STANCES,o.stance)?o.stance:'steady',kept:!!o.kept,...(o.lead?{lead:true}:{}),paid:Math.max(0,numberOr(o.paid)),earned:Math.max(0,numberOr(o.earned)),day:bounded(o.day,0,s.day)};
+        stance:Object.hasOwn(STANCES,o.stance)?o.stance:'steady',kept:!!o.kept,...(o.lead?{lead:true}:{}),...Object.fromEntries(['exp','gear','ships'].filter(k=>o[k]>0).map(k=>[k,k==='exp'?bounded(o[k],0,s.day+60):Math.round(numberOr(o[k]))])),paid:Math.max(0,numberOr(o.paid)),earned:Math.max(0,numberOr(o.earned)),day:bounded(o.day,0,s.day)};
     }
   }
   const w=raw.warn;
@@ -9178,7 +9414,7 @@ function rivalRange(id,rival){ const b=rivalBid(id,rival),off=mixCell(b,FIRMS[id
 function bidScore(id,bid,kept){ return BIDS[bid][0]+(FIRMS[id].kind==='state'?(kept?10:-4):0)+favorRate(FIRMS[id].kind==='state'?'mayor':'chair',4,4); }
 function stakeOptions(id){ return STAKES.map((s,i)=>i).filter(i=>FIRMS[id].kind!=='foreign'||STAKES[i][0]<=51); }
 function bidCost(id,stake,bid){ return round50(FIRMS[id].value*STAKES[stake][0]/100*BIDS[bid][0]/100*(tradeIndex(FIRMS[id].trade)/100)); }
-function bidLock(id){ const f=FIRMS[id];return firmOf(id)?'已经成交':state.level<f.level?f.level+' 级开放':''; }
+function bidLock(id){ const f=FIRMS[id];return firmOf(id)?'已经成交':lotLocked(f)?'先扩建开发区':state.level<f.level?f.level+' 级开放':''; }
 // 一次投标，当场开标。没中退回标金，只扣三厘手续费。
 function placeBid(id,stake,bid,kept=false){
   const f=FIRMS[id];
@@ -9217,7 +9453,7 @@ function buyout(id){
 /* 整厂月利 = 估值 × 基础利率 × 景气 × 产能 × 技术 × 市场份额 × 路线；你按股份分。 */
 function firmProfit(id,f=firmOf(id)){
   const x=FIRMS[id];
-  const total=x.value*FIRM_BASE*(tradeIndex(x.trade)/100)**1.6*(1+f.cap*.22)*(1+f.tech*.08)*(.5+f.share/70)*STANCES[f.stance][1]*(f.kept?.94:1)*(x.kind==='foreign'?.9:1)*(x.kind==='town'?.95:1);
+  const total=x.value*FIRM_BASE*(tradeIndex(x.trade)/100)**1.6*(1+f.cap*.22)*(1+f.tech*.08)*(.5+f.share/70)*STANCES[f.stance][1]*(f.kept?.94:1)*(x.kind==='foreign'?.9:1)*(x.kind==='town'?.95:1)*((f.exp||0)>state.day?1+exportRate()/100:1);
   return {total:Math.round(total),mine:Math.round(total*FIRM_TAX*f.stake/100)};
 }
 function shareDrift(id,f=firmOf(id)){
@@ -9225,19 +9461,20 @@ function shareDrift(id,f=firmOf(id)){
   const push=2+(year-1992)*.35+held*.4;
   return Math.round((f.tech*1.5+f.cap*.7+STANCES[f.stance][2]-push)*10)/10;
 }
-function firmValue(id,f=firmOf(id)){ return Math.round(firmProfit(id,{...f,stance:'steady'}).mine*8.5); }
+function firmValue(id,f=firmOf(id)){ return Math.round(firmProfit(id,{...f,stance:'steady',exp:0}).mine*8.5); }
 function firmUpgrade(id,key){
   const f=firmOf(id),x=FIRMS[id];
   if(!f||f.owner!=='me'||!['cap','tech'].includes(key)) return null;
-  const lv=f[key],cost=round50(x.value*f.stake/100*(key==='cap'?.2:.15)*(1+lv*.45));
+  const lv=f[key],full=round50(x.value*f.stake/100*(key==='cap'?.2:.15)*(1+lv*.45));
+  const off=Math.floor(Math.min(f.gear||0,full*GEAR_CUT)/50)*50,cost=full-off;
   const next=firmProfit(id,{...f,[key]:lv+1}).mine-firmProfit(id,f).mine;
-  return {lv,cost,gain:next,reason:lv>=FIRM_STEP?'已满级':!controls(f)?'控股才能决定':state.cash<cost?'资金不足':''};
+  return {lv,cost,off,gain:next,reason:lv>=FIRM_STEP?'已满级':!controls(f)?'控股才能决定':state.cash<cost?'资金不足':''};
 }
 function upgradeFirm(id,key){
   const p=firmUpgrade(id,key);
   if(!p||p.reason) return false;
   const f=firmOf(id);
-  state.cash-=p.cost;state.firms.spent+=p.cost;f.paid+=p.cost;f[key]++;
+  state.cash-=p.cost;state.firms.spent+=p.cost;f.paid+=p.cost;f[key]++;if(p.off&&!(f.gear-=p.off)) delete f.gear;
   logEvent('实业',FIRMS[id].name+(key==='cap'?'扩产到 ':'技改到 ')+f[key]+' 级，投入 '+money(p.cost)+'。');
   return true;
 }
@@ -9343,8 +9580,8 @@ function firmTile(x){
   const f=firmOf(x.id),cls=f?(f.owner==='me'?'open':'rival'):state.level<x.level?'locked':'ready';
   return {cls,name:x.name,status:firmStatus(x),action:'firm',key:'firm'};
 }
-REGIONS.zone.kit={lots:()=>Object.values(FIRMS),art:'firm',paved:true,tile:firmTile,
-  sign:x=>[firmOf(x.id)?.owner,firmOf(x.id)?.cap].join(),tone:x=>firmOf(x.id)?.owner==='me'?'#ffd257':KINDS[x.kind].tone,count:()=>myFirms().length+'/9 企业',
+REGIONS.zone.kit={all:()=>Object.values(FIRMS),used:()=>myFirms().length,art:'firm',paved:true,tile:firmTile,
+  sign:x=>[firmOf(x.id)?.owner,firmOf(x.id)?.cap].join(),tone:x=>firmOf(x.id)?.owner==='me'?'#ffd257':KINDS[x.kind].tone,count:()=>myFirms().length+'/'+landsOf('zone').length+' 企业',
   head:g=>{
     const w=state.firms.warn,held=Object.keys(state.firms.lots).length-myFirms().length;
     return kitHead(g,'<button class="btn tiny green" data-action="firm-book">实业账</button>',w?`<b>${RIVALS[w.rival].name}盯上了${FIRMS[w.id].name}</b><span>还有 ${Math.max(0,w.until-state.day)} 天签约，想要就先竞标。</span>`:`<b>对手已拿下 ${held} 家</b><span>${g.intro}</span>`);
@@ -9386,9 +9623,10 @@ function openMyFirm(id,x,f,sub){
   openModal(panelHead(x.name,sub)+
     `<div class="sum-grid"><div class="sum-cell"><span>每月分红 · 持股 ${f.stake}%</span><b>${money(now.mine)}</b></div><div class="sum-cell"><span>市场份额 · 每月 ${drift>=0?'+':'−'}${Math.abs(drift)}</span><b class="${drift<0?'neg':'pos'}">${Math.round(f.share)}%</b></div>
       <div class="sum-cell"><span>${TRADES[x.trade][0]}景气</span><b>${tradeIndex(x.trade)}</b></div><div class="sum-cell"><span>投入 / 已分红</span><b>${shortMoney(f.paid)} / ${shortMoney(f.earned)}</b></div></div>
-    ${lead?`<div class="section-title">扩产与技改</div>${up.map(([k,p])=>`<div class="shelf-row"><span><b>${k==='cap'?'扩产':'技改'} · ${p.lv}/${FIRM_STEP} 级</b><small>${p.lv>=FIRM_STEP?'已到顶':'每月分红约 +'+money(p.gain)+'，份额每月多 '+(k==='cap'?'0.7':'1.5')+' 点'}</small></span><button class="btn tiny teal" data-action="firm-up" data-firm="${id}" data-key="${k}" ${p.reason?'disabled':''}>${p.reason||money(p.cost)}</button></div>`).join('')}
+    ${lead?`<div class="section-title">扩产与技改</div>${up.map(([k,p])=>`<div class="shelf-row"><span><b>${k==='cap'?'扩产':'技改'} · ${p.lv}/${FIRM_STEP} 级</b><small>${p.lv>=FIRM_STEP?'已到顶':'每月分红约 +'+money(p.gain)+'，份额每月多 '+(k==='cap'?'0.7':'1.5')+' 点'+(p.off?'，进口设备抵了 '+money(p.off):'')}</small></span><button class="btn tiny teal" data-action="firm-up" data-firm="${id}" data-key="${k}" ${p.reason?'disabled':''}>${p.reason||money(p.cost)}</button></div>`).join('')}
     <div class="section-title">经营路线</div><div class="land-picks">${Object.entries(STANCES).map(([k,s])=>`<button class="land-pick ${f.stance===k?'on':''}" aria-pressed="${f.stance===k}" data-action="firm-stance" data-firm="${id}" data-key="${k}"><b>${s[0]}</b><small>${s[3]}</small></button>`).join('')}</div>`:
       '<div class="info-banner">你是小股东，只管分红。份额会慢慢被对手吃掉，行情好的时候可以转让。</div>'}
+    ${exportHTML(id)}
     <button class="btn cream wide" data-action="firm-sell" data-firm="${id}">转让全部股份，作价 ${money(value)} · 前后${net<0?'亏 ':'赚 '}${money(Math.abs(net))}</button>
     <p class="muted">作价约等于 8 个半月分红，随景气、份额和升级涨跌。</p><div class="modal-actions"><button class="btn cream" data-action="firm-book">实业账</button></div>`);
 }
@@ -9434,9 +9672,16 @@ const PLOTS=Object.fromEntries([
   ['lake','gate',[[2,22],[12,22],[22,22],[32,22]],['汽车站口','牌坊口','集市口','林荫口']],
   ['cbd','station',[[2,2],[14,2],[25,2],[37,2]],['站前一号','站前二号','站前三号','站前四号']],
   ['cbd','avenue',[[2,12],[14,12],[25,12],[37,12]],['大道西一','大道西二','大道东一','大道东二']],
-  ['cbd','park',[[2,21],[14,21],[25,21],[37,21]],['公园一号','公园二号','公园三号','公园四号']]
-].flatMap(([area,spot,at,names])=>at.map(([x,y],i)=>{ const id=area+'-'+spot+i;return [id,{id,region:area,spot,name:names[i],rect:[x,y,8,6]+'' }]; })));
-for(const p of Object.values(PLOTS)){ p.rect=p.rect.split(',').map(Number);p.level=REGIONS[p.region].level; }
+  ['cbd','park',[[2,21],[14,21],[25,21],[37,21]],['公园一号','公园二号','公园三号','公园四号']],
+  // 扩建后才开放，最后一格是第几期
+  ['lake','gate',[1,12,21,33],['老街口','石桥头','戏台边','渡船口'],1],
+  ['lake','hill',[1,12,21,33],['云雾坡','听泉坡','日出坡','杜鹃坡'],2],
+  ['cbd','avenue',[2,14,25,37],['南大道一','南大道二','南大道三','南大道四'],1],
+  ['cbd','park',[2,14,25,37],['中央公园东','中央公园南','中央公园西','中央公园北'],2]
+].flatMap(([area,spot,at,names,step=0])=>at.map((p,i)=>{
+  const [x,y]=step?[p,stepRow(area,step)+3]:p,id=area+'-'+spot+(step?i+4:i);
+  return [id,{id,region:area,spot,step,name:names[i],rect:[x,y,8,6],level:REGIONS[area].level}];
+})));
 const plotsOf=area=>Object.values(PLOTS).filter(p=>p.region===area);
 // 隔一条路或一片绿地也算邻居。
 function nextTo(a,b){
@@ -9458,6 +9703,9 @@ const VENUES=Object.fromEntries([
   ['ski','lake','室内滑雪场','⛷️',7,520000,'hill',[.7,1.05,.75,1.65],['cable','spring'],[],'南方人第一次摔在雪上，笑了半天。'],
   ['spring','lake','温泉山庄','♨️',8,680000,'hill',[.95,.55,1.15,1.5],['hotel','folk','ski'],['water','funfair'],'打井打到第三口，水是烫手的。'],
   ['funfair','lake','欢乐世界','🎡',8,820000,'gate',[1.05,1.35,1.05,.65],['water','folk'],['spring','camp','fishing'],'摩天轮升到顶，能看见梧桐街的屋顶。'],
+  ['zoo','lake','野生动物园','🦒',7,560000,'gate',[1.15,1.1,1.2,.6],['folk','camp','funfair'],['ski'],'长颈鹿低下头，和二楼的客人对看了半分钟。'],
+  ['golf','lake','高尔夫球场','⛳',8,740000,'hill',[1.15,.95,1.3,.6],['hotel','spring','vineyard'],['farm','water'],'谈成的生意比打进的球多。'],
+  ['vineyard','lake','葡萄酒庄','🍇',9,900000,'hill',[.95,1.05,1.5,.7],['hotel','lakefood','golf'],['funfair'],'地窖里最早那一桶，写着开业那天的日期。'],
   ['foodhall','cbd','美食广场','🍜',8,700000,'station',[1,1,1,1.05],['mall','office'],[],'一张饭卡刷遍全国小吃。'],
   ['pcmall','cbd','电脑城','💾',8,1100000,'station',[1,1.1,1.1,.9],['office','condo'],['grand'],'楼上装机，楼下卖盘，门口有人问你要不要软件。'],
   ['condo','cbd','高层公寓','🏢',8,1400000,'park',[1.05,1,1.05,.9],['mall','foodhall'],['pcmall'],'十八楼，第一次有人站在自己家里看飞机。'],
@@ -9467,11 +9715,14 @@ const VENUES=Object.fromEntries([
   ['bank','cbd','证券大厦','📈',9,3200000,'avenue',[1.05,.95,1.05,1],['office','grand'],['foodhall'],'大厅里红红绿绿，椅子都是自己带的。'],
   ['expo','cbd','会展中心','🎪',10,4200000,'park',[1.35,.8,1.4,.6],['grand','office'],[],'春秋两季，全国的名片都在这里换。'],
   ['grand','cbd','五星级酒店','🌟',10,5200000,'avenue',[1.05,.95,1.15,.95],['expo','office','bank'],['pcmall'],'门童会说四种语言的“欢迎光临”。'],
+  ['arena','cbd','万人体育馆','🏟️',9,2600000,'park',[1.05,1.05,1.1,1],['foodhall','grand','lifemall'],['condo'],'演唱会散场，整条大道都在合唱。'],
+  ['lifemall','cbd','主题乐园商城','🎠',10,4600000,'avenue',[1,1.15,1,1.2],['condo','multiplex','arena'],['bank'],'旋转木马装在六楼，孩子们以为自己在天上。'],
+  ['hqtower','cbd','集团总部大楼','🏙️',10,6200000,'station',[1,1,1.05,1],['grand','bank','expo'],['pcmall'],'顶层那盏灯，常常亮到下半夜。'],
   ['skytower','cbd','电视塔','🗼',10,7500000,'park',[1.05,1.15,1.1,.85],['expo','mall','multiplex'],[],'三百二十米。从此全城的人都用它认方向。']
 ].map(([id,area,name,icon,level,cost,spot,season,likes,hates,line])=>[id,{id,area,name,icon,level,cost,spot,season,likes,hates,line}]));
 const AREA_SETS={
-  lake:[['一晚上不够住',['hotel','spring','lakefood'],12],['全家总动员',['funfair','water','folk'],12],['山野周末',['camp','fishing','farm'],10],['冰火两重天',['ski','spring','cable'],10]],
-  cbd:[['逛吃看',['mall','foodhall','multiplex'],12],['谈笑有老板',['office','grand','expo'],12],['新城人家',['condo','pcmall','foodhall'],10],['天际线',['skytower','bank','office'],12]]
+  lake:[['一晚上不够住',['hotel','spring','lakefood'],12],['全家总动员',['funfair','water','folk'],12],['山野周末',['camp','fishing','farm'],10],['冰火两重天',['ski','spring','cable'],10],['贵客临门',['golf','vineyard','hotel'],12]],
+  cbd:[['逛吃看',['mall','foodhall','multiplex'],12],['谈笑有老板',['office','grand','expo'],12],['新城人家',['condo','pcmall','foodhall'],10],['天际线',['skytower','bank','office'],12],['今夜无眠',['arena','lifemall','multiplex'],12]]
 };
 const AREA_PRICES={cheap:['薄利揽客',.86,14,'收入 −14%，人气往上走'],fair:['明码实价',1,0,'收入和人气都稳'],dear:['高端路线',1.18,-14,'收入 +18%，人气往下掉']};
 const FESTS={
@@ -9549,7 +9800,7 @@ function buildPlan(id,type){
   const p=PLOTS[id],w=VENUES[type];
   if(!p||!w||w.area!==p.region) return null;
   const plots={...state.areas.plots,[id]:{type,lv:1,until:0,paid:0,earned:0}},gain=areaIncome(p.region,plots,state.day,1)-areaIncome(p.region,state.areas.plots,state.day,1);
-  const reason=plotOf(id)?'已经盖了':state.level<w.level?w.level+' 级开放':state.cash<w.cost?'资金不足':'';
+  const reason=plotOf(id)?'已经盖了':lotLocked(p)?'先扩建'+REGIONS[p.region].name:state.level<w.level?w.level+' 级开放':state.cash<w.cost?'资金不足':'';
   return {cost:w.cost,days:40+Math.round(Math.sqrt(w.cost)/60)*2,gain,reason,parts:plotParts(id,plots)};
 }
 function spendArea(area,cost){ state.cash-=cost;state.areas.ui[area].spent+=cost; }
@@ -9685,6 +9936,12 @@ const WORK_ART={
   ski:l=>artPath('M10 80V56L74 22H112V80Z','#dfe8ea')+artPath('M10 56L74 22H112L104 30H76L14 62Z','#5a87a8')+artPath('M20 78L96 44V78Z','#ffffff')+series(1+l,i=>rect(40+i*16,66-i*7,3,6,['#d8492f','#3f7a86','#f0b429','#7a5a92'][i])+rect(37+i*16,72-i*7,10,1.5,'#4a3a30')),
   spring:l=>hut(10,42,46,36,'#e2cfa6','#4a5a58')+series(1+l,i=>artDisc(74+i%2*28,58+Math.floor(i/2)*18,11,'#b9a888')+artDisc(74+i%2*28,58+Math.floor(i/2)*18,8.5,'#6fb5b8')+rect(72+i%2*28,40+Math.floor(i/2)*18,2,7,'#ffffffb0')+rect(77+i%2*28,37+Math.floor(i/2)*18,2,8,'#ffffff80')),
   funfair:l=>`<circle cx="46" cy="44" r="30" fill="none" stroke="#d8492f" stroke-width="3"/>`+series(4,i=>artLine(`M${(46-30*Math.cos(i*.785)).toFixed(1)} ${(44-30*Math.sin(i*.785)).toFixed(1)}L${(46+30*Math.cos(i*.785)).toFixed(1)} ${(44+30*Math.sin(i*.785)).toFixed(1)}`,'#e8d8ac',1.2))+series(8,i=>rect(+(43+30*Math.cos(i*.785)).toFixed(1),+(42+30*Math.sin(i*.785)).toFixed(1),7,6,['#f0b429','#3f7a86','#7a5a92','#4f8a4a'][i%4]))+artPath('M46 44L32 82h5L46 50L55 82h5Z','#5a5146')+series(l,i=>artPath(`M${80+i%2*22} ${80-Math.floor(i/2)*22}v-12l10 -10l10 10v12Z`,i%2?'#3f7a86':'#d8492f')+rect(88+i%2*22,68-Math.floor(i/2)*22,4,12,'#ffeab8')),
+  zoo:l=>rect(8,48,112,34,'#a9c078')+rect(8,46,112,3,'#8a6a45')+series(9,i=>rect(12+i*13,46,2,16,'#8a6a45'))+series(l,i=>rect(26+i*30,34,3,34,'#e0b25a')+rect(26+i*30,30,9,5,'#e0b25a')+rect(18+i*30,58,14,8,'#e0b25a')+rect(18+i*30,64,2,14,'#c4923c')+rect(29+i*30,64,2,14,'#c4923c')+rect(21+i*30,60,3,3,'#8a5a35'))+rect(96,52,20,30,'#c4543c')+rect(100,64,12,18,'#3a2c24'),
+  golf:l=>rect(6,46,116,36,'#7fae55')+artPath('M14 76q22 -26 50 -10t52 -12v18H14Z','#97c468')+artPath('M22 70q10 -8 22 0q-10 8 -22 0Z','#ecdcae')+series(l,i=>rect(54+i*24,46-i*3,1.5,24,'#f3ead4')+artPath(`M${55.5+i*24} ${46-i*3}l11 4l-11 4Z`,'#d8492f')+artDisc(54+i*24,71-i*3,2,'#35502e'))+rect(8,40,28,20,'#ead9b8')+artPath('M4 41l7 -9h22l7 9Z','#a3452f'),
+  vineyard:l=>series(3,j=>rect(48,54+j*10,72,2,'#8a6a45')+series(9,i=>artDisc(51+i*8,53+j*10,3.5,i%2?'#5d7a45':'#6f8f4a')+artDisc(52+i*8,57+j*10,1.6,'#7a3a6a')))+rect(8,40-l*3,36,42+l*3,'#e6d6b4')+artPath(`M3 ${41-l*3}l9 -11h28l9 11Z`,'#7c3a48')+rect(19,62,14,20,'#5b3a30')+series(l,i=>artDisc(13+i*12,54,4,'#a8743f')),
+  arena:l=>artPath(`M8 78V56Q64 ${26-l*4} 120 56V78Z`,'#d8dfe0')+artLine(`M8 56Q64 ${26-l*4} 120 56`,'#c4452f',5)+series(10,i=>rect(14+i*10.4,60,6,16,i%2?'#5f93a8':'#7fb0be'))+rect(50,64,28,18,'#2d4b58')+series(l,i=>rect(20+i*38,30,2,20,'#5a5146')+rect(16+i*38,28,10,4,'#ffe6a8')),
+  lifemall:l=>rect(8,44-l*4,112,38+l*4,'#eecfd4')+rect(6,40-l*4,116,6,'#b0486a')+series(6,i=>rect(14+i*17,52-l*2,12,9,['#f0b429','#5f93a8','#d8492f','#7ab06a','#8a6ab0','#e58a4a'][i]))+artPath(`M44 ${41-l*4}L64 ${22-l*4}L84 ${41-l*4}Z`,'#f0b429')+rect(62,16-l*4,3,8,'#b0486a')+rect(46,66,36,16,'#cfe6e4'),
+  hqtower:l=>glassTower(24,22-l*8,34,60+l*8,'#6f9ab8','#2d3f58')+glassTower(66,34-l*8,38,48+l*8,'#5f86a8','#2d3f58')+rect(16,70,96,12,'#c9ced0')+rect(56,48,12,5,'#2d3f58')+rect(38,14-l*8,3,10,'#c4452f'),
   foodhall:l=>rect(8,50,112,32,'#e6d3aa')+rect(6,44,116,8,'#c4452f')+series(4,i=>rect(14+i*27,56,20,5,['#f0b429','#3f7a86','#d8492f','#4f8a4a'][i])+rect(14+i*27,63,20,17,'#ffe6a8')+rect(18+i*27,68,5,6,'#8a5a35'))+(l>1?rect(30,32,68,12,'#e6d3aa')+series(5,i=>rect(35+i*13,35,8,5,'#557b86')):'')+pixelSign('美食',64,51,'#fff2cb',8),
   pcmall:l=>rect(18,40-l*7,92,42+l*7,'#c8d0d2')+series(2+l,j=>rect(18,46-l*7+j*13,92,5,j%2?'#e0ac34':'#3a69a0')+series(8,i=>rect(22+i*11,52-l*7+j*13,7,5,'#466a78')))+rect(98,28-l*7,10,40,'#d8492f')+pixelSign('电脑城',58,38-l*7,'#264c78',9),
   condo:l=>towerArt(16,34-l*8,40,48+l*8,'#e8d4b0','#a3563a',4,5+l)+towerArt(70,26-l*8,40,56+l*8,'#ead9bc','#a3563a',4,6+l)+series(3,i=>rect(58+i*4,76,3,6,'#699450')),
@@ -9717,10 +9974,10 @@ function plotStatus(p){
   return !o?(state.level<p.level?p.level+' 级开放':SPOTS[p.spot]+' · 可建设'):plotOpen(o)?o.lv+' 级 · 月入 '+shortMoney(plotIncome(p.id)):'施工 · 剩 '+(o.until-state.day)+' 天';
 }
 for(const area of AREA_IDS) REGIONS[area].kit={
-  lots:()=>plotsOf(area),art:'plot',paved:true,
+  all:()=>plotsOf(area),used:()=>plotsOf(area).filter(p=>plotOf(p.id)).length,art:'plot',paved:true,
   sign:p=>[plotOf(p.id)?.type,plotOf(p.id)?.lv,plotOpen(plotOf(p.id))].join(),
   tone:p=>!plotOf(p.id)?'#d9c79a':plotOpen(plotOf(p.id))?'#ffd257':'#c98a4a',
-  count:()=>plotsOf(area).filter(p=>plotOf(p.id)).length+'/'+plotsOf(area).length+' 建筑',
+  count:()=>plotsOf(area).filter(p=>plotOf(p.id)).length+'/'+landsOf(area).length+' 建筑',
   tile:p=>{ const o=plotOf(p.id);return {cls:o?(plotOpen(o)?'open':'build'):state.level<p.level?'locked':'ready',name:o?VENUES[o.type].name:p.name,status:plotStatus(p),action:'plot',key:'plot'}; },
   head:g=>{
     const u=state.areas.ui[area],fest=u.fest?.until>state.day&&FESTS[area].find(f=>f[0]===u.fest.key);
@@ -9730,7 +9987,7 @@ for(const area of AREA_IDS) REGIONS[area].kit={
 };
 function kitHead(g,buttons,strip){
   return `<div class="map-title-wrap"><h2>${g.name}<span class="count-pill">${g.kit.count()}</span></h2><span class="map-sub">${g.area}</span></div>
-    <div class="map-legend">${zoomHTML()}${buttons}<button class="btn tiny" data-action="go-street" data-street="${activeStreet()}">回${STREETS[activeStreet()].name}</button></div>
+    <div class="map-legend">${zoomHTML()}${buttons}${growButton(Object.keys(REGIONS).find(r=>REGIONS[r].name===g.name))}<button class="btn tiny gold" data-action="city">回到城市地图</button></div>
     <div class="land-strip">${strip}</div>`;
 }
 const partText=parts=>parts.map(([n,v])=>n+' '+(v>0?'+':'−')+Math.abs(v)+'%').join(' · ');
@@ -9740,7 +9997,7 @@ function openParcel(id,razing=false){
   const p=PLOTS[id],o=plotOf(id);
   if(!p) return;
   const sub=REGIONS[p.region].name+' · '+SPOTS[p.spot]+' · 资金 '+money(state.cash);
-  const near=p.near.map(n=>PLOTS[n].name+(plotOf(n)?'（'+VENUES[plotOf(n).type].name+'）':'')).join('、');
+  const near=p.near.filter(n=>!lotLocked(PLOTS[n])).map(n=>PLOTS[n].name+(plotOf(n)?'（'+VENUES[plotOf(n).type].name+'）':'')).join('、');
   if(!o){
     const plans=Object.values(VENUES).filter(w=>w.area===p.region).map(w=>[w,buildPlan(id,w.id)]).sort((a,b)=>(a[0].level>state.level)-(b[0].level>state.level)||b[1].gain/b[1].cost-a[1].gain/a[1].cost);
     return openModal(panelHead(p.name+' · 盖什么',sub)+`<div class="info-banner">邻居：${near}。喜欢挨着的加收入，冤家减收入；同一种盖多了会互相抢客。</div>
@@ -9791,15 +10048,32 @@ const DOCKS=Object.fromEntries([
   ['club',[31,11,9,6],'海员俱乐部',280000,'每级，备货成本减 1.5%'],
   ['b1',[2,20,11,8],'一号泊位',850000,'每级，这条船多装六成'],
   ['b2',[16,20,11,8],'二号泊位',1500000,'每级，这条船多装六成'],
-  ['b3',[30,20,11,8],'三号泊位',2400000,'每级，这条船多装六成']
-].map(([id,rect,name,cost,note],i)=>[id,{id,region:'port',rect,name,cost,note,level:7,berth:i>5}]));
-const BERTHS=['b1','b2','b3'];
-const CARGO={cloth:['服装','👕','textilemill'],toy:['玩具','🧸',null],appliance:['家电','📺','fanworks'],can:['罐头','🥫','canfactory'],fruit:['水果','🍊',null,true],seafood:['海鲜','🦐',null,true]};
+  ['b3',[30,20,11,8],'三号泊位',2400000,'每级，这条船多装六成'],
+  // 扩建后才能修：[横向位置, 第几期]
+  ['b4',2,'四号泊位',2800000,'每级，这条船多装六成',1],
+  ['b5',16,'五号泊位',3200000,'每级，这条船多装六成',1],
+  ['b6',30,'六号泊位',3600000,'每级，这条船多装六成',1],
+  ['bond',3,'保税仓',2600000,'每级，所有货多卖 2%',2],
+  ['railyard',17,'疏港铁路',3000000,'直通开发区。每级，自家厂的货进价再减 2%，出口单分红多 3%',2],
+  ['deep',31,'深水航道',3400000,'每级，每条船多装两成。1 级开北美线',2]
+].map(([id,at,name,cost,note,step=0])=>[id,{id,region:'port',step,rect:step?[at,stepRow('port',step)+(step===1?2:3),step===1?11:9,step===1?8:6]:at,name,cost,note,level:7,berth:/^b\d$/.test(id)}]));
+const BERTHS=Object.keys(DOCKS).filter(id=>DOCKS[id].berth);
+const CARGO={cloth:['服装','👕',['textilemill','dyeing']],toy:['玩具','🧸',[]],appliance:['家电','📺',['fanworks','fridge']],can:['食品','🥫',['canfactory','flour']],fruit:['水果','🍊',[],true],seafood:['海鲜','🦐',[],true],
+  // 下面这些只有自家厂出，入股了才装得上船。
+  soda:['汽水','🥤',['soda'],false,true],cement:['建材','🧱',['cementplant'],false,true],medicine:['中成药','💊',['pharma','biotech'],false,true],motor:['车辆','🏍️',['motorbike','coach'],false,true],chip:['电子件','📟',['precision','chips','telecomworks'],false,true]};
+// 出厂价：入股便宜 5%，控股后每级扩产再便宜 1%；每级技改让卖价多 1%。
+const EXPORT_DAYS=60, EXPORT_GAIN=1.1, EXPORT_SHARE=1.5, GEAR_RATE=.1, GEAR_CUT=.3;
+// 同一种货有两家厂时，轮到出口单先到期的那家。
+function cargoFirm(cargo){ return CARGO[cargo][2].filter(id=>firmOf(id)?.owner==='me').sort((a,b)=>(firmOf(a).exp||0)-(firmOf(b).exp||0))[0]||null; }
+// 出口单给厂里加几成分红，疏港铁路修好以后更多。
+const exportRate=()=>Math.round((EXPORT_GAIN-1)*100)+dockLv('railyard')*3;
+const firmCargo=id=>Object.keys(CARGO).find(k=>CARGO[k][2].includes(id));
 const SEAWAYS={
-  hk:{name:'港岛',days:10,rate:1.075,storm:2,likes:['fruit','seafood'],need:0},
-  nanyang:{name:'南洋',days:22,rate:1.17,storm:6,likes:['appliance','cloth'],need:0},
-  japan:{name:'东瀛',days:26,rate:1.21,storm:7,likes:['seafood','can'],need:1},
-  europe:{name:'欧洲',days:48,rate:1.42,storm:11,likes:['toy','cloth'],need:2}
+  hk:{name:'港岛',days:10,rate:1.075,storm:2,likes:['fruit','seafood','soda'],need:0},
+  nanyang:{name:'南洋',days:22,rate:1.17,storm:6,likes:['appliance','cloth','cement','motor'],need:0},
+  japan:{name:'东瀛',days:26,rate:1.21,storm:7,likes:['seafood','can','medicine'],need:1},
+  europe:{name:'欧洲',days:48,rate:1.42,storm:11,likes:['toy','cloth','chip'],need:2},
+  america:{name:'北美',days:60,rate:1.56,storm:12,likes:['toy','appliance','motor'],need:3,dock:'deep'}
 };
 const SHIP_BASE=200000, INSURE=.02, PRICE_SWING=8;
 function newPort(){ return {docks:{},trips:{},auto:{},count:0,far:0,month:0,last:0,earned:0,spent:0}; }
@@ -9828,7 +10102,7 @@ function seaPrice(cargo,place,day=state.day){
 const priceTrend=(cargo,place)=>{ const d=seaPrice(cargo,place)-seaPrice(cargo,place,Math.max(0,state.day-8));return d>1?'▲':d<-1?'▼':'■'; };
 function dockPlan(id){
   const lv=dockLv(id),cost=round50(DOCKS[id].cost*(1+lv*.7));
-  return {lv,cost,reason:state.level<DOCKS[id].level?DOCKS[id].level+' 级开放':lv>=DOCK_MAX?'已满级':state.port.trips[id]?'船回来再扩':state.cash<cost?'资金不足':''};
+  return {lv,cost,reason:lotLocked(DOCKS[id])?'先扩建新港':state.level<DOCKS[id].level?DOCKS[id].level+' 级开放':lv>=DOCK_MAX?'已满级':state.port.trips[id]?'船回来再扩':state.cash<cost?'资金不足':''};
 }
 function buildDock(id){
   const p=DOCKS[id]&&dockPlan(id);
@@ -9837,18 +10111,18 @@ function buildDock(id){
   logEvent('新港',DOCKS[id].name+(p.lv?'扩建到 '+(p.lv+1)+' 级':'建成')+'，投入 '+money(p.cost)+'。');
   return true;
 }
-function cargoLock(cargo){ return CARGO[cargo][3]&&!dockLv('cold')?'要有冷库':''; }
-function wayLock(dest){ return dockLv('customs')<SEAWAYS[dest].need?'报关行 '+SEAWAYS[dest].need+' 级开通':''; }
+function cargoLock(cargo){ return CARGO[cargo][3]&&!dockLv('cold')?'要有冷库':CARGO[cargo][4]&&!cargoFirm(cargo)?'先入股'+CARGO[cargo][2].map(id=>FIRMS[id].name).join('或'):''; }
+function wayLock(dest){ return SEAWAYS[dest].dock&&!dockLv(SEAWAYS[dest].dock)?DOCKS[SEAWAYS[dest].dock].name+' 1 级开通':dockLv('customs')<SEAWAYS[dest].need?'报关行 '+SEAWAYS[dest].need+' 级开通':''; }
 function saleOf(load,cargo,dest,day){
-  const w=SEAWAYS[dest],fit=w.likes.includes(cargo)?1.35:.75,cold=CARGO[cargo][3]?dockLv('cold')*.03:0;
-  return load*(1+(w.rate-1)*fit+cold)*seaPrice(cargo,dest,day)/100;
+  const maker=cargoFirm(cargo), w=SEAWAYS[dest],fit=w.likes.includes(cargo)?1.35:.75,cold=CARGO[cargo][3]?dockLv('cold')*.03:0;
+  return load*(1+(w.rate-1)*fit+cold)*(1+(maker?firmOf(maker).tech*.01:0)+dockLv('bond')*.02)*seaPrice(cargo,dest,day)/100;
 }
 function voyage(berth,{cargo,dest,ins}){
-  const w=SEAWAYS[dest],own=CARGO[cargo][2]&&firmOf(CARGO[cargo][2])?.owner==='me';
-  const load=SHIP_BASE*(1+(dockLv(berth)-1)*.6)*(1+dockLv('yard')*.35);
-  const goods=load*seaPrice(cargo,'home')/100*(1-dockLv('club')*.015-(own?.05:0)),cost=round50(goods+(ins?load*INSURE:0));
+  const w=SEAWAYS[dest],own=cargoFirm(cargo),cut=own?.05+(controls(firmOf(own))?firmOf(own).cap*.01:0)+dockLv('railyard')*.02:0;
+  const load=SHIP_BASE*(1+(dockLv(berth)-1)*.6)*(1+dockLv('yard')*.35)*(1+dockLv('deep')*.2);
+  const goods=load*seaPrice(cargo,'home')/100*(1-dockLv('club')*.015-cut),cost=round50(goods+(ins?load*INSURE:0));
   const days=Math.max(6,Math.round(w.days*(1-dockLv('crane')*.1))),sale=Math.round(saleOf(load,cargo,dest,state.day));
-  return {load,cost,days,sale,profit:sale-cost,own,storm:Math.round(w.storm*(1-dockLv('light')*.3)*10)/10,check:Math.round(9*(1-dockLv('customs')*.3)*10)/10,
+  return {load,cost,days,sale,profit:sale-cost,own,cut,storm:Math.round(w.storm*(1-dockLv('light')*.3)*10)/10,check:Math.round(9*(1-dockLv('customs')*.3)*10)/10,
     reason:!dockLv(berth)?'先修泊位':state.port.trips[berth]?'船在海上':cargoLock(cargo)||wayLock(dest)||(state.cash<cost?'资金不足':'')};
 }
 function setSail(berth,plan){
@@ -9866,8 +10140,49 @@ function landTrip(berth){
   const z=state.port,t=z.trips[berth],sum=Math.round(saleOf(t.load,t.cargo,t.dest,state.day)),net=sum-t.paid;
   state.cash+=sum;z.month+=sum;z.earned+=sum;if(t.dest==='europe') z.far++;
   delete z.trips[berth];
+  exportDone(t);
   logEvent('新港',CARGO[t.cargo][0]+'到'+SEAWAYS[t.dest].name+'，卖了 '+money(sum)+'，'+(net<0?'亏 ':'赚 ')+money(Math.abs(net))+'。');
   toast('🚢 '+SEAWAYS[t.dest].name+'线'+(net<0?'亏 ':'赚 ')+money(Math.abs(net)),net<0?'warn':'ok');
+}
+// 自家厂的货到岸：厂里接到出口单，分红和份额都涨；远洋回程捎设备款，抵下一次扩产技改。
+function exportDone(t){
+  const id=cargoFirm(t.cargo),f=id&&firmOf(id);
+  if(!f) return;
+  f.exp=state.day+EXPORT_DAYS;f.share=Math.min(75,f.share+EXPORT_SHARE);f.ships=(f.ships||0)+1;
+  const gear=SEAWAYS[t.dest].need?round50(t.load*GEAR_RATE):0;
+  if(gear) f.gear=(f.gear||0)+gear;
+  logEvent('实业',FIRMS[id].name+'拿到'+SEAWAYS[t.dest].name+'的出口单，'+EXPORT_DAYS+' 天内分红 +'+exportRate()+'%'+(gear?'，回程捎来价值 '+money(gear)+' 的设备':'')+'。');
+}
+// 一键配船：空泊位挨个挑眼下每天赚得最多的航线，自家厂没有出口单的先排。一律投保。
+function fleetPlan(){
+  const used={},rows=[];let cash=state.cash;
+  for(const b of BERTHS){
+    if(!dockLv(b)||state.port.trips[b]) continue;
+    const best=Object.keys(CARGO).flatMap(cargo=>Object.keys(SEAWAYS).map(dest=>{
+      const plan={cargo,dest,ins:true},v=voyage(b,plan),own=v.own;
+      return {b,plan,v,score:v.profit/v.days*(own&&!used[own]&&(firmOf(own).exp||0)<state.day+v.days?1.6:1)*(used[cargo]?.8:1)};
+    })).filter(r=>!r.v.reason&&r.v.profit>0&&r.v.cost<=cash).sort((x,y)=>y.score-x.score)[0];
+    if(!best) continue;
+    rows.push(best);cash-=best.v.cost;used[best.plan.cargo]=1;if(best.v.own) used[best.v.own]=1;
+  }
+  return {rows,cost:rows.reduce((n,r)=>n+r.v.cost,0),profit:rows.reduce((n,r)=>n+r.v.profit,0)};
+}
+function sendFleet(cost){
+  const p=fleetPlan();
+  if(!p.rows.length||p.cost!==cost) return false;
+  return p.rows.every(r=>setSail(r.b,r.plan));
+}
+function openFleet(){
+  const p=fleetPlan();
+  openModal(panelHead('一键配船','空泊位各挑一条最划算的航线 · 资金 '+money(state.cash))+(p.rows.map(r=>`<div class="shelf-row"><span><b>${DOCKS[r.b].name} · ${CARGO[r.plan.cargo][1]} ${CARGO[r.plan.cargo][0]} → ${SEAWAYS[r.plan.dest].name}</b><small>${r.v.own?FIRMS[r.v.own].name+'出货，进价 −'+Math.round(r.v.cut*100)+'% · ':''}${r.v.days} 天 · 本钱 ${money(r.v.cost)} · 按今天行情赚 ${money(r.v.profit)}</small></span></div>`).join('')||`<div class="info-banner">${BERTHS.some(b=>dockLv(b))?(BERTHS.some(b=>dockLv(b)&&!state.port.trips[b])?'眼下没有赚钱又付得起的航线，过几天再看。':'船都在海上，回港再安排。'):'先去新港修一个泊位。'}</div>`)+
+    `<p class="muted">都会投保。自家厂还没有出口单的优先装。卖价按到岸那天算，可能有出入。</p><div class="modal-actions">${p.rows.length?`<button class="btn green" data-action="fleet-go" data-cost="${p.cost}">全部发船 · ${money(p.cost)}</button>`:''}<button class="btn cream" data-action="port-book">航运账</button></div>`);
+}
+// 工厂面板里的出口一栏。
+function exportHTML(id){
+  const cargo=firmCargo(id),f=firmOf(id),on=(f.exp||0)>state.day,sea=BERTHS.filter(b=>state.port.trips[b]&&cargoFirm(state.port.trips[b].cargo)===id),idle=BERTHS.find(b=>dockLv(b)&&!state.port.trips[b]);
+  const cheap=5+(controls(f)?f.cap:0)+dockLv('railyard')*2;
+  return `<div class="section-title">出口 · 临江新港</div><div class="info-banner"><b>${on?'出口单在手，分红 +'+exportRate()+'%，还剩 '+(f.exp-state.day)+' 天':sea.length?sea.length+' 船'+CARGO[cargo][0]+'在海上':'还没有出口单'}</b><br>${CARGO[cargo][1]} ${CARGO[cargo][0]}走自家船，进价 −${cheap}%${f.tech?'，卖价 +'+f.tech+'%':''}。每船到岸，60 天分红 +${exportRate()}%，份额 +${EXPORT_SHARE}。${f.ships?'已出口 '+f.ships+' 船。':''}${f.gear?'<br>远洋船捎回的设备值 '+money(f.gear)+'，抵下次扩产技改，最多抵三成。':'东瀛、欧洲、北美线回程还捎设备，抵扩产技改的钱。'}</div>
+    ${idle?`<button class="btn teal wide" data-action="export" data-dock="${idle}" data-cargo="${cargo}">装${CARGO[cargo][0]}发船 · ${DOCKS[idle].name}空着</button>`:`<button class="btn cream wide" data-action="region" data-region="port">${state.level<REGIONS.port.level?'看看临江新港（'+REGIONS.port.level+' 级开放）':BERTHS.some(b=>dockLv(b))?'去新港看船':'去新港修泊位'}</button>`}`;
 }
 function tickPort(){
   const z=state.port;
@@ -9929,6 +10244,9 @@ Object.assign(SCENERY,{
     let art=rect(x,y,w,h,'#c8bd9c');
     if(!lv) return art+rect(x+48,y+28,48,22,'#f3e6c4')+rect(x+70,y+50,4,20,'#8a6a45')+pixelSign('待建',x+72,y+44,'#8c3b2c',12)+plainTree(x+20,y+h-8,leaf,.8)+plainTree(x+w-18,y+h-8,leaf,.8);
     const body={
+      bond:()=>rect(x+12,y+38-lv*4,120,38+lv*4,'#d9d2bc')+rect(x+10,y+33-lv*4,124,6,'#2f5b78')+series(4,i=>rect(x+18+i*29,y+52,21,24,i<lv+1?'#7f8f96':'#a9a18c')+series(4,j=>rect(x+18+i*29,y+55+j*5,21,1,'#5a686e')))+pixelSign('保税仓',x+72,y+48-lv*4,'#2f5b78',9),
+      railyard:()=>series(1+lv,j=>rect(x+4,y+76-j*17,136,1.5,'#5a5146')+rect(x+4,y+80-j*17,136,1.5,'#5a5146')+series(12,i=>rect(x+7+i*11.4,y+74-j*17,3,8,'#8a6a45')))+series(lv,j=>rect(x+10+j*14,y+62-j*17,26,12,'#3f6a4a')+rect(x+14+j*14,y+65-j*17,8,4,'#cfe6e4')+series(3,i=>rect(x+39+j*14+i*24,y+63-j*17,21,11,['#c4452f','#3a69a0','#e0ac34'][(i+j)%3]))),
+      deep:()=>rect(x+6,y+26,132,50,'#2f7086')+series(8,i=>rect(x+12+(i*41)%116,y+32+(i*13)%38,11,1,'#7fc4c6'))+series(lv,i=>artPath(`M${x+22+i*42} ${y+58}h18l-3 7h-12Z`,'#c4452f')+rect(x+30+i*42,y+42,2,16,'#5a5146')+artDisc(x+31+i*42,y+41,3.5,i%2?'#4fae5a':'#e2472f')),
       yard:()=>containers(x+30,y+62,4+lv*4),
       cold:()=>series(lv,i=>rect(x+14+i*40,y+34,36,40,'#e2ebee')+rect(x+12+i*40,y+30,40,5,'#5a87a8')+rect(x+24+i*40,y+54,16,20,'#8fa9b4')+artLine(`M${x+32+i*40} ${y+39}v10m-5 -5h10`,'#5a87a8',2)),
       customs:()=>towerArt(x+34,y+42-lv*7,76,34+lv*7,'#dcd3bc','#2f5b78',7,1+lv)+rect(x+64,y+62,16,14,'#4a3a30')+rect(x+70,y+20-lv*7,2,18,'#5a5146')+rect(x+72,y+20-lv*7,14,8,'#c4452f'),
@@ -9944,12 +10262,12 @@ function dockStatus(d){
   if(!lv) return state.level<d.level?d.level+' 级开放':'可建 · '+shortMoney(d.cost);
   return !d.berth?lv+' 级':t?SEAWAYS[t.dest].name+'线 · '+(t.risk==='storm'&&!t.ins&&state.day>=(t.start+t.until)/2?'遇风浪':'剩 '+Math.max(0,t.until-state.day)+' 天'):lv+' 级 · 等发船';
 }
-REGIONS.port.kit={lots:()=>Object.values(DOCKS),art:'dock',paved:true,
+REGIONS.port.kit={all:()=>Object.values(DOCKS),used:()=>Object.keys(state.port.docks).length,art:'dock',paved:true,
   sign:d=>dockLv(d.id)+(state.port.trips[d.id]?'s':''),tone:d=>dockLv(d.id)?'#ffd257':'#d9c79a',
-  count:()=>Object.keys(state.port.docks).length+'/9 设施',
+  count:()=>Object.keys(state.port.docks).length+'/'+landsOf('port').length+' 设施',
   tile:d=>({cls:dockLv(d.id)?(state.port.trips[d.id]?'build':'open'):state.level<d.level?'locked':'ready',name:d.name,status:dockStatus(d),action:'dock',key:'dock'}),
   head:g=>{ const idle=BERTHS.find(b=>dockLv(b)&&!state.port.trips[b]),out=Object.keys(state.port.trips).length;
-    return kitHead(g,`<button class="btn tiny green" data-action="port-book">航运账</button>`,idle?`<b>${DOCKS[idle].name}空着</b><button class="btn tiny gold" data-action="dock" data-dock="${idle}">安排发船</button>`:`<b>${out?out+' 条船在海上':'先修一号泊位'}</b><span>${g.intro}</span>`); }};
+    return kitHead(g,`<button class="btn tiny green" data-action="port-book">航运账</button>`,idle?`<b>${DOCKS[idle].name}空着</b><button class="btn tiny gold" data-action="fleet">一键配船</button>`:`<b>${out?out+' 条船在海上':'先修一号泊位'}</b><span>${g.intro}</span>`); }};
 let sailDraft={cargo:'cloth',dest:'hk',ins:true};
 function openDock(id,change){
   const d=DOCKS[id];
@@ -9964,11 +10282,12 @@ function openDock(id,change){
   if(cargoLock(sailDraft.cargo)) sailDraft.cargo='cloth';
   if(wayLock(sailDraft.dest)) sailDraft.dest='hk';
   const s=sailDraft,v=voyage(id,s),pick=(key,value,on,name,note,lock)=>`<button class="land-pick ${on?'on':''}" aria-pressed="${on}" data-action="sail-draft" data-dock="${id}" data-key="${key}" data-value="${value}" ${lock?'disabled':''}><b>${name}</b><small>${lock||note}</small></button>`;
-  openModal(head+`<div class="section-title">装什么货 · 本地进价，100 为平常</div><div class="land-picks">${Object.entries(CARGO).map(([k,c])=>pick('cargo',k,s.cargo===k,c[1]+' '+c[0],'进价 '+Math.round(seaPrice(k,'home'))+' '+priceTrend(k,'home')+(c[2]&&firmOf(c[2])?.owner==='me'?'，自家厂 −5%':''),cargoLock(k))).join('')}</div>
+  openModal(head+`<div class="section-title">装什么货 · 本地进价，100 为平常</div><div class="land-picks">${Object.entries(CARGO).map(([k,c])=>pick('cargo',k,s.cargo===k,c[1]+' '+c[0],'进价 '+Math.round(seaPrice(k,'home'))+' '+priceTrend(k,'home')+(cargoFirm(k)?'，自家厂 −'+Math.round(voyage(id,{...s,cargo:k}).cut*100)+'%':''),cargoLock(k))).join('')}</div>
     <div class="section-title">去哪里 · 当地卖价</div><div class="land-picks two">${Object.entries(SEAWAYS).map(([k,w])=>pick('dest',k,s.dest===k,w.name+' · '+voyage(id,{...s,dest:k}).days+' 天','卖价 '+Math.round(seaPrice(s.cargo,k))+' '+priceTrend(s.cargo,k)+'，爱买'+w.likes.map(x=>CARGO[x][0]).join('、'),wayLock(k))).join('')}</div>
     <div class="section-title">保险</div><div class="land-picks two">${pick('ins',1,s.ins,'投保','多付货值 2%，遇风浪不亏货')}${pick('ins',0,!s.ins,'不投保','遇风浪由你拿主意')}</div>
     <div class="sum-grid"><div class="sum-cell"><span>本钱</span><b>${money(v.cost)}</b></div><div class="sum-cell"><span>按今天行情赚</span><b class="${v.profit<0?'neg':'pos'}">${signed(v.profit)}</b></div>
       <div class="sum-cell"><span>平均每月</span><b>${signed(Math.round(v.profit/v.days*30))}</b></div><div class="sum-cell"><span>风浪 / 查验</span><b>${v.storm}% / ${v.check}%</b></div></div>
+    ${v.own?`<div class="info-banner">🏭 ${FIRMS[v.own].name}出货：到岸后 60 天分红 +${exportRate()}%，份额 +${EXPORT_SHARE}${SEAWAYS[s.dest].need?'，捎回 '+money(round50(v.load*GEAR_RATE))+' 的设备':''}。</div>`:''}
     <p class="muted">卖价按到岸那天算，可能比今天高，也可能更低。</p>
     <div class="modal-actions"><button class="btn green" data-action="sail" data-dock="${id}" data-cost="${v.cost}" ${v.reason?'disabled':''}>${v.reason||'发船 · '+money(v.cost)}</button><button class="btn teal" data-action="sail" data-dock="${id}" data-cost="${v.cost}" data-auto="1" ${v.reason?'disabled':''}>发船并设为定期</button>${grow}</div>${stop}`);
 }
@@ -9978,7 +10297,7 @@ function openPortBook(){
     <div class="sum-cell"><span>本月净进账</span><b>${signed(Math.round(z.month))}</b></div><div class="sum-cell"><span>上月净进账</span><b>${signed(z.last)}</b></div></div>
     <div class="section-title">泊位</div>${BERTHS.map(b=>`<button class="store-line" data-action="dock" data-dock="${b}"><b>${DOCKS[b].name}</b><span>${dockStatus(DOCKS[b])}${z.auto[b]?' · 定期':''} ›</span></button>`).join('')}
     <div class="section-title">行情 · 100 为平常</div><div class="table-scroll"><table class="month-table"><thead><tr><th>货</th><th>本地进价</th>${Object.values(SEAWAYS).map(w=>`<th>${w.name}</th>`).join('')}</tr></thead><tbody>${Object.entries(CARGO).map(([k,c])=>`<tr><td>${c[0]}</td>${['home',...Object.keys(SEAWAYS)].map(p=>`<td>${Math.round(seaPrice(k,p))} ${priceTrend(k,p)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
-    <div class="modal-actions"><button class="btn cream" data-action="region" data-region="port">去临江新港</button><button class="btn cream" data-action="holdings">投资总览</button></div>`);
+    <div class="modal-actions"><button class="btn green" data-action="fleet">一键配船</button><button class="btn cream" data-action="region" data-region="port">去临江新港</button><button class="btn cream" data-action="holdings">投资总览</button></div>`);
 }
 
 </script>
@@ -10154,6 +10473,115 @@ function transitLink(){
 <script>
 'use strict';
 
+/* 参股公共建筑：车站、医院、剧院这类地标产权归市里，只拿出最多 49% 的收益权招股。
+   分红跟着这栋楼的真实客流走，设施升级、街坊共建都会抬高它。只进现金，不算店铺利润。 */
+const STAKE_MAX=49, STAKE_STEPS=[10,25,49], STAKE_VALUE=450, STAKE_RATE=.055, STAKE_SELL=.95, STAKE_BACK=1.1;
+const PUBLIC_OWNED=new Set(['rail','bus','ferry','market','terminal','bridge','clinic','hospital','post','telecom','depot','exhibition','conference','college','campus','museum','theater','cinema','stadium','sportpark','venue','logistics']);
+function newShares(){ return {lots:{},earned:0,spent:0,last:0}; }
+const shareKey=(id,slot)=>id+':'+slot;
+function readShares(raw,s){
+  const out=newShares();
+  if(!raw||typeof raw!=='object') return out;
+  for(const k of ['earned','spent','last']) out[k]=Math.max(0,numberOr(raw[k]));
+  for(const [key,o] of Object.entries(raw.lots||{})){
+    const [id,slot]=key.split(':');
+    if(!o||!PUBLIC_OWNED.has(o.building)||!s.streets[id]||!Object.hasOwn(streetLayout(id,s.streets[id]).slots,slot)) continue;
+    out.lots[key]={building:o.building,pct:bounded(o.pct,1,STAKE_MAX),paid:Math.max(0,numberOr(o.paid)),earned:Math.max(0,numberOr(o.earned))};
+  }
+  return out;
+}
+const shareOf=(id,slot)=>state.shares.lots[shareKey(id,slot)];
+const heldPct=(id,slot)=>{ const o=shareOf(id,slot);return o?.building===slotBuilding(id,slot)?o.pct:0; };
+// 整栋楼的估值与月收益，1% 就是百分之一。
+function publicValue(id,slot){ const b=BUILDINGS[slotBuilding(id,slot)];return Math.round(b.traffic*b.consume*STREETS[id].rent*STAKE_VALUE*(houseIndex()/100)**.4); }
+function publicYield(id,slot){
+  const b=BUILDINGS[slotBuilding(id,slot)];let sum=0;
+  for(let i=0;i<10;i++) sum+=dailyTraffic(id,slot,Math.max(0,state.day-i*3));
+  return sum/10*b.consume*STREETS[id].rent*STAKE_VALUE*STAKE_RATE*(houseIndex()/100)**.4;
+}
+function sharePlan(id,slot,pct){
+  const st=state.streets[id],key=st&&slotBuilding(id,slot);
+  if(!PUBLIC_OWNED.has(key)||!Number.isInteger(pct)||pct<1||pct>STAKE_MAX) return null;
+  const now=heldPct(id,slot),add=pct-now,cost=round50(publicValue(id,slot)*Math.max(0,add)/100);
+  return {now,add,cost,gain:Math.round(publicYield(id,slot)*add/100),reason:add<=0?'已持有 '+now+'%':state.level<Math.max(3,STREETS[id].level)?Math.max(3,STREETS[id].level)+' 级开放':state.cash<cost?'资金不足':''};
+}
+function buyShare(id,slot,pct){
+  redeemShares();
+  const p=sharePlan(id,slot,pct);
+  if(!p||p.reason) return false;
+  const lots=state.shares.lots,key=shareKey(id,slot),building=slotBuilding(id,slot);
+  const o=lots[key]||={building,pct:0,paid:0,earned:0};
+  state.cash-=p.cost;state.shares.spent+=p.cost;o.paid+=p.cost;o.pct=pct;
+  logEvent('参股',STREETS[id].name+'「'+buildingName(id,slot)+'」持股 '+pct+'%，投入 '+money(p.cost)+'。产权归市里。');
+  return true;
+}
+function shareWorth(id,slot){ return round50(publicValue(id,slot)*heldPct(id,slot)/100*STAKE_SELL); }
+function sellShare(id,slot){
+  if(!heldPct(id,slot)) return false;
+  const sum=shareWorth(id,slot);
+  state.cash+=sum;state.shares.earned+=sum;delete state.shares.lots[shareKey(id,slot)];
+  logEvent('参股','退回'+STREETS[id].name+'「'+buildingName(id,slot)+'」的股份，收回 '+money(sum)+'。');
+  return true;
+}
+// 地标改建成别的，市里按投入加一成赎回。
+function redeemShares(){
+  for(const [key,o] of Object.entries(state.shares.lots)){
+    const [id,slot]=key.split(':');
+    if(slotBuilding(id,slot)===o.building) continue;
+    const back=round50(o.paid*STAKE_BACK);
+    state.cash+=back;state.shares.earned+=back;delete state.shares.lots[key];
+    logEvent('参股',STREETS[id].name+BUILDINGS[o.building].name+'改建，市里按投入加一成赎回股份，到账 '+money(back)+'。');
+  }
+}
+const shareIncome=()=>Object.entries(state.shares.lots).reduce((n,[key])=>{ const [id,slot]=key.split(':');return n+Math.round(publicYield(id,slot)*heldPct(id,slot)/100); },0);
+function shareMonth(){
+  redeemShares();
+  let sum=0;
+  for(const [key,o] of Object.entries(state.shares.lots)){
+    const [id,slot]=key.split(':'),got=Math.round(publicYield(id,slot)*o.pct/100);
+    o.earned+=got;sum+=got;
+  }
+  state.cash+=sum;state.shares.earned+=sum;state.shares.last=sum;
+  if(sum) logEvent('参股','公共建筑本月分红 '+money(sum)+'。');
+  return sum;
+}
+const shareSpots=scope=>(scope==='city'?Object.keys(state.streets):[activeStreet()]).flatMap(id=>Object.keys(streetLayout(id).slots).filter(slot=>PUBLIC_OWNED.has(slotBuilding(id,slot))).map(slot=>({id,slot})));
+// 一键参股到 49%：最多动用一半现金，先买回本快的。
+function shareBatch(scope){
+  let left=state.cash/2;const rows=[];
+  const list=shareSpots(scope).map(r=>({...r,p:sharePlan(r.id,r.slot,STAKE_MAX)})).filter(r=>r.p.add>0&&(!r.p.reason||r.p.reason==='资金不足')).sort((a,b)=>b.p.gain/b.p.cost-a.p.gain/a.p.cost);
+  for(const r of list) if(r.p.cost<=left){ rows.push(r);left-=r.p.cost; }
+  return {rows,cost:rows.reduce((n,r)=>n+r.p.cost,0),gain:rows.reduce((n,r)=>n+r.p.gain,0)};
+}
+function buyShareBatch(scope,cost){
+  redeemShares();
+  const p=shareBatch(scope);
+  return !!p.rows.length&&p.cost===cost&&p.rows.every(r=>buyShare(r.id,r.slot,STAKE_MAX));
+}
+// 固定建筑面板里的一栏。
+function shareHTML(id,slot){
+  if(!PUBLIC_OWNED.has(slotBuilding(id,slot))) return '';
+  const now=heldPct(id,slot),o=shareOf(id,slot);
+  return `<div class="section-title">参股 · 产权归市里，最多 ${STAKE_MAX}%</div>
+    <p class="muted">${now?`持股 ${now}%，每月分红约 ${money(Math.round(publicYield(id,slot)*now/100))}，已分红 ${money(o.earned)}。`:'整栋估值 '+money(publicValue(id,slot))+'。'}客流越旺分红越多，设施升级和共建也会抬高分红。${siteMoving(id,slot)?'以后改建，市里按投入加一成赎回。':''}</p>
+    <div class="land-picks">${STAKE_STEPS.map(n=>{ const p=sharePlan(id,slot,n);return `<button class="land-pick ${now>=n?'on':''}" data-action="share-buy" data-street="${id}" data-slot="${slot}" data-value="${n}" data-cost="${p.cost}" ${p.reason?'disabled':''}><b>${now&&now<n?'加到':'持股'} ${n}%</b><small>${p.reason||money(p.cost)+'<br>每月约 +'+money(p.gain)}</small></button>`; }).join('')}</div>
+    <div class="modal-actions">${now?`<button class="btn cream" data-action="share-sell" data-street="${id}" data-slot="${slot}">退股收回 ${money(shareWorth(id,slot))}</button>`:''}<button class="btn cream" data-action="shares">公共建筑参股 ›</button></div>`;
+}
+let shareScope='city';
+function openShares(scope=shareScope){
+  shareScope=scope;
+  const z=state.shares,p=shareBatch(scope),list=shareSpots(scope).sort((a,b)=>heldPct(b.id,b.slot)-heldPct(a.id,a.slot));
+  openModal(panelHead('公共建筑参股','资金 '+money(state.cash))+`<div class="info-banner">车站、医院、剧院的产权归市里，你最多持股 ${STAKE_MAX}%，按月分红。改建时按投入加一成赎回。</div>
+    <div class="sum-grid"><div class="sum-cell"><span>累计投入</span><b>${money(z.spent)}</b></div><div class="sum-cell"><span>累计收回</span><b>${money(z.earned)}</b></div><div class="sum-cell"><span>本月底预计分红</span><b>${money(shareIncome())}</b></div><div class="sum-cell"><span>已参股</span><b>${Object.keys(z.lots).length} 处</b></div></div>
+    <div class="land-picks two">${[['street',STREETS[activeStreet()].name],['city','全城']].map(([k,n])=>`<button class="land-pick ${scope===k?'on':''}" aria-pressed="${scope===k}" data-action="shares" data-scope="${k}"><b>${n}</b></button>`).join('')}</div>
+    <button class="btn green wide" data-action="share-batch" data-scope="${scope}" data-cost="${p.cost}" ${p.rows.length?'':'disabled'}>${p.rows.length?`一键参股 ${p.rows.length} 处到 ${STAKE_MAX}% · ${money(p.cost)} · 每月约 +${money(p.gain)}`:'没有买得起的股份（最多动用一半资金）'}</button>
+    <div class="section-title">可以参股的建筑</div>${list.map(({id,slot})=>{ const now=heldPct(id,slot);return `<button class="store-line" data-action="share-open" data-street="${id}" data-slot="${slot}"><b>${STREETS[id].name} · ${buildingName(id,slot)}</b><span>${now?'持股 '+now+'% · 月分红 '+shortMoney(Math.round(publicYield(id,slot)*now/100)):'每 1% '+money(round50(publicValue(id,slot)/100))} ›</span></button>`; }).join('')||'<p class="muted">这条街眼下没有招股的公共建筑，看看别的街。</p>'}`);
+}
+
+</script>
+<script>
+'use strict';
+
 /* 投资总览：六片新区一张表，外加十四面锦旗。 */
 REGION_IDS.splice(0,REGION_IDS.length,...Object.keys(REGIONS).sort((a,b)=>REGIONS[a].level-REGIONS[b].level));
 const doneLands=()=>Object.values(state.land.lots).filter(l=>l.stage!=='build').length;
@@ -10175,7 +10603,7 @@ const HONORS={
   million:['月进百万','投资单月进账 100 万',500000,1000000,()=>investLast()],
   crown:['城南首富','投资单月进账 800 万',3000000,8000000,()=>investLast()]
 };
-const investLast=()=>state.land.last+state.firms.last+AREA_IDS.reduce((n,a)=>n+state.areas.ui[a].last,0)+state.port.last+state.transit.last;
+const investLast=()=>state.land.last+state.firms.last+AREA_IDS.reduce((n,a)=>n+state.areas.ui[a].last,0)+state.port.last+state.transit.last+state.shares.last;
 function readHonors(raw){ return Object.fromEntries(Object.keys(HONORS).filter(k=>raw?.[k]===true).map(k=>[k,true])); }
 function checkHonors(){
   for(const [k,[name,,prize,goal,now]] of Object.entries(HONORS)){
@@ -10186,7 +10614,7 @@ function checkHonors(){
   }
 }
 function investMonth(){
-  landMonth();firmMonth();areaMonth();portMonth();transitMonth();
+  landMonth();firmMonth();areaMonth();portMonth();transitMonth();shareMonth();
   const sum=investLast();
   if(sum) toast('🏙️ 投资进账 '+(sum<0?'−':'')+money(Math.abs(sum)),sum<0?'warn':'ok');
   checkHonors();
@@ -10200,11 +10628,12 @@ function holdingRows(){
   }).join('');
 }
 function openHoldings(){
-  const spent=state.land.spent+state.firms.spent+state.port.spent+state.transit.spent+AREA_IDS.reduce((n,a)=>n+state.areas.ui[a].spent,0),earned=state.land.earned+state.firms.earned+state.port.earned+state.transit.earned+AREA_IDS.reduce((n,a)=>n+state.areas.ui[a].earned,0);
+  const spent=state.land.spent+state.firms.spent+state.port.spent+state.transit.spent+state.shares.spent+(state.regionSpent||0)+AREA_IDS.reduce((n,a)=>n+state.areas.ui[a].spent,0),earned=state.land.earned+state.firms.earned+state.port.earned+state.transit.earned+state.shares.earned+AREA_IDS.reduce((n,a)=>n+state.areas.ui[a].earned,0);
   const got=Object.keys(state.honors).length;
   openModal(panelHead('投资总览','资金 '+money(state.cash))+`<div class="sum-grid"><div class="sum-cell"><span>累计投入</span><b>${money(spent)}</b></div><div class="sum-cell"><span>累计进账</span><b>${money(earned)}</b></div>
       <div class="sum-cell"><span>上月投资进账</span><b>${signed(investLast())}</b></div><div class="sum-cell"><span>锦旗</span><b>${got} / ${Object.keys(HONORS).length}</b></div></div>
     <div class="section-title">六片新区</div>${holdingRows()}
+    <div class="section-title">公共建筑</div><button class="store-line" data-action="shares"><b>参股车站、医院、剧院</b><span>${Object.keys(state.shares.lots).length?Object.keys(state.shares.lots).length+' 处 · 上月分红 '+shortMoney(state.shares.last):'最多 49%，按月分红'} ›</span></button>
     <div class="section-title">账本</div><div class="modal-actions"><button class="btn cream" data-action="land-book">房产账</button><button class="btn cream" data-action="firm-book">实业账</button><button class="btn cream" data-action="area-book" data-area="lake">南湖经营</button><button class="btn cream" data-action="area-book" data-area="cbd">新城经营</button><button class="btn cream" data-action="port-book">航运账</button><button class="btn cream" data-action="transit">交通规划</button></div>
     <div class="section-title">锦旗 · 达成后月底自动发奖</div>${Object.entries(HONORS).map(([k,[name,todo,prize,goal,now]])=>`<div class="shelf-row"><span><b>${state.honors[k]?'🎖️ ':''}${name}</b><small>${todo} · ${state.honors[k]?'已得奖金 ':'奖金 '}${money(prize)}</small></span><small>${state.honors[k]?'✓':shortMoneyless(Math.min(goal,Math.max(0,now())))+' / '+shortMoneyless(goal)}</small></div>`).join('')}
     <p class="muted">投资收支只进现金，不算进店铺利润和升级进度。</p>`);
@@ -11870,9 +12299,10 @@ function startSandbox(mode,intro=false){
   return true;
 }
 function sandboxOpenAll(){
+  for(const r of REGION_IDS) state.regions[r]=2;
   for(const id of STREET_IDS){
     state.streets[id]??={...newStreet(),openedDay:state.day};
-    state.streets[id].expanded=true;state.streets[id].belt=true;state.streets[id].third=true;
+    state.streets[id].expanded=true;state.streets[id].belt=true;state.streets[id].third=true;state.streets[id].south=3;
     if(VILLAGES[id]) state.streets[id].village={stage:'done',plan:0,paid:0,day:state.day};
   }
 }
@@ -11973,7 +12403,7 @@ function openSandbox(){
   if(!sandboxOn())return;
   const id=activeStreet(),n=streetShops(id).length,all=state.shops.length;
   const controls=[
-    ['cash','增加 ¥100 万'],['level','老板升到最高级'],['roads','开七街、三期和旧村'],['era','跳到下个年代（地铁/高铁）'],
+    ['cash','增加 ¥100 万'],['level','老板升到最高级'],['roads','开七街、六期和旧村'],['era','跳到下个年代（地铁/高铁）'],
     ['fill','本街空铺补齐'],['rivals','本街空铺布置同业'],['max-street','本街店铺设施拉满'],
     ['max-all','全城现有店铺设施拉满'],['stress','全城满铺满级压测'],
     ['incident','演练本街突发事件'],['site','推进本街地标改建'],['shady','演练本街世道事件'],['night','演练本街夜场事件'],['snapshot','设临时检查点'],['restore','恢复检查点']
@@ -12096,7 +12526,7 @@ function renderNow(){
     mountApp();
   }
   const stage=document.querySelector('.map-stage');
-  const region=activeRegion(),st=region?{...REGIONS[region],id:region}:streetLayout();
+  const region=activeRegion(),st=region?{...regionPlan(region),id:region}:streetLayout();
   stage.style.setProperty('--cols',st.cols);
   stage.style.setProperty('--rows',st.rows);
   stage.dataset.street=st.id;
@@ -12202,7 +12632,7 @@ function moveToRegion(r){
   if(document.querySelector('.map-scroll').getBoundingClientRect().top<0) document.getElementById('mainCol').scrollIntoView({block:'start'});
 }
 function centerLand(id){
-  const g=REGIONS[activeRegion()],l=g&&landsOf(activeRegion()).find(l=>l.id===id);
+  const g=activeRegion()&&regionPlan(activeRegion()),l=g&&landsOf(activeRegion()).find(l=>l.id===id);
   if(l) centerMap((l.rect[0]-1+l.rect[2]/2)/g.cols,(l.rect[1]-1+l.rect[3]/2)/g.rows);
 }
 function syncViewport(){
@@ -12293,8 +12723,11 @@ function bindEdgeSwipe(pane){
 const ZOOMS={'-2':'far','-1':'mid','0':'','1':'zoom'};
 function fitMap(st){
   const stage=document.querySelector('.map-stage'),pane=stage.parentElement;
+  // 缩到全图时，地图框跟着街区收拢，不在下面留一大片空地。
+  pane.style.height='';
   stage.style.setProperty('--fit',Math.max(5,Math.min(pane.clientWidth/st.cols,pane.clientHeight/st.rows)).toFixed(2)+'px');
   for(const [k,c] of Object.entries(ZOOMS)) if(c) stage.classList.toggle(c,Number(k)===Number(state.ui.zoom||0));
+  if(Number(state.ui.zoom)===-2&&pane.clientHeight-stage.offsetHeight>8) pane.style.height=stage.offsetHeight+pane.offsetHeight-pane.clientHeight+'px';
 }
 // 缩到看全整条街以后再缩，就退到全城图。
 function setZoom(z){
@@ -12432,6 +12865,20 @@ function handleCityAction(action,d){
     case 'area-fest': afterAction(()=>holdFest(d.area,d.key),()=>openArea(d.area)); break;
     case 'area-boost': afterAction(()=>boostPlan(d.area).cost===Number(d.cost)&&boostArea(d.area),()=>openArea(d.area)); break;
     case 'dock': openDock(d.dock); break;
+    case 'export': openDock(d.dock,{cargo:d.cargo}); break;
+    case 'fleet': openFleet(); break;
+    case 'region-grow': openRegionGrow(d.region); break;
+    case 'do-region-grow': {
+      const p=regionGrowPlan(d.region);
+      afterAction(()=>p?.cost===Number(d.cost)&&growRegion(d.region),()=>{playCue('coin');moveToRegion(d.region);centerLand(p.lots[0].id);toast(REGIONS[d.region].name+STEP_NAMES[p.step]+'通路，南边多了一排地','ok');});
+      break;
+    }
+    case 'shares': openShares(d.scope); break;
+    case 'share-open': selectStreet(d.street);openBuildingInfo(slotBuilding(d.street,d.slot),d.slot); break;
+    case 'share-buy': afterAction(()=>sharePlan(d.street,d.slot,Number(d.value))?.cost===Number(d.cost)&&buyShare(d.street,d.slot,Number(d.value)),()=>{playCue('coin');openBuildingInfo(slotBuilding(d.street,d.slot),d.slot);}); break;
+    case 'share-sell': afterAction(()=>sellShare(d.street,d.slot),()=>openBuildingInfo(slotBuilding(d.street,d.slot),d.slot)); break;
+    case 'share-batch': afterAction(()=>buyShareBatch(d.scope,Number(d.cost)),()=>{playCue('coin');openShares();}); break;
+    case 'fleet-go': afterAction(()=>sendFleet(Number(d.cost)),()=>{closeModal();playCue('coin');toast('🚢 船都开出去了','ok');}); break;
     case 'dock-up': afterAction(()=>buildDock(d.dock),()=>openDock(d.dock)); break;
     case 'sail-draft': openDock(d.dock,{[d.key]:d.key==='ins'?d.value==='1':d.value}); break;
     case 'sail': afterAction(()=>voyage(d.dock,sailDraft).cost===Number(d.cost)&&setSail(d.dock,sailDraft)&&(!d.auto||setAuto(d.dock,sailDraft)),()=>{closeModal();toast('🚢 开往'+SEAWAYS[sailDraft.dest].name,'ok');}); break;
@@ -12448,6 +12895,12 @@ function handleCityAction(action,d){
     case 'focus-expansion': focusExpansion(d.street);break;
     case 'focus-belt': focusExpansion(d.street,2);break;
     case 'focus-third': focusExpansion(d.street,3);break;
+    case 'focus-south': focusExpansion(d.street,Math.min(6,Math.max(4,Number(d.step))));break;
+    case 'do-south': {
+      const step=nextPhase(d.street);
+      afterAction(()=>buildSouth(d.street),()=>{playCue('coin');focusExpansion(d.street,step);toast(PHASE_NAMES[step]+'建成，南边多了一整排街坊','ok');});
+      break;
+    }
     case 'do-third':
       afterAction(()=>buildThird(d.street),()=>{playCue('coin');focusExpansion(d.street,3);toast('三期建成，新街坊开放了','ok');});
       break;
@@ -12758,7 +13211,7 @@ window.__xlb = {
   setPaused: function(p){ state.paused = !!p; render(); }
 };
 
-window.addEventListener('resize',()=>{ if(state&&document.querySelector('.map-stage')){ const r=activeRegion();fitMap(r?REGIONS[r]:streetLayout());syncViewport(); } });
+window.addEventListener('resize',()=>{ if(state&&document.querySelector('.map-stage')){ const r=activeRegion();fitMap(r?regionPlan(r):streetLayout());syncViewport(); } });
 
 </script>
 </body>

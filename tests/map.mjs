@@ -4,19 +4,23 @@ import {test} from './harness.mjs';
 test(function cityPlanning(){
   const sides=[[1,0],[-1,0],[0,1],[0,-1]];
   const signatures=new Set();
+  const over=['rail','river','canal','green'];
   for(const id of STREET_IDS){
-    const plan=STREET_PLANS[id],cell=new Map();
+    const plan=STREET_PLANS[id],cell=new Map(),bridges=new Set();
+    // 往南的纵街可以跨过老街南边的河、铁路和绿带。
+    for(const [x,y,w,h,n] of plan.roads) if(n) for(let j=y;j<Math.min(y+h,plan.heights[0]+1);j++) for(let i=x;i<x+w;i++) bridges.add(i+','+j);
     const put=(kind,x,y,w,h)=>{
       for(let j=y;j<y+h;j++) for(let i=x;i<x+w;i++){
         const at=i+','+j;
         assert(i>0 && j>0 && i<=plan.cols && j<=plan.rows,id+kind+' 出界');
+        if(over.includes(kind)&&bridges.has(at)) continue;
         assert(!cell.has(at) || (kind==='road' && cell.get(at)==='road'),id+' '+at+' 重叠：'+kind+'/'+cell.get(at));
         cell.set(at,kind);
       }
     };
     for(const road of plan.roads) put('road',...road);
     for(const [kind,...area] of plan.scenery){ assert(SCENERY[kind],kind);put(kind,...area); }
-    const final=STREET_LAYOUTS[id][4];
+    const final=STREET_LAYOUTS[id][10];
     for(const [key,rect] of Object.entries(final.blocks)) put(key,...rect);
     for(const slot of Object.keys(plan.blocks)){
       const [x,y,w,h]=blockBounds(plan,slot);
@@ -46,14 +50,14 @@ test(function cityPlanning(){
       assert(x>=1 && x+1<=plan.cols && y>=1 && y<=plan.rows);
     }
     signatures.add(JSON.stringify(plan.roads));
-    for(const [phase,waiting] of [[0,7],[1,5],[2,3],[3,3],[4,0],[5,0]]){
+    for(const [phase,waiting] of [[0,7],[1,5],[2,3],[3,3],[4,3],[5,3],[6,3],[9,3],[10,0],[11,0]]){
       assert.equal(STREET_LAYOUTS[id][phase].waiting.length,waiting);
       const art=groundArt(id,phase,8,slot=>final.slots[slot]);
       assert(!/NaN|undefined/.test(art),id+' 底图坐标异常');
     }
   }
   assert.equal(signatures.size,STREET_IDS.length,'每条街的路网各不相同');
-  console.log('PASS 七街总平面：无空洞重叠、路网连通、387 间铺面间间临街、出口互通');
+  console.log('PASS 七街总平面：无空洞重叠、路网连通、722 间铺面间间临街、出口互通');
 });
 
 test(function streetLife(){
@@ -63,6 +67,7 @@ test(function streetLife(){
     selectStreet(id);
     const quiet=busyRoads(id).length;
     state.streets[id].expanded=true;state.streets[id].belt=true;
+    Object.assign(state.streets[id],{third:true,south:3});
     assert(busyRoads(id).length>=quiet);
     const html=walkersHTML();
     assert(!/NaN|undefined/.test(html));

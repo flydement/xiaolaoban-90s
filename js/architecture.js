@@ -377,6 +377,49 @@ function annexScene(id,f){
       art+=rect(6,8,34,38,'#9cc4d2')+rect(80,4,34,42,'#9cc4d2')+series(7,i=>rect(6,11+i*5,34,1,light)+rect(80,8+i*5,34,1,light))+series(3,i=>rect(14+i*9,8,1,38,trim)+rect(88+i*9,4,1,42,trim))+
         rect(38,20,44,26,wall)+rect(38,24,44,6,'#6f9fb3')+rect(36,16,48,5,trim)+rect(42,32,36,8,blue)+pixelSign('软 件 园',60,39,light,7)+rect(50,41,20,5,ink)+series(4,i=>rect(9+i*8,17+i%3*10,4,3,amber)+rect(84+i*7,13+i%3*10,4,3,amber));
       break;
+    case 'nightmarket':
+      art=rect(0,6,120,40,'#2c2f45')+series(3,r=>artLine(`M4 ${8+r*3}Q30 ${15+r*3} 60 ${8+r*3}T116 ${8+r*3}`,'#6d5a4a',.7))+series(12,i=>artDisc(9+i*9.4,13+i%3*3,2.4,i%2?ruby:amber))+
+        rect(36,16,48,9,ruby)+pixelSign('夜 市 街',60,23,'#ffe9a8',8)+
+        series(6,i=>rect(5+i*19,28,16,4,[ruby,amber,blue][i%3])+rect(6+i*19,32,14,10,'#6d4630')+rect(7+i*19,33,12,4,'#ffd27a')+rect(9+i*19,37,3,3,light)+rect(14+i*19,37,3,3,'#d9702f')+rect(6+i*19,42,1,4,ink)+rect(19+i*19,42,1,4,ink));
+      break;
+    case 'conference':
+      art+=artPath('M2 26Q30 -6 60 10Q92 -8 118 24v6H2Z',light)+artPath('M8 25Q32 0 60 14Q90 -2 112 24Z','#7fb0c4')+series(9,i=>artLine(`M${14+i*11.5} 26L${20+i*10} 10`,light,.8))+
+        rect(4,28,112,18,'#cfe0e2')+series(14,i=>rect(7+i*8,31,6,15,i%3?blue:'#8fc2cf'))+rect(34,27,52,8,trim)+pixelSign('会 展 中 心',60,34,light,7)+series(3,i=>rect(10+i*7,16,1,14,ink)+rect(11+i*7,16,5,4,[ruby,amber,blue][i]));
+      break;
+    case 'funfair':
+      art=rect(0,34,120,12,'#c9d39a')+`<circle cx="36" cy="20" r="21" fill="none" stroke="${ruby}" stroke-width="2"/><circle cx="36" cy="20" r="16" fill="none" stroke="${light}"/>`+
+        series(8,i=>{const a=i*Math.PI/4,x=36+21*Math.cos(a),y=20+21*Math.sin(a);return artLine(`M36 20L${x.toFixed(1)} ${y.toFixed(1)}`,light,.8)+rect(+(x-3).toFixed(1),+(y-1).toFixed(1),6,5,[ruby,amber,blue,'#5b9a5e'][i%4]);})+
+        artLine('M36 20L26 46M36 20L46 46',ink,2)+artPath('M70 26L88 8l18 18Z',ruby)+artPath('M79 17l9 -9 9 9v9h-6l-3 -9 -3 9h-6Z',light)+rect(72,26,32,3,amber)+series(4,i=>rect(74+i*9,29,1.5,15,ink)+rect(72+i*9,34,6,4,[blue,ruby,light,amber][i]))+rect(70,43,36,3,trim)+
+        rect(48,38,28,8,blue)+pixelSign('游 乐 园',62,45,light,6);
+      return art;
+    case 'bookcity':
+      art+=rect(10,10,100,36,wall)+series(4,i=>rect(6+i*3,8-i*3,108-i*6,3,i%2?light:trim))+series(3,r=>rect(14,14+r*9,92,7,'#5b3f2c')+series(22,k=>rect(15+k*4.1,15+r*9+(k*7+r)%3,3,6-(k*7+r)%3,[ruby,blue,amber,'#5b8a5e',light][(k*3+r)%5])))+
+        rect(36,20,48,10,ink)+pixelSign('图 书 城',60,28,amber,8)+rect(50,36,20,10,'#8fc2cf')+rect(59,36,2,10,light);
+      break;
+    case 'autocity':
+      art+=rect(5,12,110,34,wall)+rect(3,8,114,6,trim)+rect(34,2,52,10,blue)+pixelSign('汽 车 城',60,10,light,8)+rect(9,18,102,22,'#a9d0d8')+series(6,i=>rect(9+i*20,18,1.5,22,light))+
+        series(3,i=>artPath(`M${13+i*34} 38v-6l5 -6h12l6 6v6Z`,[ruby,light,'#2f5f7a'][i])+rect(19+i*34,28,10,4,ink)+wheelArt(18+i*34,39,2.6)+wheelArt(31+i*34,39,2.6))+rect(5,42,110,4,'#8d8777');
+      break;
+    case 'outlet':
+      art+=series(5,i=>rect(4+i*23,[14,8,12,6,14][i],21,46-[14,8,12,6,14][i],[wall,light,'#e6c9b0',wall,light][i])+artPath(`M${3+i*23} ${[14,8,12,6,14][i]}l11.5 -7 11.5 7Z`,i%2?ruby:trim)+rect(7+i*23,31,15,15,'#7fa9bb')+rect(6+i*23,28,17,4,[ruby,amber,blue][i%3])+rect(9+i*23,[18,13,16,11,18][i],5,6,blue)+rect(17+i*23,[18,13,16,11,18][i],5,6,blue))+
+        rect(30,18,60,9,ink)+pixelSign('名品折扣城',60,25,amber,8);
+      break;
+    case 'grandhotel':
+      art+=rect(28,-2,64,48,wall)+rect(26,-4,68,4,trim)+series(6,r=>series(8,k=>rect(32+k*7.4,3+r*5.4,5,3.6,(k*3+r)%4?'#6f93a8':amber)))+rect(8,24,20,22,light)+rect(92,24,20,22,light)+series(3,i=>rect(11+i*5,28,3,14,blue)+rect(95+i*5,28,3,14,blue))+
+        rect(24,33,72,8,ruby)+pixelSign('国际大酒店',60,40,'#ffe9a8',8)+rect(48,41,24,5,'#8fc2cf')+rect(40,41,3,5,amber)+rect(77,41,3,5,amber);
+      break;
+    case 'youthflat':
+      art+=series(2,b=>rect(8+b*54,[2,8][b],50,46-[2,8][b],b?light:wall)+rect(6+b*54,[0,6][b],54,3,trim)+series([6,5][b],r=>series(6,k=>rect(11+b*54+k*8,[6,12][b]+r*6,6,4,(k+r*2+b)%3?blue:amber)+((k+r)%4===1?rect(11+b*54+k*8,[9,15][b]+r*6,6,1.5,[ruby,'#e5b04c','#5b8a5e'][(k+r)%3]):''))))+
+        rect(36,34,48,8,'#2f7a78')+pixelSign('青 年 公 寓',60,41,light,7)+rect(54,42,12,4,ink);
+      break;
+    case 'ecommerce':
+      art+=rect(6,8,60,38,'#aebfd2')+rect(4,5,64,4,trim)+series(5,r=>rect(9,12+r*5,54,3,'#5f86a3')+rect(12+r*9%40,12+r*5,8,3,amber))+rect(66,20,48,26,wall)+rect(66,17,48,4,ruby)+series(2,i=>rect(70+i*22,28,18,18,ink)+series(3,k=>rect(72+i*22,41-k*5,7-k,5,'#c79a5c')+rect(80+i*22,42-k*4,6,4,'#b98a4c')))+
+        rect(12,36,48,8,blue)+pixelSign('电商产业园',36,43,light,7);
+      break;
+    case 'cityhall':
+      art+=rect(6,20,108,26,light)+rect(4,16,112,5,trim)+artPath('M34 16L60 0l26 16Z',wall)+artDisc(60,10,4,ruby)+series(10,i=>rect(10+i*10.6,23,4,20,wall)+rect(15+i*10.6,26,5,12,blue))+rect(32,21,56,9,ruby)+pixelSign('市 民 中 心',60,28,'#ffe9a8',8)+
+        rect(48,34,24,12,'#8fc2cf')+rect(59,34,2,12,light)+rect(20,-2,1.5,18,ink)+rect(21.5,-2,9,6,ruby)+series(3,i=>rect(40-i*3,43+i,40+i*6,1.5,'#c9bda0'));
+      break;
     case 'museum':
       art+=artPath('M10 20L22 4h76l12 16Z',trim)+rect(14,20,92,22,wall)+rect(8,42,104,4,'#b5a380')+series(8,i=>rect(18+i*12,21,5,21,light)+rect(17+i*12,20,7,2,trim))+
         rect(30,7,60,10,ink)+pixelSign('城市博物馆',60,15,amber,8)+rect(50,26,20,16,ink)+rect(59,26,2,16,light)+artDisc(34,44,3,'#4a7a6a')+rect(32,38,4,4,'#4a7a6a')+artDisc(86,44,3,'#4a7a6a')+rect(84,38,4,4,'#4a7a6a');

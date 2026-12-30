@@ -21,7 +21,7 @@ const HONORS={
   million:['月进百万','投资单月进账 100 万',500000,1000000,()=>investLast()],
   crown:['城南首富','投资单月进账 800 万',3000000,8000000,()=>investLast()]
 };
-const investLast=()=>state.land.last+state.firms.last+AREA_IDS.reduce((n,a)=>n+state.areas.ui[a].last,0)+state.port.last+state.transit.last;
+const investLast=()=>state.land.last+state.firms.last+AREA_IDS.reduce((n,a)=>n+state.areas.ui[a].last,0)+state.port.last+state.transit.last+state.shares.last;
 function readHonors(raw){ return Object.fromEntries(Object.keys(HONORS).filter(k=>raw?.[k]===true).map(k=>[k,true])); }
 function checkHonors(){
   for(const [k,[name,,prize,goal,now]] of Object.entries(HONORS)){
@@ -32,7 +32,7 @@ function checkHonors(){
   }
 }
 function investMonth(){
-  landMonth();firmMonth();areaMonth();portMonth();transitMonth();
+  landMonth();firmMonth();areaMonth();portMonth();transitMonth();shareMonth();
   const sum=investLast();
   if(sum) toast('🏙️ 投资进账 '+(sum<0?'−':'')+money(Math.abs(sum)),sum<0?'warn':'ok');
   checkHonors();
@@ -46,11 +46,12 @@ function holdingRows(){
   }).join('');
 }
 function openHoldings(){
-  const spent=state.land.spent+state.firms.spent+state.port.spent+state.transit.spent+AREA_IDS.reduce((n,a)=>n+state.areas.ui[a].spent,0),earned=state.land.earned+state.firms.earned+state.port.earned+state.transit.earned+AREA_IDS.reduce((n,a)=>n+state.areas.ui[a].earned,0);
+  const spent=state.land.spent+state.firms.spent+state.port.spent+state.transit.spent+state.shares.spent+(state.regionSpent||0)+AREA_IDS.reduce((n,a)=>n+state.areas.ui[a].spent,0),earned=state.land.earned+state.firms.earned+state.port.earned+state.transit.earned+state.shares.earned+AREA_IDS.reduce((n,a)=>n+state.areas.ui[a].earned,0);
   const got=Object.keys(state.honors).length;
   openModal(panelHead('投资总览','资金 '+money(state.cash))+`<div class="sum-grid"><div class="sum-cell"><span>累计投入</span><b>${money(spent)}</b></div><div class="sum-cell"><span>累计进账</span><b>${money(earned)}</b></div>
       <div class="sum-cell"><span>上月投资进账</span><b>${signed(investLast())}</b></div><div class="sum-cell"><span>锦旗</span><b>${got} / ${Object.keys(HONORS).length}</b></div></div>
     <div class="section-title">六片新区</div>${holdingRows()}
+    <div class="section-title">公共建筑</div><button class="store-line" data-action="shares"><b>参股车站、医院、剧院</b><span>${Object.keys(state.shares.lots).length?Object.keys(state.shares.lots).length+' 处 · 上月分红 '+shortMoney(state.shares.last):'最多 49%，按月分红'} ›</span></button>
     <div class="section-title">账本</div><div class="modal-actions"><button class="btn cream" data-action="land-book">房产账</button><button class="btn cream" data-action="firm-book">实业账</button><button class="btn cream" data-action="area-book" data-area="lake">南湖经营</button><button class="btn cream" data-action="area-book" data-area="cbd">新城经营</button><button class="btn cream" data-action="port-book">航运账</button><button class="btn cream" data-action="transit">交通规划</button></div>
     <div class="section-title">锦旗 · 达成后月底自动发奖</div>${Object.entries(HONORS).map(([k,[name,todo,prize,goal,now]])=>`<div class="shelf-row"><span><b>${state.honors[k]?'🎖️ ':''}${name}</b><small>${todo} · ${state.honors[k]?'已得奖金 ':'奖金 '}${money(prize)}</small></span><small>${state.honors[k]?'✓':shortMoneyless(Math.min(goal,Math.max(0,now())))+' / '+shortMoneyless(goal)}</small></div>`).join('')}
     <p class="muted">投资收支只进现金，不算进店铺利润和升级进度。</p>`);

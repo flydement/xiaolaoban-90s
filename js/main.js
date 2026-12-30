@@ -49,7 +49,7 @@ function renderNow(){
     mountApp();
   }
   const stage=document.querySelector('.map-stage');
-  const region=activeRegion(),st=region?{...REGIONS[region],id:region}:streetLayout();
+  const region=activeRegion(),st=region?{...regionPlan(region),id:region}:streetLayout();
   stage.style.setProperty('--cols',st.cols);
   stage.style.setProperty('--rows',st.rows);
   stage.dataset.street=st.id;
@@ -155,7 +155,7 @@ function moveToRegion(r){
   if(document.querySelector('.map-scroll').getBoundingClientRect().top<0) document.getElementById('mainCol').scrollIntoView({block:'start'});
 }
 function centerLand(id){
-  const g=REGIONS[activeRegion()],l=g&&landsOf(activeRegion()).find(l=>l.id===id);
+  const g=activeRegion()&&regionPlan(activeRegion()),l=g&&landsOf(activeRegion()).find(l=>l.id===id);
   if(l) centerMap((l.rect[0]-1+l.rect[2]/2)/g.cols,(l.rect[1]-1+l.rect[3]/2)/g.rows);
 }
 function syncViewport(){
@@ -246,8 +246,11 @@ function bindEdgeSwipe(pane){
 const ZOOMS={'-2':'far','-1':'mid','0':'','1':'zoom'};
 function fitMap(st){
   const stage=document.querySelector('.map-stage'),pane=stage.parentElement;
+  // 缩到全图时，地图框跟着街区收拢，不在下面留一大片空地。
+  pane.style.height='';
   stage.style.setProperty('--fit',Math.max(5,Math.min(pane.clientWidth/st.cols,pane.clientHeight/st.rows)).toFixed(2)+'px');
   for(const [k,c] of Object.entries(ZOOMS)) if(c) stage.classList.toggle(c,Number(k)===Number(state.ui.zoom||0));
+  if(Number(state.ui.zoom)===-2&&pane.clientHeight-stage.offsetHeight>8) pane.style.height=stage.offsetHeight+pane.offsetHeight-pane.clientHeight+'px';
 }
 // 缩到看全整条街以后再缩，就退到全城图。
 function setZoom(z){
@@ -385,6 +388,20 @@ function handleCityAction(action,d){
     case 'area-fest': afterAction(()=>holdFest(d.area,d.key),()=>openArea(d.area)); break;
     case 'area-boost': afterAction(()=>boostPlan(d.area).cost===Number(d.cost)&&boostArea(d.area),()=>openArea(d.area)); break;
     case 'dock': openDock(d.dock); break;
+    case 'export': openDock(d.dock,{cargo:d.cargo}); break;
+    case 'fleet': openFleet(); break;
+    case 'region-grow': openRegionGrow(d.region); break;
+    case 'do-region-grow': {
+      const p=regionGrowPlan(d.region);
+      afterAction(()=>p?.cost===Number(d.cost)&&growRegion(d.region),()=>{playCue('coin');moveToRegion(d.region);centerLand(p.lots[0].id);toast(REGIONS[d.region].name+STEP_NAMES[p.step]+'通路，南边多了一排地','ok');});
+      break;
+    }
+    case 'shares': openShares(d.scope); break;
+    case 'share-open': selectStreet(d.street);openBuildingInfo(slotBuilding(d.street,d.slot),d.slot); break;
+    case 'share-buy': afterAction(()=>sharePlan(d.street,d.slot,Number(d.value))?.cost===Number(d.cost)&&buyShare(d.street,d.slot,Number(d.value)),()=>{playCue('coin');openBuildingInfo(slotBuilding(d.street,d.slot),d.slot);}); break;
+    case 'share-sell': afterAction(()=>sellShare(d.street,d.slot),()=>openBuildingInfo(slotBuilding(d.street,d.slot),d.slot)); break;
+    case 'share-batch': afterAction(()=>buyShareBatch(d.scope,Number(d.cost)),()=>{playCue('coin');openShares();}); break;
+    case 'fleet-go': afterAction(()=>sendFleet(Number(d.cost)),()=>{closeModal();playCue('coin');toast('🚢 船都开出去了','ok');}); break;
     case 'dock-up': afterAction(()=>buildDock(d.dock),()=>openDock(d.dock)); break;
     case 'sail-draft': openDock(d.dock,{[d.key]:d.key==='ins'?d.value==='1':d.value}); break;
     case 'sail': afterAction(()=>voyage(d.dock,sailDraft).cost===Number(d.cost)&&setSail(d.dock,sailDraft)&&(!d.auto||setAuto(d.dock,sailDraft)),()=>{closeModal();toast('🚢 开往'+SEAWAYS[sailDraft.dest].name,'ok');}); break;
@@ -401,6 +418,12 @@ function handleCityAction(action,d){
     case 'focus-expansion': focusExpansion(d.street);break;
     case 'focus-belt': focusExpansion(d.street,2);break;
     case 'focus-third': focusExpansion(d.street,3);break;
+    case 'focus-south': focusExpansion(d.street,Math.min(6,Math.max(4,Number(d.step))));break;
+    case 'do-south': {
+      const step=nextPhase(d.street);
+      afterAction(()=>buildSouth(d.street),()=>{playCue('coin');focusExpansion(d.street,step);toast(PHASE_NAMES[step]+'建成，南边多了一整排街坊','ok');});
+      break;
+    }
     case 'do-third':
       afterAction(()=>buildThird(d.street),()=>{playCue('coin');focusExpansion(d.street,3);toast('三期建成，新街坊开放了','ok');});
       break;
@@ -711,4 +734,4 @@ window.__xlb = {
   setPaused: function(p){ state.paused = !!p; render(); }
 };
 
-window.addEventListener('resize',()=>{ if(state&&document.querySelector('.map-stage')){ const r=activeRegion();fitMap(r?REGIONS[r]:streetLayout());syncViewport(); } });
+window.addEventListener('resize',()=>{ if(state&&document.querySelector('.map-stage')){ const r=activeRegion();fitMap(r?regionPlan(r):streetLayout());syncViewport(); } });

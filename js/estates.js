@@ -16,6 +16,57 @@ const REGIONS={
       ['rail',1,24,36,2],['green',1,26,36,1]]}
 };
 const REGION_IDS=Object.keys(REGIONS);
+/* 新区扩建：每片还能往南再开两期，每期一条横街、一排地块。
+   gaps 是纵街 [列, 宽]，from 是老纵街断头的下一行；steps 是 [名字, 老板等级, 要先用上几处, 造价, 地貌]。 */
+const REGION_STEPS={
+  north:{gaps:[[12,2],[25,1]],from:27,steps:[['青石岭',6,3,220000,['orchard','fields','hills']],['凤凰坡',8,6,900000,['fields','orchard','fields']]]},
+  east:{gaps:[[18,2]],from:24,steps:[['江东南片',8,3,1100000,['marsh','fields']],['新江湾',10,6,2800000,['green','marsh']]]},
+  lake:{gaps:[[10,1],[31,1]],from:21,steps:[['南湖镇',6,5,450000,['green','orchard','green']],['云雾山',9,9,1800000,['hills','hills','hills']]]},
+  zone:{gaps:[[14,2],[27,1]],from:27,steps:[['开发区南区',7,2,900000,['yard','yard','yard']],['高新园',9,4,3200000,['yard','yard','yard']]]},
+  port:{gaps:[[14,1],[28,1]],from:19,steps:[['外港',8,3,1800000,['sea','sea','sea']],['保税港区',10,6,4800000,['yard','yard','yard']]]},
+  cbd:{gaps:[[11,2],[23,1],[34,2]],from:29,steps:[['新城南区',9,5,3600000,['yard','yard','yard','yard']],['中央公园区',10,9,8800000,['green','green','green','green']]]}
+};
+const STEP_NAMES=['一期','二期','三期'];
+const stepRow=(region,step)=>REGIONS[region].rows+(step-1)*9;
+const regionStep=r=>state.regions?.[r]||0;
+function readRegions(raw){ return Object.fromEntries(Object.keys(REGION_STEPS).map(r=>[r,bounded(raw?.[r],0,2)])); }
+// 某片新区眼下的总平面：原图加上已经扩出来的几排。
+function regionPlan(r,step=regionStep(r)){
+  const g=REGIONS[r],x=REGION_STEPS[r];
+  if(!step) return g;
+  const rows=stepRow(r,step+1),roads=[...g.roads,...x.gaps.map(([c,w])=>[c,x.from,w,rows-x.from+1])],scenery=[...g.scenery];
+  for(let n=1;n<=step;n++){
+    const y=stepRow(r,n)+1;let c=1;
+    roads.push([1,y,g.cols,1]);
+    [...x.gaps,[g.cols+1,0]].forEach(([at,w],i)=>{ scenery.push([x.steps[n-1][4][i],c,y+1,at-c,8]);c=at+w; });
+  }
+  return {...g,rows,roads,scenery};
+}
+function regionGrowPlan(r){
+  const step=regionStep(r)+1,s=REGION_STEPS[r]?.steps[step-1];
+  if(!s) return null;
+  const used=regionUsed(r),lots=allLots(r).filter(l=>l.step===step);
+  return {step,name:s[0],level:s[1],need:s[2],cost:s[3],used,lots,reason:state.level<s[1]?'老板 '+s[1]+' 级开放':used<s[2]?'先用上 '+s[2]+' 处（现在 '+used+'）':state.cash<s[3]?'资金不足':''};
+}
+const allLots=r=>REGIONS[r].kit?REGIONS[r].kit.all():Object.values(LANDS).filter(l=>l.region===r);
+const regionUsed=r=>REGIONS[r].kit?REGIONS[r].kit.used():landsOf(r).filter(l=>lotOf(l.id)).length;
+const lotLocked=l=>(l.step||0)>regionStep(l.region);
+function growRegion(r){
+  const p=regionGrowPlan(r);
+  if(!p||p.reason) return false;
+  state.cash-=p.cost;state.regionSpent=(state.regionSpent||0)+p.cost;state.regions[r]=p.step;
+  logEvent('新区',REGIONS[r].name+STEP_NAMES[p.step]+'「'+p.name+'」通路，投入 '+money(p.cost)+'，多出 '+p.lots.length+' 块地。');
+  return true;
+}
+function openRegionGrow(r){
+  const g=REGIONS[r],p=regionGrowPlan(r),what=l=>l.note?l.note:l.kind?KINDS[l.kind].name+' · '+TRADES[l.trade][0]+' · '+l.level+' 级':l.homes?l.homes+' 户 · '+l.level+' 级 · 适合'+PRODUCTS[l.fit].name:SPOTS[l.spot]+' · 空地';
+  if(!p) return openModal(panelHead(g.name+'扩建','两期都已建成')+'<div class="info-banner">这片新区已经扩到最大。</div>');
+  openModal(panelHead(g.name+' · 扩建'+STEP_NAMES[p.step],'资金 '+money(state.cash))+`<div class="info-banner"><b>${p.name}</b><br>在南边再开一条横街、一整排地块。</div>
+    ${p.lots.map(l=>`<div class="shelf-row"><span><b>${l.name}</b><small>${what(l)}</small></span></div>`).join('')}
+    <p class="muted">条件：老板 ${p.level} 级、本区已用上 ${p.need} 处（现在 ${p.used}）、${money(p.cost)}。</p>
+    <div class="modal-actions"><button class="btn green" data-action="do-region-grow" data-region="${r}" data-cost="${p.cost}" ${p.reason?'disabled':''}>${p.reason||'确认扩建 · '+money(p.cost)}</button><button class="btn cream" data-action="close-modal">再看看</button></div>`);
+}
+const growButton=r=>{ const p=regionGrowPlan(r);return p?`<button class="btn tiny ${p.reason?'cream':'gold'}" data-action="region-grow" data-region="${r}">扩建${STEP_NAMES[p.step]}</button>`:''; };
 /* 盖什么：build 是建安费占拆迁费的倍数，value 是总价倍数，rent 是每月租金占总价的百分比。 */
 const PRODUCTS={
   home:{name:'住宅小区',icon:'🏘️',build:1,value:1,rent:1.5,days:90,pace:24,unit:'套',note:'卖得最快'},
@@ -47,12 +98,25 @@ const LANDS=Object.fromEntries([
   ['yutang','east',[21,8,7,6],'鱼塘村','映月湾',8,96,980000,'home','十几口鱼塘连成片，填一半留一半，就是现成的水景。','塘里还有三千尾鱼，你让它们搬到哪儿去？'],
   ['shachang','east',[29,8,7,6],'沙场村','江东工业城',8,60,900000,'park','地底下全是沙石，打桩省钱，厂子最爱这种地。','欠我的沙石款还没结清，谁来都不搬。'],
   ['dukou','east',[3,17,7,6],'渡口村','渡口不夜街',9,110,1700000,'shops','等船的人每天上千，桥修好以后，这里就是桥头。','我撑了三十年船。桥修好了，我就只剩这间屋子了。'],
-  ['xingguang','east',[29,17,7,6],'星光村','江东新天地',10,160,3200000,'shops','规划图上，这里画了一个红圈。梁经理说，十年后没人记得它叫过星光村。','我不要钱。你告诉我，以后这地方还叫不叫星光？']
-].map(([id,region,rect,name,estate,level,homes,fee,fit,line,holdout])=>[id,{id,region,rect,name,estate,level,homes,fee,fit,line,holdout}]));
+  ['xingguang','east',[29,17,7,6],'星光村','江东新天地',10,160,3200000,'shops','规划图上，这里画了一个红圈。梁经理说，十年后没人记得它叫过星光村。','我不要钱。你告诉我，以后这地方还叫不叫星光？'],
+  // 扩建后才开放：[地图, 横向位置, 第几期]
+  ['shijiao','north',3,'石角村','青石小筑',6,58,260000,'home','满山青石，家家门口一对石墩子，坐得发亮。','这对石墩子是我奶奶的嫁妆，要搬就一起搬。',1],
+  ['yaotian','north',15,'药田村','杏林坊',7,66,420000,'shops','种了三代药材，晒药的季节，整条路都是甘草味。','这味药要长六年，你等得起吗？',1],
+  ['muchang','north',27,'木场村','松木工业园',7,52,380000,'park','锯木声从早响到晚，运木头的卡车把路压出两道沟。','锯子停了，我耳朵反倒睡不着。',1],
+  ['chashan','north',3,'茶山村','云上茶舍',8,88,900000,'home','山上全是茶树，清明前的雾能漫进院子。','你先喝完这杯，再谈钱。',2],
+  ['yizhan','north',15,'老驿村','驿站古街',9,104,1500000,'shops','老驿道从村里穿过，青石板上还有车辙。','马都没了，路还认得我。',2],
+  ['caishi','north',27,'采石村','凤凰产业园',9,80,1200000,'park','山采平了一半，正好盖厂房。','这山我采了一辈子，留半座给我看看。',2],
+  ['diweicun','east',3,'堤尾村','江枫里',8,102,1300000,'home','江堤的尽头，傍晚全村人都来堤上乘凉。','堤是我们一筐一筐土挑出来的。',1],
+  ['wazha','east',21,'瓦渣村','江东汽配城',8,72,1050000,'park','满地碎瓦，据说从前是座官窑。','我挖出过一只整碗，你说这地值多少？',1],
+  ['yuji','east',29,'渔集村','渔火市集',9,116,2100000,'shops','半夜开市，全城的鱼都从这儿过秤。','天亮前收摊，这么多年没人给我发过工资，也没人赶过我。',1],
+  ['huwan','east',3,'芦湾村','新江湾花园',10,150,3600000,'home','芦苇长得比人高，白鹭站在水里不怕人。','鸟走了，你赔得起吗？',2],
+  ['yanchang','east',21,'盐仓村','江东保税园',10,120,3200000,'park','老盐仓的墙厚得敲不响，存过全省的盐。','墙里都是盐，拆了也腌着我半辈子。',2],
+  ['tatou','east',29,'塔头村','塔影天街',10,170,4800000,'shops','村口一座七层古塔，船工靠它认岸。','塔要留着。塔留着，我就搬。',2]
+].map(([id,region,at,name,estate,level,homes,fee,fit,line,holdout,step=0])=>[id,{id,region,step,rect:step?[at,stepRow(region,step)+3,region==='north'?8:7,6]:at,name,estate,level,homes,fee,fit,line,holdout}]));
 // 七条街里的旧村也可以自己当开发商，落成后进同一本房产账。
 for(const [id,v] of Object.entries(VILLAGES)) LANDS['s-'+id]={id:'s-'+id,street:id,name:v.name,estate:v.estate,level:STREETS[id].level,homes:40,
   fee:round50(60000*Math.max(1,STREETS[id].level)**1.15),fit:'home',line:v.line};
-const landsOf=region=>REGIONS[region]?.kit?REGIONS[region].kit.lots():Object.values(LANDS).filter(l=>l.region===region);
+const landsOf=region=>allLots(region).filter(l=>!lotLocked(l));
 
 /* 房价指数，1992 年为 100。九三年冲高，跟着调控回落，九八年房改以后一路往上。 */
 const HOUSE_INDEX={1992:100,1993:134,1994:104,1995:88,1996:82,1997:88,1998:104,1999:114,2000:124,2001:138,2002:154,2003:172,2004:196,2005:220};
@@ -94,7 +158,7 @@ function landPlan(id,product,deal){
   const l=LANDS[id],p=PRODUCTS[product],d=DEALS[deal];
   if(!l||l.street||!p||!d) return null;
   const fee=landFee(l),cost=round50(fee*d.cost+fee*p.build),total=landUnits(l,{product,deal});
-  const reason=lotOf(id)?'已动工':state.level<l.level?l.level+' 级开放':state.cash<cost?'资金不足':'';
+  const reason=lotOf(id)?'已动工':lotLocked(l)?'先扩建'+REGIONS[l.region].name:state.level<l.level?l.level+' 级开放':state.cash<cost?'资金不足':'';
   const days=45+p.days+d.days,income=Math.round(unitPrice(id,{product,deal})*total);
   return {cost,total,days,income,rent:Math.round(income*p.rent/100),reason,fit:l.fit===product};
 }
@@ -118,7 +182,7 @@ function investLand(id,product,deal){
   if(!p||p.reason) return false;
   state.cash-=p.cost;state.land.spent+=p.cost;
   // 货币补偿有六成村子会出一户谈不拢的，按村名固定，读档重来也一样。
-  const ask=deal===0&&['guoyuan','laoji','caiba','matou','yutang','shachang','xingguang'].includes(id)?state.day+20:null;
+  const ask=deal===0&&['guoyuan','laoji','caiba','matou','yutang','shachang','xingguang','shijiao','chashan','caishi','diweicun','yuji','huwan','tatou'].includes(id)?state.day+20:null;
   state.land.lots[id]={stage:'build',product,deal,paid:p.cost,earned:0,cut:0,until:state.day+p.days,ask};
   logEvent('房产','拿下'+REGIONS[l.region].name+l.name+'，投入 '+money(p.cost)+'，'+p.days+' 天后建成'+l.estate+'。');
   return true;
@@ -262,10 +326,10 @@ function lotKind(id){
 function regionSignature(){
   const r=activeRegion();
   const kit=REGIONS[r].kit;
-  return [r,seasonOf(getDate(state.day).month),state.land.works[r],...landsOf(r).map(l=>kit?kit.sign(l):lotKind(l.id))].join('|');
+  return [r,regionStep(r),seasonOf(getDate(state.day).month),state.land.works[r],...landsOf(r).map(l=>kit?kit.sign(l):lotKind(l.id))].join('|');
 }
 function regionPicture(r){
-  const plan=REGIONS[r],leaf=LEAF[seasonOf(getDate(state.day).month)],box=([x,y,w,h])=>[(x-1)*CELL,(y-1)*CELL,w*CELL,h*CELL];
+  const plan=regionPlan(r),leaf=LEAF[seasonOf(getDate(state.day).month)],box=([x,y,w,h])=>[(x-1)*CELL,(y-1)*CELL,w*CELL,h*CELL];
   let art=rect(0,0,plan.cols*CELL,plan.rows*CELL,'#a9a45f');
   for(const [kind,...a] of plan.scenery) art+=SCENERY[kind](...box(a),leaf,getDate(state.day).year);
   for(const l of landsOf(r)) art+=SCENERY[plan.kit?plan.kit.art:lotKind(l.id)](...box(l.rect),leaf,0,l.id);
@@ -286,17 +350,17 @@ function regionTile(l){
   const lot=lotOf(l.id);
   return {cls:lot?lot.stage:state.level<l.level?'locked':'ready',name:lot&&lot.stage!=='build'?l.estate:l.name,status:lotStatus(l),action:'land',key:'land'};
 }
-function regionCount(r){ return REGIONS[r].kit?REGIONS[r].kit.count():landsOf(r).filter(l=>lotOf(l.id)).length+'/6 房产'; }
+function regionCount(r){ return REGIONS[r].kit?REGIONS[r].kit.count():landsOf(r).filter(l=>lotOf(l.id)).length+'/'+landsOf(r).length+' 房产'; }
 function regionGridHTML(){
   const r=activeRegion();
   return landsOf(r).map(l=>{
     const t=regionTile(l);
     return `<button class="village-land land-lot ${t.cls}" style="${blockPosition(l.rect)}" data-action="${t.action}" data-${t.key}="${l.id}">
       <b>${t.name}</b><span>${t.status}</span></button>`;
-  }).join('')+transitStopsHTML(r,REGIONS[r]);
+  }).join('')+transitStopsHTML(r,regionPlan(r));
 }
 function regionTraffic(){
-  const plan=REGIONS[activeRegion()],flat=plan.roads.filter(r=>r[2]>r[3]);
+  const plan=regionPlan(activeRegion()),flat=plan.roads.filter(r=>r[2]>r[3]);
   const arts=[bicycleArt(1),truckArt(),bicycleArt(2),motorbikeArt(),sideCarArt('#3f6f86'),bicycleArt(3)];
   return flat.flatMap(([x,y,w,h],i)=>[0,1,2].map(n=>`<span class="street-vehicle ${n%2?'rev':''}" style="--lane:${(y-1+h/2+(n%2?-.05:h>1?.75:.4)).toFixed(2)};--from:${x-2};--to:${x+w};--rest:${(.2+n*.3).toFixed(2)};--dur:${26+n*7+i*5}s;animation-delay:-${n*9+i*4}s">${arts[(i*3+n)%6]}</span>`)).join('');
 }
@@ -308,11 +372,11 @@ function regionHeadHTML(){
     <div class="map-legend">${zoomHTML()}
     <button class="btn tiny green" data-action="land-book">房产账</button>
     <button class="btn tiny teal" data-action="land-works" data-region="${r}">配套 ${works}/${WORKS_MAX}</button>
-    <button class="btn tiny" data-action="go-street" data-street="${activeStreet()}">回${STREETS[activeStreet()].name}</button></div>
+    ${growButton(r)}<button class="btn tiny gold" data-action="city">回到城市地图</button></div>
     <div class="land-strip"><b>房价指数 ${houseIndex()}</b><em class="${t.gap>7?'up':t.gap<-7?'down':''}">${t.gap>7?'▲':t.gap<-7?'▼':'■'} ${t.word}</em><span>${t.news}</span></div>`;
 }
 function regionNav(r){
-  const g=REGIONS[r],tint={fields:'#a9a45f',orchard:'#8ea65a',hills:'#6f8a5a',pond:'#4a93a4',marsh:'#94975f',river:'#4a93a4',rail:'#7c6b56',green:'#8ea65a',yard:'#a9ba70',sea:'#2f7086',lakewater:'#4a96a0'},lots=landsOf(r);
+  const g=regionPlan(r),tint={fields:'#a9a45f',orchard:'#8ea65a',hills:'#6f8a5a',pond:'#4a93a4',marsh:'#94975f',river:'#4a93a4',rail:'#7c6b56',green:'#8ea65a',yard:'#a9ba70',sea:'#2f7086',lakewater:'#4a96a0'},lots=landsOf(r);
   let art=rect(0,0,g.cols,g.rows,'#a9a45f');
   for(const [k,x,y,w,h] of g.scenery) art+=rect(x-1,y-1,w,h,tint[k]);
   for(const [x,y,w,h] of g.roads) art+=rect(x-1,y-1,w,h,'#58534a');
@@ -320,10 +384,9 @@ function regionNav(r){
   return `<nav id="map-nav" aria-label="村落快速定位"><button class="pan-view" data-action="pan" aria-label="小地图，点按移动视野" style="aspect-ratio:${g.cols}/${g.rows}">${pixelSVG(g.cols,g.rows,art,'mini-plan')}<i id="view-window"></i></button>
     <div class="pan-list">${lots.map(l=>`<button class="pan-go" data-action="pan-land" data-land="${l.id}" style="--tone:${g.kit?g.kit.tone(l):lotOf(l.id)?'#b0643f':g.color}">${l.name}</button>`).join('')}</div></nav>`;
 }
+// 新区都在城市地图里，街道栏只留一个入口。
 function regionTabs(){
-  const here=activeRegion();
-  return REGION_IDS.map(r=>`<button class="street-tab region-tab ${r===here?'here':''}" data-action="region" data-region="${r}" aria-label="${REGIONS[r].name}" style="--street:${REGIONS[r].color}">
-    <b>${REGIONS[r].short}</b><small>${state.level<REGIONS[r].level?REGIONS[r].level+' 级':regionCount(r)}</small></button>`).join('');
+  return `<button class="street-tab region-tab" data-action="city" style="--street:#b57d28"><b>城市地图</b><small>${REGION_IDS.length} 片新区 ›</small></button>`;
 }
 
 /* 面板 */

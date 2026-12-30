@@ -2,8 +2,8 @@
 
 // 能走人的路：待建街坊旁的土路没有行人。长路分到更多人。
 function busyRoads(id=activeStreet()){
-  const plan=STREET_PLANS[id],open=Object.keys(streetLayout(id).slots).map(slot=>blockBounds(plan,slot));
-  return plan.roads.filter(([x,y,w,h])=>Math.min(w,h)>1 ||
+  const {plan,south}=streetLayout(id),open=Object.keys(streetLayout(id).slots).map(slot=>blockBounds(plan,slot));
+  return plan.roads.filter(([x,y,w,h,phase=0])=>phase>south?false:Math.min(w,h)>1 ||
     open.some(([a,b,c,d])=>x<=a+c && x+w>=a && y<=b+d && y+h>=b));
 }
 function blockPosition([x,y,w,h]){
@@ -21,7 +21,7 @@ function gaugeHTML(people){
 }
 function phaseClass(slot){
   if(slot==='W') return ' annex-plot village-plot';
-  return PHASE_SLOTS[2].includes(slot)||PHASE_SLOTS[3].includes(slot)?' annex-plot belt-plot':PHASE_SLOTS[1].includes(slot)?' annex-plot':'';
+  return PHASE_SLOTS.slice(2).some(p=>p.includes(slot))?' annex-plot belt-plot':PHASE_SLOTS[1].includes(slot)?' annex-plot':'';
 }
 function mapBuildingHTML(slot){
   const id=activeStreet(),st=streetLayout(id),key=slotBuilding(id,slot),b=BUILDINGS[key];
@@ -80,15 +80,15 @@ function mapHeadHTML(){
     <button class="btn tiny green office-open" data-action="office">总账房</button>
     <button class="btn tiny teal" data-action="renewals">翻新</button>
     <button class="btn tiny cream" data-action="next-vacancy">找空铺</button>
-    <button class="btn tiny ${nextPhase(id)?'gold':'cream'}" data-action="street-expansion" data-street="${id}">${nextPhase(id)?'扩建'+'一二三'[nextPhase(id)-1]+'期':'扩建区'}</button>
+    <button class="btn tiny ${nextPhase(id)?'gold':'cream'}" data-action="street-expansion" data-street="${id}">${nextPhase(id)?'扩建'+PHASE_NAMES[nextPhase(id)]:'扩建区'}</button>
     <button class="btn tiny" data-action="city">城市地图</button></div>${flowStripHTML()}`;
 }
 // 待建街坊占着真实位置，点开就是开发计划。
 function waitingHTML(slot){
-  const id=activeStreet(),step=PHASE_SLOTS.findIndex(p=>p?.includes(slot)),plan=[,STREET_EXPANSION,STREET_BELTS,STREET_THIRDS][step][id];
+  const id=activeStreet(),step=PHASE_SLOTS.findIndex(p=>p?.includes(slot)),plan=phasePart(id,step);
   const name=BUILDINGS[plan.slots[slot]].name;
   return `<button class="raw-land" style="${blockPosition(blockBounds(STREET_PLANS[id],slot))}" data-action="street-expansion" data-street="${id}" data-slot="${slot}">
-    <b>待建 · ${name}</b><span>${'一二三'[step-1]}期 · ${plan.neighbors[slot].length} 间铺面</span><small>老板 ${plan.level} 级 · ${shortMoney(plan.fee)}</small></button>`;
+    <b>待建 · ${name}</b><span>${PHASE_NAMES[step]} · ${plan.neighbors[slot].length} 间铺面</span><small>老板 ${plan.level} 级 · ${shortMoney(plan.fee)}</small></button>`;
 }
 function exitHTML([to,x,y,arrow]){
   const st=STREETS[to];
@@ -97,7 +97,7 @@ function exitHTML([to,x,y,arrow]){
 function mapGridHTML(){
   const st=streetLayout();
   return Object.keys(st.slots).map(mapBuildingHTML).join('')+st.doors.map(doorHTML).join('')+
-    st.waiting.map(waitingHTML).join('')+villageHTML(st.id)+STREET_PLANS[st.id].exits.map(exitHTML).join('')+transitStopsHTML(st.id,STREET_PLANS[st.id]);
+    st.waiting.map(waitingHTML).join('')+villageHTML(st.id)+STREET_PLANS[st.id].exits.map(exitHTML).join('')+transitStopsHTML(st.id,st.plan);
 }
 function openBuildingInfo(key,slot){
   const id=activeStreet(),st=streetLayout(id);
@@ -126,6 +126,7 @@ function openBuildingInfo(key,slot){
       ${siteNoticeHTML(id,slot)}
       ${lookShortcut(renewalTarget(id,slot))}
       <button class="btn gold wide" data-action="office" data-view="public" data-scope="street">本街固定建筑一键升级 ›</button>
+      ${shareHTML(id,slot)}
       <div class="section-title">设施升级 · 独立于共建</div>
       <div class="upgrade-row"><div class="upgrade-info"><b>${FACILITY_STAGES[f.now]} · Lv.${f.now}/3</b><span>${facilityBenefit(key)}${siteMoving(id,slot)?'。改建时返还一半设施投入':''}</span></div>
       <button class="btn teal" data-action="facility" data-slot="${slot}" ${f.reason?'disabled':''}>${f.reason||('升至 '+FACILITY_STAGES[f.next]+' · '+money(f.cost))}</button></div>
@@ -211,7 +212,16 @@ function openExpansion(id=activeStreet()){
     <div class="section-title">三期 · ${third.name}</div>
     <div class="info-banner">地图往东再推一条街：新开 ${third.doors.length} 间门面，建${Object.values(third.slots).map(k=>BUILDINGS[k].name).join('、')}三处新年代地标，每天多约 ${fmt(Object.values(third.slots).reduce((n,k)=>n+BUILDINGS[k].traffic,0))} 人的客流。</div>
     <p class="muted">二期完工 · 老板 ${third.level} 级 · 本街 ${third.shops} 家店 · ${money(third.fee)}</p>
-    <button class="btn gold" data-action="${state.streets[id]?.third?'focus-third':'do-third'}" data-street="${id}" ${third.reason&&!state.streets[id]?.third?'disabled':''}>${state.streets[id]?.third?'定位三期街坊':third.reason||'确认三期建设'}</button>`);
+    <button class="btn gold" data-action="${state.streets[id]?.third?'focus-third':'do-third'}" data-street="${id}" ${third.reason&&!state.streets[id]?.third?'disabled':''}>${state.streets[id]?.third?'定位三期街坊':third.reason||'确认三期建设'}</button>${southHTML(id)}`);
+}
+// 横街三期一期一期来：开过的能定位，下一期写明条件。
+function southHTML(id){
+  const built=state.streets[id]?.south||0,next=southPlan(id);
+  return `<div class="section-title">四到六期 · 横街往南</div>
+    ${STREET_SOUTH[id].slice(0,built).map((p,k)=>`<button class="store-line" data-action="focus-south" data-street="${id}" data-step="${4+k}"><b>${PHASE_NAMES[4+k]} · ${p.name}</b><span>已建成，去看看 ›</span></button>`).join('')}
+    ${next?`<div class="info-banner"><b>${PHASE_NAMES[next.step]} · ${next.name}</b>　在南边横着开一整排街坊，新开 ${next.doors.length} 间门面，建${Object.values(next.slots).map(k=>BUILDINGS[k].name).join('、')}三处地标，每天多约 ${fmt(Object.values(next.slots).reduce((n,k)=>n+BUILDINGS[k].traffic,0))} 人的客流。</div>
+    <p class="muted">${PHASE_NAMES[next.step-1]}完工 · 老板 ${next.level} 级 · 本街 ${next.shops} 家店 · ${money(next.fee)}</p>
+    <button class="btn gold" data-action="do-south" data-street="${id}" ${next.reason?'disabled':''}>${next.reason||'确认'+PHASE_NAMES[next.step]+'建设'}</button>`:'<p class="muted">六期全部建成。</p>'}`;
 }
 function facilityBenefit(key){
   return BUILDINGS[key].safe?'每级巡逻提前化解纠纷概率 +10 个百分点，本街知名度 +8':
@@ -228,7 +238,7 @@ function confirmFacility(slot){
 
 // 小地图随真实滚动区域显示视野框，点哪里看哪里；右侧是本街地标的快捷入口。
 function mapNavigator(){
-  const id=activeStreet(),st=streetLayout(id),plan=STREET_PLANS[id];
+  const id=activeStreet(),st=streetLayout(id),plan=st.plan;
   return `<nav id="map-nav" aria-label="街区快速定位">
     <button class="pan-view" data-action="pan" aria-label="小地图，点按移动视野" style="aspect-ratio:${plan.cols}/${plan.rows}">
       ${miniPlan(id)}<i id="view-window"></i></button>

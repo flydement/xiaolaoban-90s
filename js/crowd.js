@@ -15,7 +15,8 @@ const CROWD_KIND={
   rail:'traveller',bus:'traveller',hotel:'traveller',ferry:'traveller',terminal:'traveller',bridge:'traveller',
   market:'shopper',fish:'shopper',bazaar:'shopper',mall:'shopper',post:'shopper',
   garden:'family',square:'family',pier:'family',venue:'family',cinema:'family',stadium:'family',
-  hospital:'resident',skyline:'clerk',techpark:'clerk',creative:'student',museum:'student',foodcourt:'worker',express:'worker',hyper:'shopper',theater:'family',sportpark:'family'
+  hospital:'resident',skyline:'clerk',techpark:'clerk',creative:'student',museum:'student',foodcourt:'worker',express:'worker',hyper:'shopper',theater:'family',sportpark:'family',
+  nightmarket:'shopper',conference:'clerk',funfair:'family',bookcity:'student',autocity:'worker',outlet:'shopper',grandhotel:'traveller',youthflat:'clerk',ecommerce:'clerk',cityhall:'clerk'
 };
 const CROWD_NAMES={pupil:'学生',student:'大学生',clerk:'上班族',worker:'工人',traveller:'旅客',shopper:'赶集客',family:'游人',resident:'街坊'};
 const COATS=['#c85a43','#3d6f8e','#2f7a62','#c0892f','#7a5aa0','#a8486a'];
@@ -103,7 +104,7 @@ function bikeFromAbove(n,motor=false){
 
 /* 客流去向：四分之三留在地标门前的路上，其余沿街闲逛。人流图和小人共用这份分配。 */
 function roadMap(id){
-  const plan=STREET_PLANS[id];
+  const {plan}=streetLayout(id);
   return busyRoads(id).map(([x,y,w,h])=>{
     const flat=w>=h;
     return {x,y,w,h,flat,wide:flat?h:w,mid:flat?y-1+h/2:x-1+w/2,from:(flat?x:y)-1,length:flat?w:h,plan};
@@ -172,7 +173,7 @@ function walkersHTML(){
   const small=roads.filter(r=>r.length>8),lane=roads.find(r=>r.flat&&r!==main)||main;
   const bikes=small.slice(0,year<1996?5:3).map((r,i)=>vehicle('commuter-bike',r.flat?bicycleArt(i):bikeFromAbove(i),r,i%2?left(r):right(r),i%2===1,1,i*6.1,(.25+i*.13).toFixed(2)));
   const works=streetBuildings(id).some(k=>['factory','yards','workshop','logistics','market','bazaar','depot'].includes(k));
-  const plan=STREET_PLANS[id],strip=(kind,art,[,x,y,w,h],dur)=>`<span class="street-vehicle ${kind}" style="--lane:${y-1+h/2+.4};--from:${x-11};--to:${x+w+1};--rest:.5;${timing(dur,9)}">${art}</span>`;
+  const {plan}=streetLayout(id),strip=(kind,art,[,x,y,w,h],dur)=>`<span class="street-vehicle ${kind}" style="--lane:${y-1+h/2+.4};--from:${x-11};--to:${x+w+1};--rest:.5;${timing(dur,9)}">${art}</span>`;
   const rail=plan.scenery.find(s=>s[0]==='rail'),river=plan.scenery.find(s=>s[0]==='river');
   return people.map(p=>p[1]).join('')+onlookers+bikes.join('')+
     vehicle('delivery-bike',cargoTrikeArt(month),main,right(main),false,1.1,3,.31)+
@@ -264,7 +265,7 @@ const FLOW_HEAT=['#f7e3a6','#f3c169','#ea9440','#d9622b','#b8321d'];
 function flowHeat(people,most){ return FLOW_HEAT[Math.min(4,Math.floor(people/Math.max(1,most)*4.99))]; }
 function flowMapHTML(){
   if(!state.ui.flow) return '';
-  const id=activeStreet(),plan=STREET_PLANS[id],roads=roadFlows(id),C=36;
+  const id=activeStreet(),plan=streetLayout(id).plan,roads=roadFlows(id),C=36;
   const density=r=>r.people/r.length,most=Math.max(...roads.map(density));
   let art=`<rect width="${plan.cols*C}" height="${plan.rows*C}" fill="#2a2119" opacity=".5"/>`;
   for(const r of [...roads].sort((a,b)=>density(a)-density(b))){

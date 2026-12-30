@@ -44,14 +44,14 @@ async function run(browser,touch){
   await press('[data-tab=help]');await press('#tabBody [data-action=sandbox-entry]');
   await modal('start-sandbox','[data-mode=blank]');
   await sandbox('stress');
-  assert(await page.evaluate(()=>state.shops.length===387&&state.shops.every(dualMaster)));
+  assert(await page.evaluate(()=>state.shops.length===722&&state.shops.every(dualMaster)));
   await modal('sandbox-step','[data-day="7"]');
   assert.equal(await page.evaluate(()=>state.day),2287);
   await modal('close-modal');
   assert(await checkArt());
   assert(await page.locator('.street-car').count()>=2);
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
-  assert.equal(await page.locator('#mapGrid .belt-plot').count(),await page.evaluate(()=>Object.keys(STREET_BELTS[activeStreet()].blocks).length+Object.keys(STREET_THIRDS[activeStreet()].blocks).length));
+  assert.equal(await page.locator('#mapGrid .belt-plot').count(),await page.evaluate(()=>Object.keys(STREET_BELTS[activeStreet()].blocks).length+Object.keys(STREET_THIRDS[activeStreet()].blocks).length+STREET_SOUTH[activeStreet()].reduce((n,p)=>n+Object.keys(p.blocks).length,0)));
   await page.reload();
   assert.equal(await page.evaluate(()=>localStorage.getItem(SAVE_KEY)),saved);
   assert.equal(await page.evaluate(()=>tourReturn),null);

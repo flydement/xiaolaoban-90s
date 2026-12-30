@@ -21,7 +21,17 @@ const path=require('node:path');
     assert.equal(await button.textContent(),'扩建三期');await button.click();assert(await fits());
     await page.click('[data-action="do-third"]');
     assert.equal(await page.evaluate(()=>streetLayout().phase),4);
-    assert.equal(await page.locator('#mapGrid .raw-land').count(),0);
+    assert.equal(await page.locator('#mapGrid .raw-land').count(),3);
+    // 四到六期：横着往南加，竖屏全图不再空一大片
+    await page.evaluate(()=>{ for(const d of streetLayout('wutong').doors.filter(d=>!shopByDoor(d.id)&&d.size!=='large').slice(0,20)) placeShop(d,d.size==='small'?BIZ.xiaomaibu:BIZ.noodle);render(); });
+    for(const name of ['四期','五期','六期']){
+      assert.equal(await button.textContent(),'扩建'+name);await button.click();assert(await fits());
+      await page.click('[data-action="do-south"]');
+    }
+    assert.deepEqual(await page.evaluate(()=>[streetLayout().phase,document.querySelectorAll('#mapGrid .raw-land').length,nextPhase('wutong')]),[10,0,0]);
+    await page.evaluate(()=>setZoom(-2));
+    assert(await page.evaluate(()=>{const p=document.querySelector('.map-scroll'),m=document.querySelector('.map-stage');return p.clientHeight-m.offsetHeight<=9&&p.scrollWidth<=p.clientWidth+1;}),'全图下方不留空');
+    await page.evaluate(()=>setZoom(0));
     await page.click('#mapGrid .district[data-slot="S"]');
     // 从固定建筑直接进一键升级
     await page.click('#modal-root [data-action="office"][data-view="public"]');assert(await fits());
@@ -43,18 +53,41 @@ const path=require('node:path');
     await page.click('.close-x');
     assert.equal(await page.locator('#mapGrid .transit-stop').count(),2);
     // 南湖盖一栋
-    await page.click('.street-tab[data-region="lake"]');
+    await page.locator('[data-action="city"]:visible').first().click();await page.click('.city-pin[data-region="lake"]');
     await page.locator('#mapGrid .land-lot').first().click();assert(await fits());
     await page.locator('[data-action="plot-build"]:enabled').first().click();
     assert.equal(await page.evaluate(()=>Object.keys(state.areas.plots).length),1);
     // 新港修泊位、发船
-    await page.click('.street-tab[data-region="port"]');
+    await page.locator('[data-action="city"]:visible').first().click();await page.click('.city-pin[data-region="port"]');
     await page.click('.pan-go[data-land="b1"]');
     await page.click('#mapGrid [data-dock="b1"]');await page.click('[data-action="dock-up"]');assert(await fits());
     await page.locator('[data-action="sail"]:enabled').first().click();
     assert.equal(await page.evaluate(()=>!!state.port.trips.b1),true);
+    // 工厂的货直接装船，再一键配船
+    await page.evaluate(()=>{ closeModal();state.firms.lots.canfactory={owner:'me',stake:51,share:35,tech:1,cap:1,stance:'steady',kept:false,paid:0,earned:0,day:state.day};buildDock('b2');render();openFirm('canfactory'); });
+    assert(await fits());await page.click('[data-action="export"]');
+    assert.equal(await page.getAttribute('.land-pick[data-key="cargo"][data-value="can"]','aria-pressed'),'true');assert(await fits());
+    await page.click('.close-x');await page.click('#mapHead [data-action="fleet"]');assert(await fits());
+    await page.click('[data-action="fleet-go"]');assert.equal(await page.evaluate(()=>Object.keys(state.port.trips).length),2);
     await page.evaluate(()=>{ closeModal();save();state=load();render(); });
     assert.deepEqual(await page.evaluate(()=>[state.streets.wutong.third,railOf('one').fare,!!state.port.trips.b1]),[true,'cheap',true]);
+    // 新港扩建：条件够了才放行，扩完多一排泊位
+    assert(await fits());await page.click('#mapHead [data-action="region-grow"]');assert(await fits());
+    assert(await page.isDisabled('[data-action="do-region-grow"]'));
+    await page.evaluate(()=>{ closeModal();buildDock('yard');render(); });
+    await page.click('#mapHead [data-action="region-grow"]');await page.click('[data-action="do-region-grow"]');
+    assert.equal(await page.locator('#mapGrid .land-lot').count(),12);
+    await page.click('.pan-go[data-land="b5"]');await page.click('#mapGrid [data-dock="b5"]');await page.click('.close-x');
+    // 回到城市地图，再回街上参股医院
+    await page.click('#mapHead [data-action="city"]');await page.click('.city-pin[data-street="wutong"]');await page.click('#modal-root [data-action="go-street"]');
+    const slot=await page.evaluate(()=>shareSpots('street')[0].slot);
+    await page.click(`#mapGrid .district[data-slot="${slot}"]`);
+    await page.click('[data-action="share-buy"][data-value="25"]');assert(await fits());
+    await page.click('[data-action="share-buy"][data-value="49"]');
+    assert.equal(await page.evaluate(s=>heldPct('wutong',s),slot),49);
+    await page.click('#modal-root [data-action="shares"]');assert(await fits());
+    await page.click('[data-action="share-batch"]');assert(await page.evaluate(()=>Object.values(state.shares.lots).length>1));
+    await page.click('.close-x');
     await page.click('[data-action="holdings"]:visible');assert(await fits());
   }));
   assert.deepEqual(errors,[]);
