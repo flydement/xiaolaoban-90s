@@ -136,6 +136,40 @@ test(function streetDeveloper(){
   openLandBook();openLand('s-wutong');closeModal();
 });
 
+test(function renewals(){
+  state=newState();closeModal();state.level=10;state.cash=1e9;state.nextRandomDay=1e9;state.day=2400;
+  for(const id of ['laoji','caiba','shuiku']){ assert(investLand(id,LANDS[id].fit,1));openLot(id,lotOf(id)); }
+  assert(!renewStep('guoyuan','face')&&!renewLot('guoyuan','face')&&!renewLot('laoji','nope'));
+  const id='laoji',lot=lotOf(id),v=lotValue(id),r=monthlySales(id,lot,'rent').income;
+  for(const k of Object.keys(RENEWS)) for(let i=0;i<3;i++){
+    const p=renewStep(id,k),cash=state.cash,paid=lot.paid,was=[lotValue(id),monthlySales(id,lot,'rent').income];
+    assert(renewLot(id,k)&&cash-state.cash===p.cost&&lot.paid-paid===p.cost);
+    assert(Math.abs(lotValue(id)-was[0]-p.value)<=2&&Math.abs(monthlySales(id,lot,'rent').income-was[1]-p.rent)<=2&&p.rent>0);
+  }
+  assert(!renewLot(id,'care'));
+  assert(Math.abs(lotValue(id)/v-1.39)<.01&&Math.abs(monthlySales(id,lot,'rent').income/r-1.39*1.6)<.01);
+  assert(lot.paid<v*3);
+  const same=normalizeState(JSON.parse(JSON.stringify(state)));assert.deepEqual(same.land,state.land);
+  // 没钱办不了
+  const kept=state.cash;state.cash=10;assert(!renewLot('caiba','face')&&!renewAllPlan().rows.length);openLand('caiba');openRenewAll();closeModal();state.cash=kept;
+  // 改用途：来回改只会亏；卖过就不能改
+  const other=Object.keys(PRODUCTS).find(k=>k!==lotOf('caiba').product),worth=lotValue('caiba');openReuse('caiba');
+  assert(reuseLot('caiba',other)&&lotOf('caiba').left===landUnits(LANDS.caiba,lotOf('caiba'))&&lotValue('caiba')<worth);
+  assert(reuseLot('caiba',LANDS.caiba.fit)&&lotValue('caiba')===worth);
+  lotOf('caiba').left--;assert(!reuseLot('caiba',other));
+  // 一键：每次不超过一半资金，单子对不上不办，点到没有为止；在售的盘涨价要比花费多
+  setSale('shuiku','rent');
+  for(let n=0;;n++){ const p=renewAllPlan();if(!p.rows.length) break;assert(n<9&&p.cost<=state.cash/2&&!renewAll('',p.cost+1));const was=['laoji','caiba','shuiku'].reduce((m,x)=>m+lotValue(x),0),c=state.cash;openRenewAll();assert(renewAll('',p.cost)&&c-state.cash===p.cost);
+    assert(Math.abs(['laoji','caiba','shuiku'].reduce((m,x)=>m+lotValue(x),0)-was-p.value)<20); }
+  assert(renewSum(lotOf('shuiku'))===9&&!renewLv(lotOf('caiba'),'care'));
+  // 清盘再买回：倒手必亏，改造还在，先出租
+  const got=state.cash;assert(!buyBack(id));lot.mode='dear';while(lot.stage==='open') landMonth();
+  state.cash=1;assert(!buyBack(id));state.cash=got;openLand(id);
+  const price=buybackCost(id);assert(price>wholeValue(id,lot)*1.15);assert(buyBack(id)&&lot.mode==='rent'&&renewSum(lot)===9&&lot.left===landUnits(LANDS[id],lot));
+  openLand(id);openLandBook();closeModal();state.ui.region=LANDS[id].region;assert(!/NaN|undefined/.test(regionPicture(LANDS[id].region)+regionGridHTML()+regionHeadHTML()));
+  const raw=JSON.parse(JSON.stringify(state));raw.land.lots.laoji.ups={face:99,gear:'x',zzz:2};assert.deepEqual(normalizeState(raw).land.lots.laoji.ups,{face:3});
+});
+
 test(function firms(){
   state=newState();closeModal();state.cash=1e8;state.day=600;
   assert.equal(placeBid('canfactory',1,3),null);

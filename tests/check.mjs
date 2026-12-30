@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import {readData} from './harness.mjs';
 const D = readData('LEVELS','STREETS','FAME_TIERS','SIZE_TYPES','ROLE_BASE','BUILDINGS','BIZ','DOORS','DOOR_SLOT',
   'STREET_EXPANSION','EXPANSION_DOORS','STREET_BELTS','BELT_DOORS','VILLAGE_DOORS','THIRD_DOORS','SOUTH_DOORS','CITY_DOOR_COUNT','RANDOM_FADS','ROLE_POOL');
@@ -69,6 +70,14 @@ for (const b of biz) {
     assert(D.SIZE_TYPES[size].slots >= 1, `${size} 员工位异常`);
   }
 }
+
+// 所有脚本共用一个作用域，顶层名字撞了会悄悄互相覆盖。
+const seen = {};
+for (const f of fs.readdirSync('js').filter(f => f.endsWith('.js')))
+  for (const [, name] of fs.readFileSync('js/' + f, 'utf8').matchAll(/^(?:async )?(?:function|const|let) +(\w+)/gm)) {
+    assert(!seen[name], `${name} 在 ${seen[name]} 和 ${f} 里重名`);
+    seen[name] = f;
+  }
 
 if (errors.length) {
   console.error('FAIL');

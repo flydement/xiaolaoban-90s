@@ -434,6 +434,12 @@ function handleCityAction(action,d){
       break;
     case 'land-sale': afterAction(()=>setSale(d.land,d.mode),()=>openLand(d.land)); break;
     case 'land-dump': afterAction(()=>dumpLot(d.land),()=>{openLand(d.land);toast(LANDS[d.land].estate+'整盘转手','ok');}); break;
+    case 'land-renew': afterAction(()=>renewLot(d.land,d.track),()=>{openLand(d.land);playCue('coin');toast(LANDS[d.land].estate+'改造好了','ok');}); break;
+    case 'land-reuse-open': openReuse(d.land); break;
+    case 'land-reuse': afterAction(()=>reuseLot(d.land,d.product),()=>{openLand(d.land);toast('已改成'+PRODUCTS[d.product].name,'ok');}); break;
+    case 'land-buyback': afterAction(()=>Number(d.cost)===buybackCost(d.land)&&buyBack(d.land),()=>{openLand(d.land);toast(LANDS[d.land].estate+'买回来了，先出租','ok');}); break;
+    case 'land-renew-open': openRenewAll(d.region); break;
+    case 'land-renew-all': afterAction(()=>renewAll(d.region,Number(d.cost)),()=>{openRenewAll(d.region);playCue('coin');toast('楼盘都改造好了','ok');}); break;
     case 'land-book': openLandBook(); break;
     case 'land-works': openWorks(d.region); break;
     case 'land-build-works': afterAction(()=>buildWorks(d.region),()=>openWorks(d.region)); break;

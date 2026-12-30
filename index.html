@@ -1774,7 +1774,7 @@ function blockBounds(plan,slot){
    ============================================================ */
 const DAY_MS = 1250;
 // 每次发布加一。存档里记着它：旧页面不会去碰新版本写的存档。
-const BUILD = 172, VERSION = '0.18.0';
+const BUILD = 173, VERSION = '0.19.0';
 const SAVE_KEY = 'xiaolaoban_90s_city_v3';
 const PREVIOUS_SAVE_KEY = 'xiaolaoban_90s_street_v2';
 const LEGACY_SAVE_KEY = 'xiaolaoban_90s_street_proto_v1';
@@ -7067,6 +7067,7 @@ function tabHelpHTML(){
       <li>交通跟着年代走：大巴一开始就能跑，地铁 1997 年起批，高铁 2003 年起批。沿线店铺、新区和楼盘一起涨，每月还有票款。在「经营」或全城图打开「交通规划」。地铁通车会抢走大巴的客人，把大巴改成接驳车就好。</li>
       <li>临江新港（7 级）先修泊位，再选货物和航线发船。进价今天就知道，卖价要到岸才知道。买了保险不怕风浪，跑顺的线可以设成定期航线。自家工厂的货走自家船更便宜，到岸后厂里分红和份额都涨，远洋线还捎回设备。「一键配船」会替空泊位挑航线。</li>
       <li>六片新区都能往南扩建两期，点地图顶上的「扩建二期」。北郊、江东各多六个村子，开发区多六家企业，新港多三个泊位、保税仓、疏港铁路和北美线，南湖和新城多八块空地。</li>
+      <li>建好的楼盘还能升级：外观、设备、物业各三级，涨房价也涨租金；卖完的可以整盘买回来出租。房产账里能一键改造。</li>
       <li>南湖和东站新城不知道盖什么，点「建筑推荐」：按赚得最多或回本最快排好，可以照单全盖。</li>
       <li>车站、医院、酒店、夜市、汽车城等固定建筑可以参股，产权归市里，最多持股 49%，按客流月月分红。点固定建筑，或在「投资总览」里一键参股。</li>
       <li>「投资总览」里有六片新区的账和十四面锦旗。</li>
@@ -9068,6 +9069,13 @@ const SALE_MODES={
   dear:{name:'捂盘惜售',price:1.15,pace:.45},
   rent:{name:'整盘出租',price:1,pace:0}
 };
+// 建成以后还能改造。[售价每级 +%, 租金每级另 +%, 第一级占整盘市值的比例, 各类楼盘的叫法]
+const RENEWS={
+  face:{value:8,rent:0,cost:.05,names:{home:['外墙和园林','刷外墙、种树、修儿童乐园'],shops:['门头和步行街','统一门头、铺砖、装灯'],park:['厂房外观和道路','粉刷厂房、拓宽货车道']}},
+  gear:{value:5,rent:8,cost:.045,names:{home:['电梯和水电','加装电梯、换水管电线'],shops:['空调和扶梯','中央空调、自动扶梯'],park:['供电和吊装','增容变压器、装行车']}},
+  care:{value:0,rent:12,cost:.025,names:{home:['物业服务','门岗、保洁、报修热线'],shops:['招商和活动','引进名店、周末办活动'],park:['仓储和食堂','公共仓库、职工食堂']}}
+};
+const RENEW_MAX=3, RENEW_STEP=[1,1.3,1.7], BUYBACK=1.2, REUSE_COST=.25;
 const LAND_MARGIN=2.95, LAND_FIT=1.22, LAND_DUMP=.8, WORKS_MAX=3, WORKS_GAIN=6;
 // [地图, 位置, 村名, 建成后的名字, 级别, 户数, 拆迁费, 最适合盖什么, 村口见闻, 钉子户的话]
 const LANDS=Object.fromEntries([
@@ -9127,6 +9135,7 @@ function readLand(raw,s){
     const o=raw.lots?.[id];
     if(!o||!Object.hasOwn(PRODUCTS,o.product)||!DEALS[o.deal]||l.street&&s.streets[l.street]?.village?.plan!==2) continue;
     const base={product:o.product,deal:o.deal,paid:Math.max(0,numberOr(o.paid)),earned:Math.max(0,numberOr(o.earned)),cut:bounded(o.cut,0,1)};
+    for(const k of Object.keys(RENEWS)){ const n=bounded(o.ups?.[k],0,RENEW_MAX);if(n) (base.ups||={})[k]=n; }
     const total=landUnits(l,base);
     if(o.stage==='build'&&!l.street) land.lots[id]={...base,stage:'build',until:bounded(o.until,s.day,s.day+400),ask:Number.isFinite(o.ask)?bounded(o.ask,0,s.day+400):null};
     else if(o.stage==='open') land.lots[id]={...base,stage:'open',left:bounded(o.left,0,total),mode:Object.hasOwn(SALE_MODES,o.mode)?o.mode:'sell',day:bounded(o.day,0,s.day)};
@@ -9150,15 +9159,79 @@ function landPlan(id,product,deal){
 function unitPrice(id,lot,day=state.day){
   const l=LANDS[id],p=PRODUCTS[lot.product],full=landUnits(l,{product:lot.product,deal:0});
   const works=l.region?state.land.works[l.region]*WORKS_GAIN+builtIn(l.region,id)*2+transitLand(l.region):0;
-  return l.fee*LAND_MARGIN*p.value*(l.fit===lot.product?LAND_FIT:1)*houseIndex(day)/100*(1+works/100)/full;
+  return l.fee*LAND_MARGIN*p.value*(l.fit===lot.product?LAND_FIT:1)*houseIndex(day)/100*(1+works/100)*(1+renewRate(lot,'value')/100)/full;
 }
 function builtIn(region,except){ return landsOf(region).filter(l=>l.id!==except&&['open','sold'].includes(lotOf(l.id)?.stage)).length; }
 function monthlySales(id,lot=lotOf(id),mode=lot.mode){
   const m=SALE_MODES[mode],p=PRODUCTS[lot.product];
-  if(mode==='rent') return {sold:0,income:Math.round(unitPrice(id,lot)*lot.left*p.rent/100)};
+  if(mode==='rent') return {sold:0,income:Math.round(unitPrice(id,lot)*lot.left*p.rent/100*(1+renewRate(lot,'rent')/100))};
   const heat=Math.max(.6,Math.min(1.35,1+indexWord().gap/60));
   const sold=Math.min(lot.left,Math.max(1,Math.round(landUnits(LANDS[id],lot)*p.pace/100*m.pace*heat)));
   return {sold,income:Math.round(sold*unitPrice(id,lot)*m.price)};
+}
+const renewLv=(lot,k)=>lot?.ups?.[k]||0;
+const renewSum=lot=>Object.keys(RENEWS).reduce((n,k)=>n+renewLv(lot,k),0);
+function renewRate(lot,kind){ return Object.entries(RENEWS).reduce((n,[k,r])=>n+renewLv(lot,k)*r[kind],0); }
+// 整盘按没改造过的市价估，改造费、改用途都照它算：卖掉几套，工程也不会变便宜。
+function wholeValue(id,lot){ return unitPrice(id,{...lot,ups:null})*landUnits(LANDS[id],lot); }
+function renewCost(id,k,lot=lotOf(id)){ return round50(wholeValue(id,lot)*RENEWS[k].cost*RENEW_STEP[renewLv(lot,k)]); }
+function renewStep(id,k,lot=lotOf(id)){
+  if(lot?.stage!=='open'||!Object.hasOwn(RENEWS,k)) return null;
+  const lv=renewLv(lot,k);
+  if(lv>=RENEW_MAX) return {lv,reason:'已升满'};
+  const next={...lot,ups:{...lot.ups,[k]:lv+1}},cost=renewCost(id,k,lot);
+  return {lv,cost,next,value:Math.round((unitPrice(id,next)-unitPrice(id,lot))*lot.left),rent:monthlySales(id,next,'rent').income-monthlySales(id,lot,'rent').income,reason:state.cash<cost?'资金不足':''};
+}
+function renewLot(id,k){
+  const p=renewStep(id,k),lot=lotOf(id);
+  if(!p||p.reason) return false;
+  spendLot(lot,p.cost);lot.ups=p.next.ups;
+  logEvent('房产',LANDS[id].estate+'「'+RENEWS[k].names[lot.product][0]+'」改造到 '+(p.lv+1)+' 级，花了 '+money(p.cost)+'。');
+  return true;
+}
+function spendLot(lot,cost){ state.cash-=cost;lot.paid+=cost;state.land.spent+=cost; }
+// 卖掉的楼盘可以整盘买回来，价钱比捂盘还高一截，不能靠倒手赚钱。
+function buybackCost(id){ const lot=lotOf(id);return round50(unitPrice(id,lot)*landUnits(LANDS[id],lot)*BUYBACK); }
+function buyBack(id){
+  const lot=lotOf(id),cost=lot?.stage==='sold'?buybackCost(id):Infinity;
+  if(state.cash<cost) return false;
+  spendLot(lot,cost);Object.assign(lot,{stage:'open',mode:'rent',left:landUnits(LANDS[id],lot),day:state.day});
+  logEvent('房产','花 '+money(cost)+' 把'+LANDS[id].estate+'整盘买了回来，先出租。');
+  return true;
+}
+// 改用途：一套没卖时才行，街里的回迁小区不能改。
+function reusePlan(id,product){
+  const l=LANDS[id],lot=lotOf(id);
+  if(lot?.stage!=='open'||l.street||!Object.hasOwn(PRODUCTS,product)||product===lot.product) return null;
+  const next={...lot,product};next.left=landUnits(l,next);
+  const cost=round50(wholeValue(id,lot)*REUSE_COST);
+  return {next,cost,value:Math.round(unitPrice(id,next)*next.left)-lotValue(id),rent:monthlySales(id,next,'rent').income-monthlySales(id,lot,'rent').income,reason:lot.left<landUnits(l,lot)?'已卖出一部分，不能改':state.cash<cost?'资金不足':''};
+}
+function reuseLot(id,product){
+  const p=reusePlan(id,product),lot=lotOf(id);
+  if(!p||p.reason) return false;
+  spendLot(lot,p.cost);Object.assign(lot,{product,left:p.next.left});
+  logEvent('房产',LANDS[id].estate+'改成了'+PRODUCTS[product].name+'，花了 '+money(p.cost)+'。');
+  return true;
+}
+/* 一键改造：出租的盘按多收的租金排回本快慢；在售的盘只做涨价比花费多的。最多动用一半资金。 */
+function renewAllPlan(region){
+  const rows=[],budget=state.cash/2;let cost=0,rent=0,value=0,short=0;
+  const lots=Object.fromEntries(Object.entries(state.land.lots).filter(([id,x])=>x.stage==='open'&&(!region||LANDS[id].region===region)));
+  for(let n=0;n<Object.keys(lots).length*9;n++){
+    const best=Object.entries(lots).flatMap(([id,lot])=>Object.keys(RENEWS).map(k=>({id,k,p:renewStep(id,k,lot),lease:lot.mode==='rent'})))
+      .filter(r=>r.p.cost&&(r.lease||r.p.value>r.p.cost)).sort((a,b)=>score(b)-score(a));
+    if(!best.length) break;
+    const r=best.find(x=>cost+x.p.cost<=budget);
+    if(!r){ short=best.length;break; }
+    rows.push({id:r.id,k:r.k,cost:r.p.cost,lease:r.lease});lots[r.id]=r.p.next;cost+=r.p.cost;if(r.lease) rent+=r.p.rent;value+=r.p.value;
+  }
+  return {rows,cost,rent,value,short};
+  function score(r){ return r.lease?r.p.rent/r.p.cost:(r.p.value/r.p.cost-1)/12; }
+}
+function renewAll(region,cost){
+  const p=renewAllPlan(region);
+  return !!p.rows.length&&p.cost===cost&&p.rows.every(r=>renewLot(r.id,r.k));
 }
 function lotValue(id){ const lot=lotOf(id);return Math.round(unitPrice(id,lot)*lot.left); }
 function investLand(id,product,deal){
@@ -9310,13 +9383,22 @@ function lotKind(id){
 function regionSignature(){
   const r=activeRegion();
   const kit=REGIONS[r].kit;
-  return [r,regionStep(r),seasonOf(getDate(state.day).month),state.land.works[r],...landsOf(r).map(l=>kit?kit.sign(l):lotKind(l.id))].join('|');
+  return [r,regionStep(r),seasonOf(getDate(state.day).month),state.land.works[r],...landsOf(r).map(l=>kit?kit.sign(l):lotKind(l.id)+renewSum(lotOf(l.id)))].join('|');
+}
+// 改造过的楼盘看得出来：先添花坛，再立路灯，最后挂上彩旗和门楼。
+function renewArt(x,y,w,h,n,leaf){
+  if(!n) return '';
+  const by=y+h-7;let art='';
+  for(let i=6;i<w-10;i+=12) art+=rect(x+i,by,8,4,leaf[0])+rect(x+i+2,by-1,2,2,'#e2574c')+rect(x+i+5,by-1,2,2,'#ffd45e');
+  if(n>=4) for(let i=12;i<w-8;i+=30) art+=rect(x+i,by-16,2,16,'#3b4650')+rect(x+i-2,by-18,6,3,'#ffe9a0');
+  if(n>=7){ const m=Math.round(x+w/2);art+=rect(m-17,by-19,4,20,'#a8812f')+rect(m+13,by-19,4,20,'#a8812f')+rect(m-20,by-24,40,6,'#c9402f')+rect(m-15,by-22,30,2,'#ffd45e'); }
+  return art;
 }
 function regionPicture(r){
   const plan=regionPlan(r),leaf=LEAF[seasonOf(getDate(state.day).month)],box=([x,y,w,h])=>[(x-1)*CELL,(y-1)*CELL,w*CELL,h*CELL];
   let art=rect(0,0,plan.cols*CELL,plan.rows*CELL,'#a9a45f');
   for(const [kind,...a] of plan.scenery) art+=SCENERY[kind](...box(a),leaf,getDate(state.day).year);
-  for(const l of landsOf(r)) art+=SCENERY[plan.kit?plan.kit.art:lotKind(l.id)](...box(l.rect),leaf,0,l.id);
+  for(const l of landsOf(r)) art+=SCENERY[plan.kit?plan.kit.art:lotKind(l.id)](...box(l.rect),leaf,0,l.id)+(plan.kit?'':renewArt(...box(l.rect),renewSum(lotOf(l.id)),leaf));
   // 柏油路是一级配套，没修之前都是土路。
   art+=roadArt(plan,()=>!!plan.kit||state.land.works[r]>0,leaf,.55);
   return pixelSVG(plan.cols*CELL,plan.rows*CELL,art,'ground-art');
@@ -9326,7 +9408,7 @@ function lotStatus(l){
   if(!lot) return state.level<l.level?l.level+' 级开放':l.homes+' 户 · 可拆迁';
   if(lot.stage==='build') return p.name+'施工 · 剩 '+Math.max(0,lot.until-state.day)+' 天';
   if(lot.stage==='sold') return '已清盘 · '+(lot.earned>=lot.paid?'净赚 ':'亏 ')+shortMoney(Math.abs(lot.earned-lot.paid));
-  return (lot.mode==='rent'?'出租中 · ':'在售 · 剩 ')+lot.left+' '+p.unit;
+  return (lot.mode==='rent'?'出租中 · ':'在售 · 剩 ')+lot.left+' '+p.unit+(renewSum(lot)?' · 改造 '+renewSum(lot)+' / 9':'');
 }
 function regionTile(l){
   const kit=REGIONS[l.region].kit;
@@ -9354,7 +9436,7 @@ function regionHeadHTML(){
   const t=indexWord(),works=state.land.works[r],busy=lots.filter(l=>lotOf(l.id)).length;
   return `<div class="map-title-wrap"><h2>${g.name}<span class="count-pill">${busy}/${lots.length} 已开发</span></h2><span class="map-sub">${g.area}</span></div>
     <div class="map-legend">${zoomHTML()}
-    <button class="btn tiny green" data-action="land-book">房产账</button>
+    <button class="btn tiny green" data-action="land-book">房产账</button>${lots.some(l=>lotOf(l.id)?.stage==='open')?`<button class="btn tiny gold" data-action="land-renew-open" data-region="${r}">一键改造</button>`:''}
     <button class="btn tiny teal" data-action="land-works" data-region="${r}">配套 ${works}/${WORKS_MAX}</button>
     ${growButton(r)}<button class="btn tiny gold" data-action="city">回到城市地图</button></div>
     <div class="land-strip"><b>房价指数 ${houseIndex()}</b><em class="${t.gap>7?'up':t.gap<-7?'down':''}">${t.gap>7?'▲':t.gap<-7?'▼':'■'} ${t.word}</em><span>${t.news}</span></div>`;
@@ -9399,8 +9481,9 @@ function openHolding(id,l,lot,place){
     `<div class="sum-grid"><div class="sum-cell"><span>投入</span><b>${money(lot.paid)}</b></div><div class="sum-cell"><span>已回款</span><b>${money(lot.earned)}</b></div>
       <div class="sum-cell"><span>${open?'手里还值':'共'}</span><b>${open?money(lotValue(id)):landUnits(l,lot)+' '+p.unit}</b></div><div class="sum-cell"><span>${open?'卖完预计净赚':lot.stage==='sold'?'净赚':'完工'}</span><b class="${open&&net+lotValue(id)<0||lot.stage==='sold'&&net<0?'neg':'pos'}">${open?signed(net+lotValue(id)):lot.stage==='sold'?signed(net):getDate(lot.until).str}</b></div></div>
     ${open?`<div class="section-title">怎么卖 · 随时可改</div><div class="land-picks two">${Object.entries(SALE_MODES).map(([k,m])=>`<button class="land-pick ${lot.mode===k?'on':''}" aria-pressed="${lot.mode===k}" data-action="land-sale" data-land="${id}" data-mode="${k}"><b>${m.name}</b><small>${saleNote(id,k)}</small></button>`).join('')}</div>
+      ${renewHTML(id,l,lot)}
       <button class="btn cream wide" data-action="land-dump" data-land="${id}">整盘转手，马上拿 ${money(Math.round(lotValue(id)*LAND_DUMP))}（八折）</button>`:
-      `<div class="info-banner">${lot.stage==='build'?'推土机在干活，完工后来问你怎么卖。':'房子都住上了人。路灯是后来装的，院子里已经有人晒被子。'}</div>`}
+      `<div class="info-banner">${lot.stage==='build'?'推土机在干活，完工后来问你怎么卖。':'房子都住上了人。路灯是后来装的，院子里已经有人晒被子。'}</div>${lot.stage==='sold'?`<button class="btn green wide" data-action="land-buyback" data-land="${id}" data-cost="${buybackCost(id)}" ${state.cash<buybackCost(id)?'disabled':''}>整盘买回来 · ${money(buybackCost(id))}</button><p class="muted">比市价贵两成。买回来先出租，每月约收 ${money(monthlySales(id,{...lot,left:landUnits(l,lot)},'rent').income)}，之后可以升级改造，也可以再卖。</p>`:''}`}
     <div class="modal-actions"><button class="btn cream" data-action="land-book">房产账</button></div>`);
 }
 function openLandBook(){
@@ -9412,10 +9495,36 @@ function openLandBook(){
       <div class="sum-cell"><span>手里房产</span><b>${money(value)}</b></div><div class="sum-cell"><span>本月底预计回款</span><b>${money(next)}</b></div></div>
     <div class="section-title">房价走势 · 1992 年为 100</div>${indexChartHTML()}
     <div class="section-title">我的楼盘</div>${lots.map(([id,x])=>`<button class="store-line" data-action="land" data-land="${id}"><b>${x.stage==='build'?LANDS[id].name:LANDS[id].estate}</b><span>${lotStatus(LANDS[id])} ›</span></button>`).join('')||'<p class="muted">还没有楼盘。到北郊乡或江东滩挑一个村子，投资拆迁。</p>'}
+    ${open.length?'<button class="btn green wide" data-action="land-renew-open">一键改造全部楼盘 ›</button>':''}
     <div class="modal-actions">${['north','east'].map(r=>`<button class="btn cream" data-action="region" data-region="${r}">去${REGIONS[r].name}</button>`).join('')}</div>
     <p class="muted">房产收支只进现金，不算进店铺利润和升级进度。</p>`);
 }
 // 只画到今天，往后的行情没人知道。
+function openRenewAll(region){
+  const p=renewAllPlan(region),by={};
+  for(const r of p.rows) (by[r.id]||=[]).push(r);
+  const held=Object.entries(state.land.lots).filter(([id,x])=>x.stage==='open'&&(!region||LANDS[id].region===region)).length;
+  openModal(panelHead((region?REGIONS[region].name:'全部楼盘')+' · 一键改造','资金 '+money(state.cash)+' · 最多动用一半')+
+    (p.rows.length?`<div class="sum-grid"><div class="sum-cell"><span>花费</span><b>${money(p.cost)}</b></div><div class="sum-cell"><span>楼盘增值</span><b class="pos">${signed(p.value)}</b></div><div class="sum-cell"><span>每月多收租</span><b class="pos">${signed(p.rent)}</b></div><div class="sum-cell"><span>改造</span><b>${Object.keys(by).length} 处 ${p.rows.length} 项</b></div></div>
+      ${Object.entries(by).map(([id,rows])=>`<div class="shelf-row"><span><b>${LANDS[id].estate}${rows[0].lease?' · 出租':' · 在售'}</b><small>${Object.keys(RENEWS).filter(k=>rows.some(r=>r.k===k)).map(k=>RENEWS[k].names[lotOf(id).product][0]+' '+renewLv(lotOf(id),k)+' → '+(renewLv(lotOf(id),k)+rows.filter(r=>r.k===k).length)+' 级').join('，')}</small></span><b>${money(rows.reduce((n,r)=>n+r.cost,0))}</b></div>`).join('')}`:
+      `<div class="info-banner">${!held?'手里没有在租在售的楼盘。卖完的可以点进去整盘买回来，再改造出租。':p.short?'资金的一半还不够做下一项。':'能划算改造的都做完了。改成出租后，还能再升提高租金的项目。'}</div>`)+
+    `<p class="muted">出租的盘先做回本快的；在售的盘只做涨价比花费多的。${p.short&&p.rows.length?'资金到上限了，办完还可以接着点。':''}</p>
+    <div class="modal-actions">${p.rows.length?`<button class="btn green" data-action="land-renew-all" data-region="${region||''}" data-cost="${p.cost}">全部改造 · ${money(p.cost)}</button>`:''}<button class="btn cream" data-action="land-book">房产账</button></div>`);
+}
+function openReuse(id){
+  const l=LANDS[id],lot=lotOf(id);
+  if(lot?.stage!=='open'||l.street) return;
+  openModal(panelHead(l.estate+' · 改用途','现在是'+PRODUCTS[lot.product].name+' · 资金 '+money(state.cash))+
+    `<div class="info-banner">这里最适合${PRODUCTS[l.fit].name}。改造等级会保留；卖出过一部分就不能再改。</div>
+    ${Object.entries(PRODUCTS).filter(([k])=>k!==lot.product).map(([k,x])=>{ const p=reusePlan(id,k);return `<div class="shelf-row"><span><b>${x.icon} 改成${x.name}${l.fit===k?' · 对路':''}</b><small>整盘市值 ${signed(p.value)} · 月租 ${signed(p.rent)}</small></span><button class="btn small green" data-action="land-reuse" data-land="${id}" data-product="${k}" ${p.reason?'disabled':''}>${p.reason||money(p.cost)}</button></div>`; }).join('')}
+    <div class="modal-actions"><button class="btn cream" data-action="land" data-land="${id}">返回楼盘</button></div>`);
+}
+function renewHTML(id,l,lot){
+  return `<div class="section-title">升级改造 · 售价 +${renewRate(lot,'value')}%，租金另 +${renewRate(lot,'rent')}%</div>
+    ${Object.entries(RENEWS).map(([k,r])=>{ const p=renewStep(id,k),[name,note]=r.names[lot.product];return `<div class="shelf-row"><span><b>${name} · ${p.lv} / ${RENEW_MAX} 级</b><small>${note}。${p.cost?'下一级：'+(r.value?'手里房子增值 '+money(p.value)+'，':'')+'整盘出租每月多收 '+money(p.rent):'已经是最好的了'}</small></span><button class="btn small green" data-action="land-renew" data-land="${id}" data-track="${k}" ${p.reason?'disabled':''}>${p.reason||money(p.cost)}</button></div>`; }).join('')}
+    ${lot.left<landUnits(l,lot)?'<p class="muted">改造费按整盘算。房子卖得越多，留在手里的越少，改造越不划算。</p>':''}
+    ${l.street?'':`<button class="btn cream wide" data-action="land-reuse-open" data-land="${id}">改用途 ›</button>`}`;
+}
 function indexChartHTML(){
   const now=Math.floor(state.day/30),from=Math.max(0,now-59),pts=series2(now-from+1,i=>houseIndex((from+i)*30));
   if(pts.length<2) return '<p class="muted">过了这个月就有走势。</p>';
@@ -13162,6 +13271,12 @@ function handleCityAction(action,d){
       break;
     case 'land-sale': afterAction(()=>setSale(d.land,d.mode),()=>openLand(d.land)); break;
     case 'land-dump': afterAction(()=>dumpLot(d.land),()=>{openLand(d.land);toast(LANDS[d.land].estate+'整盘转手','ok');}); break;
+    case 'land-renew': afterAction(()=>renewLot(d.land,d.track),()=>{openLand(d.land);playCue('coin');toast(LANDS[d.land].estate+'改造好了','ok');}); break;
+    case 'land-reuse-open': openReuse(d.land); break;
+    case 'land-reuse': afterAction(()=>reuseLot(d.land,d.product),()=>{openLand(d.land);toast('已改成'+PRODUCTS[d.product].name,'ok');}); break;
+    case 'land-buyback': afterAction(()=>Number(d.cost)===buybackCost(d.land)&&buyBack(d.land),()=>{openLand(d.land);toast(LANDS[d.land].estate+'买回来了，先出租','ok');}); break;
+    case 'land-renew-open': openRenewAll(d.region); break;
+    case 'land-renew-all': afterAction(()=>renewAll(d.region,Number(d.cost)),()=>{openRenewAll(d.region);playCue('coin');toast('楼盘都改造好了','ok');}); break;
     case 'land-book': openLandBook(); break;
     case 'land-works': openWorks(d.region); break;
     case 'land-build-works': afterAction(()=>buildWorks(d.region),()=>openWorks(d.region)); break;
